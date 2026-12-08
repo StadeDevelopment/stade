@@ -5,6 +5,8 @@ import java.net.ServerSocket
 import dev.stade.backgroundFailures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +26,8 @@ class EmbeddedTorManager(
     private val mutex = Mutex()
     private val status = MutableStateFlow<TorStatus>(TorStatus.Idle)
     override val statusFlow: StateFlow<TorStatus> = status.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
+    @Volatile private var runtimeJob: Job? = null
+    @Volatile private var shutdownHook: Thread? = null
 
     @Volatile private var process: Process? = null
     @Volatile private var ready: TorReady? = null
@@ -45,6 +48,7 @@ class EmbeddedTorManager(
         try {
             withContext(Dispatchers.IO) { bootInternal(localPort, bridges) }
         } catch (t: Throwable) {
+            runCatching { stopRuntime() }.onFailure(t::addSuppressed)
             status.value = TorStatus.Failed(t.message ?: t::class.java.simpleName)
             throw t
         }
@@ -95,6 +99,9 @@ class EmbeddedTorManager(
             .directory(layout.torDir)
         val proc = pb.start()
         process = proc
+        val job = SupervisorJob()
+        runtimeJob = job
+        val scope = CoroutineScope(job + Dispatchers.IO + backgroundFailures)
         val logFile = File(layout.dataDir, "tor.log")
         scope.launch {
             runCatching {
@@ -117,7 +124,9 @@ class EmbeddedTorManager(
                 }
             }
         }
-        Runtime.getRuntime().addShutdownHook(Thread { runCatching { proc.destroy() } })
+        val hook = Thread { runCatching { proc.destroy() } }
+        Runtime.getRuntime().addShutdownHook(hook)
+        shutdownHook = hook
 
         val cookieHex = waitForCookie(cookieFile)
         cookieHexCached = cookieHex
@@ -162,9 +171,11 @@ class EmbeddedTorManager(
                 scope.launch {
                     val ok = runCatching { client.waitForOnionPublished(onion.serviceId, timeoutMillis = 240_000) }.getOrDefault(false)
                     runCatching { client.unsubscribeEvents() }
-                    if (ok) {
-                        ready = ready?.copy(onionPublished = true)
-                        status.value = TorStatus.Ready(result.onionHostname, published = true)
+                    mutex.withLock {
+                        if (ok && job.isActive && process === proc && ready === result) {
+                            ready = result.copy(onionPublished = true)
+                            status.value = TorStatus.Ready(result.onionHostname, published = true)
+                        }
                     }
                 }
             }
@@ -216,38 +227,45 @@ class EmbeddedTorManager(
     }
 
     override suspend fun shutdown() = mutex.withLock {
-        ready = null
+        val job = stopRuntime()
+        job?.cancelAndJoin()
         status.value = TorStatus.Idle
-        runCatching { controlClient?.close() }
-        controlClient = null
-        process?.let { p ->
-            runCatching { p.destroy() }
-            if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                runCatching { p.destroyForcibly() }
-            }
-        }
-        process = null
     }
 
-    override fun isAlive(): Boolean {
-        val p = process ?: return false
-        return p.isAlive
-    }
+    override fun isAlive(): Boolean = process?.isAlive == true
 
     override fun invalidate() {
+        stopRuntime()
+        status.value = TorStatus.Idle
+    }
+
+    private fun stopRuntime(): Job? {
         ready = null
+        val job = runtimeJob
+        runtimeJob = null
+        job?.cancel()
         runCatching { controlClient?.close() }
         controlClient = null
-        process?.let { p ->
-            runCatching { p.destroy() }
-            runCatching {
-                if (!p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) p.destroyForcibly()
+        val hook = shutdownHook
+        shutdownHook = null
+        if (hook != null) runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+        val running = process
+        cookieHexCached = null
+        socksPort = 0
+        controlPort = 0
+        if (running != null) {
+            try {
+                running.destroy()
+                if (!running.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    running.destroyForcibly()
+                    check(running.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) { "Tor process did not exit" }
+                }
+            } finally {
+                runCatching { running.inputStream.close() }
             }
         }
         process = null
-        socksPort = 0
-        controlPort = 0
-        status.value = TorStatus.Idle
+        return job
     }
 
     private fun waitForCookie(file: File): String {
