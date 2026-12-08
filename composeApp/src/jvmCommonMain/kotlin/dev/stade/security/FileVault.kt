@@ -5,6 +5,8 @@ import org.bouncycastle.crypto.params.Argon2Parameters
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -12,7 +14,17 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-class FileVault(private val rootDir: File) : Vault {
+fun interface VaultKeyBinding {
+    fun bind(input: ByteArray, provision: Boolean): ByteArray
+}
+
+class FileVault(
+    private val rootDir: File,
+    private val keyBinding: VaultKeyBinding? = null
+) : Vault {
+
+    private val writeKdfKind: Int
+        get() = if (keyBinding == null) KDF_ARGON2ID else KDF_DEVICE_BOUND
 
     private val metaFile: File = File(rootDir, "stade.vault")
     private val encryptedDb: File = File(rootDir, "stade.db.enc")
@@ -89,7 +101,7 @@ class FileVault(private val rootDir: File) : Vault {
         require(password.isNotEmpty()) { "password" }
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
         val iters = ARGON_TIME_COST
-        val kek = deriveArgon2(password, salt, iters, ARGON_MEMORY_KIB, ARGON_PARALLELISM)
+        val kek = deriveWith(password, salt, writeKdfKind, iters, ARGON_MEMORY_KIB, ARGON_PARALLELISM, provision = true)
         val newDek = ByteArray(DEK_LEN).also { rng.nextBytes(it) }
         val verifierNonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
         val dekNonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
@@ -106,7 +118,7 @@ class FileVault(private val rootDir: File) : Vault {
             lockoutUntilMillis = 0L,
             scrambleKeypad = false,
             sessionTimeoutSeconds = SessionTimeout.IMMEDIATE,
-            kdfKind = KDF_ARGON2ID,
+            kdfKind = writeKdfKind,
             kdfMemoryKib = ARGON_MEMORY_KIB,
             kdfParallelism = ARGON_PARALLELISM
         )
@@ -158,14 +170,15 @@ class FileVault(private val rootDir: File) : Vault {
         zero(kek)
         meta.failedAttempts = 0
         meta.lockoutUntilMillis = 0L
-        val needsKdfUpgrade = meta.kdfKind != KDF_ARGON2ID ||
+        val needsKdfUpgrade = meta.kdfKind != writeKdfKind ||
             meta.kdfMemoryKib != ARGON_MEMORY_KIB ||
             meta.iterations != ARGON_TIME_COST ||
             meta.kdfParallelism != ARGON_PARALLELISM
         val finalMeta: Meta = if (needsKdfUpgrade) {
             runCatching {
                 val newSalt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
-                val newKek = deriveArgon2(password, newSalt, ARGON_TIME_COST, ARGON_MEMORY_KIB, ARGON_PARALLELISM)
+                val newKek = deriveWith(password, newSalt, writeKdfKind, ARGON_TIME_COST, ARGON_MEMORY_KIB,
+                    ARGON_PARALLELISM, provision = meta.kdfKind != KDF_DEVICE_BOUND && meta.duressKdfKind != KDF_DEVICE_BOUND)
                 val newVerifierNonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
                 val newDekNonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
                 val newVerifierCt = gcmEncrypt(newKek, newVerifierNonce, VERIFIER_PLAIN)
@@ -178,14 +191,22 @@ class FileVault(private val rootDir: File) : Vault {
                     verifierCipher = newVerifierCt,
                     dekNonce = newDekNonce,
                     dekCipher = newDekCt,
-                    kdfKind = KDF_ARGON2ID,
+                    kdfKind = writeKdfKind,
                     kdfMemoryKib = ARGON_MEMORY_KIB,
                     kdfParallelism = ARGON_PARALLELISM
                 )
-            }.getOrDefault(meta)
+            }.getOrElse {
+                zero(decryptedDek)
+                return UnlockOutcome.Error(dev.stade.ui.i18n.I18n.current.vaultKeyDerivationFailed)
+            }
         } else meta
         finalMeta.cleanShutdown = false
-        writeMeta(finalMeta)
+        try {
+            writeMeta(finalMeta)
+        } catch (_: Exception) {
+            zero(decryptedDek)
+            return UnlockOutcome.Error(dev.stade.ui.i18n.I18n.current.vaultKeyDerivationFailed)
+        }
         cached = finalMeta
         if (encryptedDb.exists() && !plaintextDb.exists()) {
             zero(decryptedDek)
@@ -265,7 +286,13 @@ class FileVault(private val rootDir: File) : Vault {
         }
         zero(kek)
         val newSalt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
-        val newKek = deriveArgon2(newPassword, newSalt, ARGON_TIME_COST, ARGON_MEMORY_KIB, ARGON_PARALLELISM)
+        val newKek = try {
+            deriveWith(newPassword, newSalt, writeKdfKind, ARGON_TIME_COST, ARGON_MEMORY_KIB,
+                ARGON_PARALLELISM, provision = meta.kdfKind != KDF_DEVICE_BOUND && meta.duressKdfKind != KDF_DEVICE_BOUND)
+        } catch (_: Exception) {
+            zero(currentDek)
+            return false
+        }
         val newVerifierNonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
         val newDekNonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
         val newVerifierCt = gcmEncrypt(newKek, newVerifierNonce, VERIFIER_PLAIN)
@@ -274,7 +301,7 @@ class FileVault(private val rootDir: File) : Vault {
         val updated = meta.copy(
             salt = newSalt,
             iterations = ARGON_TIME_COST,
-            kdfKind = KDF_ARGON2ID,
+            kdfKind = writeKdfKind,
             kdfMemoryKib = ARGON_MEMORY_KIB,
             kdfParallelism = ARGON_PARALLELISM,
             verifierNonce = newVerifierNonce,
@@ -287,6 +314,7 @@ class FileVault(private val rootDir: File) : Vault {
         )
         writeMeta(updated)
         cached = updated
+        dek?.let(::zero)
         dek = currentDek
         unlocked = true
         return true
@@ -298,14 +326,15 @@ class FileVault(private val rootDir: File) : Vault {
         require(pin.isNotEmpty()) { "pin" }
         val meta = readMeta() ?: return
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
-        val kek = deriveArgon2(pin, salt, ARGON_TIME_COST, ARGON_MEMORY_KIB, ARGON_PARALLELISM)
+        val kek = deriveWith(pin, salt, writeKdfKind, ARGON_TIME_COST, ARGON_MEMORY_KIB, ARGON_PARALLELISM,
+            provision = meta.kdfKind != KDF_DEVICE_BOUND && meta.duressKdfKind != KDF_DEVICE_BOUND)
         val nonce = ByteArray(NONCE_LEN).also { rng.nextBytes(it) }
         val ct = gcmEncrypt(kek, nonce, DURESS_VERIFIER_PLAIN)
         zero(kek)
         meta.hasDuress = true
         meta.duressSalt = salt
         meta.duressIterations = ARGON_TIME_COST
-        meta.duressKdfKind = KDF_ARGON2ID
+        meta.duressKdfKind = writeKdfKind
         meta.duressKdfMemoryKib = ARGON_MEMORY_KIB
         meta.duressKdfParallelism = ARGON_PARALLELISM
         meta.duressVerifierNonce = nonce
@@ -492,19 +521,33 @@ class FileVault(private val rootDir: File) : Vault {
         kind: Int,
         iterations: Int,
         memoryKib: Int,
-        parallelism: Int
-    ): ByteArray =
-        if (kind == KDF_ARGON2ID) {
-            deriveArgon2(
+        parallelism: Int,
+        provision: Boolean = false
+    ): ByteArray = when (kind) {
+        KDF_PBKDF2 -> deriveKey(password, salt, iterations.coerceIn(1, MAX_ACCEPTED_PBKDF2_ITERS))
+        KDF_ARGON2ID, KDF_DEVICE_BOUND -> {
+            val argon = deriveArgon2(
                 password,
                 salt,
                 iterations.coerceIn(1, MAX_ACCEPTED_ARGON_TIME_COST),
                 memoryKib.coerceIn(8, MAX_ACCEPTED_ARGON_MEMORY_KIB),
                 parallelism.coerceIn(1, MAX_ACCEPTED_ARGON_PARALLELISM)
             )
-        } else {
-            deriveKey(password, salt, iterations.coerceIn(1, MAX_ACCEPTED_PBKDF2_ITERS))
+            if (kind == KDF_ARGON2ID) {
+                argon
+            } else {
+                val input = DEVICE_KEK_DOMAIN + salt + argon
+                try {
+                    val binding = checkNotNull(keyBinding) { "Device vault key unavailable" }
+                    binding.bind(input, provision).also { require(it.size == KEY_BITS / 8) }
+                } finally {
+                    zero(argon)
+                    zero(input)
+                }
+            }
         }
+        else -> error("Unsupported vault derivation")
+    }
 
     private fun gcmEncrypt(key: ByteArray, nonce: ByteArray, plaintext: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -528,7 +571,8 @@ class FileVault(private val rootDir: File) : Vault {
         val magic = ByteArray(4).also { buf.get(it) }
         if (!magic.contentEquals(META_MAGIC)) return null
         val version = buf.get()
-        if (version != META_VERSION && version != META_VERSION_LEGACY) return null
+        if (version != META_VERSION_BOUND && version != META_VERSION && version != META_VERSION_LEGACY) return null
+        if (version == META_VERSION_BOUND && bytes.size != FULL_META_SIZE) return null
         val salt = ByteArray(SALT_LEN).also { buf.get(it) }
         val iterations = buf.int
         val verifierNonce = ByteArray(NONCE_LEN).also { buf.get(it) }
@@ -579,6 +623,8 @@ class FileVault(private val rootDir: File) : Vault {
             duressKdfMemoryKib = 0
             duressKdfParallelism = 0
         }
+        val hasBinding = kdfKind == KDF_DEVICE_BOUND || duressKdfKind == KDF_DEVICE_BOUND
+        if ((version == META_VERSION_BOUND) != hasBinding) return null
         val cleanShutdown = buf.remaining() >= STATE_SUFFIX_LEN && buf.get() != 0.toByte()
         return Meta(
             salt = salt,
@@ -612,7 +658,8 @@ class FileVault(private val rootDir: File) : Vault {
         val out = ByteArray(FULL_META_SIZE)
         val buf = ByteBuffer.wrap(out)
         buf.put(META_MAGIC)
-        buf.put(META_VERSION)
+        val hasBinding = meta.kdfKind == KDF_DEVICE_BOUND || meta.duressKdfKind == KDF_DEVICE_BOUND
+        buf.put(if (hasBinding) META_VERSION_BOUND else META_VERSION)
         buf.put(meta.salt)
         buf.putInt(meta.iterations)
         buf.put(meta.verifierNonce)
@@ -636,13 +683,15 @@ class FileVault(private val rootDir: File) : Vault {
         buf.putInt(meta.duressKdfMemoryKib)
         buf.putInt(meta.duressKdfParallelism)
         buf.put(if (meta.cleanShutdown) 1.toByte() else 0.toByte())
-        val tmp = File(metaFile.parentFile, metaFile.name + ".tmp")
-        tmp.writeBytes(out)
-        if (tmp.renameTo(metaFile)) return
-        if (metaFile.exists()) metaFile.delete()
-        if (!tmp.renameTo(metaFile)) {
-            tmp.copyTo(metaFile, overwrite = true)
-            tmp.delete()
+        val temp = Files.createTempFile(rootDir.toPath(), ".stade-vault-", ".tmp")
+        try {
+            RandomAccessFile(temp.toFile(), "rw").use { handle ->
+                handle.write(out)
+                handle.fd.sync()
+            }
+            Files.move(temp, metaFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temp)
         }
     }
 
@@ -706,6 +755,8 @@ class FileVault(private val rootDir: File) : Vault {
 
     companion object {
         private val META_MAGIC = byteArrayOf('S'.code.toByte(), 'T'.code.toByte(), 'D'.code.toByte(), 'V'.code.toByte())
+        private val DEVICE_KEK_DOMAIN = "dev.stade.vault.kek.android.v3".encodeToByteArray()
+        private const val META_VERSION_BOUND: Byte = 0x03
         private const val META_VERSION: Byte = 0x02
         private const val META_VERSION_LEGACY: Byte = 0x01
         private val DB_MAGIC = byteArrayOf('S'.code.toByte(), 'T'.code.toByte(), 'D'.code.toByte(), 'D'.code.toByte())
@@ -721,6 +772,7 @@ class FileVault(private val rootDir: File) : Vault {
         private const val KDF_ITERS = 210_000
         private const val KDF_PBKDF2 = 0
         private const val KDF_ARGON2ID = 1
+        private const val KDF_DEVICE_BOUND = 2
         private const val ARGON_MEMORY_KIB = 19_456
         private const val ARGON_TIME_COST = 2
         private const val ARGON_PARALLELISM = 1
