@@ -34,7 +34,7 @@ dependencyLocking {
 }
 
 val stadeCoreAndroid = providers.gradleProperty("stadeCoreAndroid").orNull == "true"
-val stadeCoreRevision = "3f3e7e87b54f5e39567df22e4c0dbe76022d9000"
+val stadeCoreRevision = "2006a9c9730c73cd94baa8aeb225cd407ffcc248"
 val stadeCoreDesktop = providers.gradleProperty("stadeCoreDesktop").orNull == "true"
 val stadeCoreSdkDir = providers.gradleProperty("stadeCoreSdkDir")
     .orElse(rootProject.layout.projectDirectory.dir("../stade-core/target").asFile.absolutePath)
