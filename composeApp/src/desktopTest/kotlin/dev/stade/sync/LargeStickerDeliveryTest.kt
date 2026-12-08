@@ -140,6 +140,8 @@ class LargeStickerDeliveryTest {
     private suspend fun deliver(scope: CoroutineScope, gifSize: Int): Triple<Boolean, Boolean, Int> {
         val a = Node("alice").also { nodes += it }
         val b = Node("bob").also { nodes += it }
+        a.engine.invitesOpenProvider = { true }
+        b.engine.invitesOpenProvider = { true }
         val pipe = WirePipe()
         val endA = WireEnd(pipe.aToB, pipe.bToA, "tor://bob.onion:5901")
         val endB = WireEnd(pipe.bToA, pipe.aToB, "tor://alice.onion:5901")
