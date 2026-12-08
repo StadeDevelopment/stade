@@ -3,6 +3,7 @@
 import dev.stade.reportBackgroundFailure
 import dev.stade.runCancellable
 import dev.stade.transport.LinkNegotiationFailed
+import dev.stade.transport.handshakeLinkBinding
 import dev.stade.contact.Contact
 import dev.stade.contact.ContactManager
 import dev.stade.contact.HandshakeEphemeral
@@ -236,6 +237,9 @@ class SyncEngine(
     private suspend fun handshake(owner: LocalIdentity, connection: Connection): Negotiated? {
         val ourNonce = crypto.randomBytes(32)
         val ourEphemeral = handshakeService.newEphemeral()
+        val linkBinding = connection.handshakeLinkBinding()
+        val linkContext = if (linkBinding == null) byteArrayOf()
+            else "stade-lan-auth-v2".encodeToByteArray() + linkBinding
         val helloDraft = HelloPayload(
             protocolVersion = protocolVersion,
             stadeId = owner.stadeId,
@@ -342,7 +346,7 @@ class SyncEngine(
         val authMessage = authSignatureMessage(
             peerHello.nonce, ourTc, peerHello.transcriptCommitment,
             weAreStadiumJoining, existingBeforeAuth == null
-        )
+        ) + linkContext
         val ourEdSig = crypto.sign(owner.privateSigningKey, authMessage)
         val ourDsaSig = pq.signMlDsa(owner.privateMlDsaKey, owner.publicMlDsaKey, authMessage)
         val ourAuth = AuthPayload(
@@ -371,7 +375,7 @@ class SyncEngine(
         val peerAuthMessage = authSignatureMessage(
             ourNonce, peerHello.transcriptCommitment, ourTc,
             peerAuth.isStadiumJoin, peerAuth.noExistingContact
-        )
+        ) + linkContext
         val edOk = crypto.verify(peerHello.signingPublicKey, peerAuthMessage, peerAuth.edSignature)
         val dsaOk = pq.verifyMlDsa(peerHello.mldsaPublicKey, peerAuthMessage, peerAuth.mldsaSignature)
         if (!edOk || !dsaOk) {

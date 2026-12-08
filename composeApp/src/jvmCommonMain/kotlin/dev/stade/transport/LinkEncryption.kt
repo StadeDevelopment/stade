@@ -19,7 +19,8 @@ private val LINK_INFO = "stade-link-v1".encodeToByteArray()
 internal class LinkEncryption(
     private val crypto: CryptoApi,
     private val sendKey: ByteArray,
-    private val recvKey: ByteArray
+    private val recvKey: ByteArray,
+    private val binding: ByteArray = byteArrayOf()
 ) {
     private var sendCounter = 0L
     private var recvCounter = 0L
@@ -29,6 +30,8 @@ internal class LinkEncryption(
 
     fun open(ciphertext: ByteArray): ByteArray? =
         crypto.aeadOpen(recvKey, nonce(recvCounter++), ciphertext, ByteArray(0))
+
+    fun channelBinding(): ByteArray = binding.copyOf()
 
     private fun nonce(counter: Long): ByteArray {
         val out = ByteArray(12)
@@ -62,12 +65,24 @@ internal class LinkEncryption(
             val shared = runCatching {
                 crypto.keyAgreement(ownPrivateKey, peerPublicKey)
             }.getOrNull() ?: return null
-            val ownIsLo = compareLex(ownPublicKey, peerPublicKey) <= 0
-            val salt = if (ownIsLo) ownPublicKey + peerPublicKey else peerPublicKey + ownPublicKey
-            val keys = crypto.hkdf(shared, salt, LINK_INFO, 64)
-            val lo = keys.copyOfRange(0, 32)
-            val hi = keys.copyOfRange(32, 64)
-            return if (ownIsLo) LinkEncryption(crypto, lo, hi) else LinkEncryption(crypto, hi, lo)
+            try {
+                val order = compareLex(ownPublicKey, peerPublicKey)
+                if (order == 0 || shared.size != 32 || shared.all { it == 0.toByte() }) return null
+                val ownIsLo = order < 0
+                val salt = if (ownIsLo) ownPublicKey + peerPublicKey else peerPublicKey + ownPublicKey
+                val keys = crypto.hkdf(shared, salt, LINK_INFO, 64)
+                val binding = crypto.hkdf(shared, salt, LINK_INFO + ".channel-binding.v1".encodeToByteArray(), 32)
+                try {
+                    val lo = keys.copyOfRange(0, 32)
+                    val hi = keys.copyOfRange(32, 64)
+                    return if (ownIsLo) LinkEncryption(crypto, lo, hi, binding)
+                    else LinkEncryption(crypto, hi, lo, binding)
+                } finally {
+                    keys.fill(0)
+                }
+            } finally {
+                shared.fill(0)
+            }
         }
 
         private fun compareLex(a: ByteArray, b: ByteArray): Int {
@@ -85,7 +100,7 @@ internal class LinkEncryption(
 internal class EncryptedLinkConnection(
     private val inner: Connection,
     private val crypto: CryptoApi = platformCrypto()
-) : Connection {
+) : LinkBoundConnection {
 
     override val remoteAddress: String get() = inner.remoteAddress
 
@@ -107,6 +122,8 @@ internal class EncryptedLinkConnection(
         val raw = inner.receive() ?: return@withLock null
         active.open(raw)
     }
+
+    override suspend fun authenticatedLinkBinding(): ByteArray = negotiate().channelBinding()
 
     override suspend fun close() = inner.close()
 

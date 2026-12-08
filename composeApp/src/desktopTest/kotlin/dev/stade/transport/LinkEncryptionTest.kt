@@ -160,6 +160,8 @@ class LinkEncryptionTest {
         assertContentEquals("hello".encodeToByteArray(), b.receive())
         assertContentEquals("hi".encodeToByteArray(), a.receive())
 
+        assertContentEquals(a.authenticatedLinkBinding(), b.authenticatedLinkBinding())
+
         val payloads = rawA.sentRaw.drop(1)
         assertTrue(payloads.isNotEmpty())
         assertTrue(
