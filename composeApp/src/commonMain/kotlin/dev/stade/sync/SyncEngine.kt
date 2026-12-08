@@ -402,7 +402,7 @@ class SyncEngine(
 
         if (existing != null && existing.ownerId != owner.id) return null
 
-        val inviteRejection = newContactRejection(peerHello, peerAuth, expected != null)
+        val inviteRejection = newContactRejection(peerHello, expected != null)
         if (inviteRejection != null) {
             _events.tryEmit(SyncEvent.HandshakeRejected(inviteRejection, peerHello.stadeId))
             return null
@@ -436,13 +436,11 @@ class SyncEngine(
 
     private fun newContactRejection(
         peerHello: HelloPayload,
-        peerAuth: AuthPayload,
         weDialedThem: Boolean
     ): String? {
         if (weDialedThem) return null
         if (peerHello.stadeId in pendingReAdds) return null
         if (stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null) return null
-        if (peerAuth.isStadiumJoin) return null
         return when (readInviteWindow(invitesOpenProvider, ::reportBackgroundFailure)) {
             InviteWindowStatus.Open -> null
             InviteWindowStatus.Closed -> I18n.current.hsNoOpenInvite
