@@ -92,18 +92,20 @@ internal class EncryptedLinkConnection(
     override val lastProgressAtMs: Long get() = inner.lastProgressAtMs
 
     private val negotiateLock = Mutex()
+    private val sendLock = Mutex()
+    private val receiveLock = Mutex()
     private var link: LinkEncryption? = null
     private var failed = false
 
-    override suspend fun send(frame: ByteArray) {
+    override suspend fun send(frame: ByteArray) = sendLock.withLock {
         val active = negotiate()
         inner.send(active.seal(frame))
     }
 
-    override suspend fun receive(): ByteArray? {
+    override suspend fun receive(): ByteArray? = receiveLock.withLock {
         val active = negotiate()
-        val raw = inner.receive() ?: return null
-        return active.open(raw)
+        val raw = inner.receive() ?: return@withLock null
+        active.open(raw)
     }
 
     override suspend fun close() = inner.close()
