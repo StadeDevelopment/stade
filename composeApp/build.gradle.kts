@@ -33,6 +33,15 @@ dependencyLocking {
     lockAllConfigurations()
 }
 
+val stadeCoreDesktop = providers.gradleProperty("stadeCoreDesktop").orNull == "true"
+val stadeCoreSdkDir = providers.gradleProperty("stadeCoreSdkDir")
+    .orElse(rootProject.layout.projectDirectory.dir("../stade-core/target").asFile.absolutePath)
+    .map { file(it) }
+if (stadeCoreDesktop) {
+    extensions.extraProperties["desktopCoreRevision"] = "cbef23b66cffd237204a9dfe5c5ece8247411084"
+    apply(from = stadeCoreSdkDir.get().parentFile.resolve("tools/stage-kotlin-desktop.gradle.kts"))
+}
+
 kotlin {
     jvmToolchain(17)
 
@@ -100,6 +109,13 @@ kotlin {
             }
         }
         val desktopMain by getting {
+            if (stadeCoreDesktop) {
+                kotlin.srcDir("src/coreDesktopMain/kotlin")
+                kotlin.srcDir(stadeCoreSdkDir.map { it.resolve("generated/kotlin") })
+                resources.srcDir(tasks.named("stageStadeCoreNative"))
+            } else {
+                kotlin.srcDir("src/legacyDesktopMain/kotlin")
+            }
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
@@ -113,6 +129,7 @@ kotlin {
             resources.srcDir(layout.buildDirectory.dir("torBinaries"))
         }
         val desktopTest by getting {
+            if (stadeCoreDesktop) kotlin.srcDir("src/coreDesktopTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)

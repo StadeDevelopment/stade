@@ -18,7 +18,7 @@ private object Bc {
     val random = SecureRandom()
 }
 
-private class JvmCrypto : CryptoApi {
+internal class JvmCrypto : CryptoApi {
 
     override fun randomBytes(size: Int): ByteArray =
         ByteArray(size).also { Bc.random.nextBytes(it) }
@@ -93,5 +93,3 @@ private class JvmCrypto : CryptoApi {
         }.getOrNull()
     }
 }
-
-actual fun platformCrypto(): CryptoApi = JvmCrypto()
