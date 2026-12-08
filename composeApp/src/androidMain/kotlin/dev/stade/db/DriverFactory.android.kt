@@ -12,7 +12,7 @@ actual class DriverFactory(private val context: Context) {
     actual fun create(dbFilePath: String, key: String): SqlDriver {
         val name = File(dbFilePath).name
         loadCipherLibrary()
-        runCatching { convertPassphraseKeyToRawKey(context.getDatabasePath(name), key) }
+        convertPassphraseKeyToRawKey(context.getDatabasePath(name), key)
         return AndroidSqliteDriver(
             schema = StadeDb.Schema,
             context = context,
@@ -58,10 +58,20 @@ private fun opensWith(file: File, password: ByteArray): Boolean = runCatching {
 private fun convertPassphraseKeyToRawKey(file: File, key: String) {
     if (!file.exists() || file.length() == 0L) return
     val rawKey = sqlCipherRawKey(key).encodeToByteArray()
-    if (opensWith(file, rawKey)) return
     val passphrase = key.encodeToByteArray()
-    if (!opensWith(file, passphrase)) return
-    SQLiteDatabase.openDatabase(file.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READWRITE, null).use { db ->
-        db.changePassword(rawKey)
+    try {
+        if (opensWith(file, rawKey)) return
+        if (!opensWith(file, passphrase)) throw DatabaseSchemaException()
+        try {
+            SQLiteDatabase.openDatabase(file.absolutePath, passphrase, null, SQLiteDatabase.OPEN_READWRITE, null).use { db ->
+                db.changePassword(rawKey)
+            }
+        } catch (_: Exception) {
+            throw DatabaseSchemaException()
+        }
+        if (!opensWith(file, rawKey)) throw DatabaseSchemaException()
+    } finally {
+        rawKey.fill(0)
+        passphrase.fill(0)
     }
 }
