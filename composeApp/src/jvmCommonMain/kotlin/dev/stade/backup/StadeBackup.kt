@@ -217,8 +217,13 @@ object StadeBackup {
         } finally {
             plaintext.fill(0)
         }
-        val file = Files.createTempFile(checkNotNull(dest.parentFile).toPath(), ".onion-", ".restore",
-            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))).toFile()
+        val directory = checkNotNull(dest.parentFile).toPath()
+        val file = if (Files.getFileAttributeView(directory, java.nio.file.attribute.PosixFileAttributeView::class.java) != null) {
+            Files.createTempFile(directory, ".onion-", ".restore",
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        } else {
+            Files.createTempFile(directory, ".onion-", ".restore")
+        }.toFile()
         try {
             file.outputStream().use { output ->
                 output.write(encrypted)

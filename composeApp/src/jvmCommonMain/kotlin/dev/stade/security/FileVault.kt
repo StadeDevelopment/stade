@@ -16,6 +16,7 @@ import javax.crypto.spec.SecretKeySpec
 
 fun interface VaultKeyBinding {
     fun bind(input: ByteArray, provision: Boolean): ByteArray
+    fun wipe() = Unit
 }
 
 class FileVault(
@@ -438,6 +439,7 @@ class FileVault(
         deleteDbSidecars()
         runCatching { if (encryptedDb.exists()) secureDelete(encryptedDb) }
         runCatching { if (metaFile.exists()) secureDelete(metaFile) }
+        runCatching { keyBinding?.wipe() }
         runCatching { if (sessionFile.exists()) secureDelete(sessionFile) }
         runCatching { clearTorIdentity() }
     }

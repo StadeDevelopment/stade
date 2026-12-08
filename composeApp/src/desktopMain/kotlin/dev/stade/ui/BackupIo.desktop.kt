@@ -11,6 +11,7 @@ import dev.stade.backup.StadeBackup
 import dev.stade.backup.VerifyOutcome
 import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
+import dev.stade.transport.tor.desktopOnionKeyProtection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,7 +60,7 @@ actual fun rememberBackupIo(
                                     StadeBackup.export(
                                         out,
                                         passphrase.toCharArray(),
-                                        StadeBackup.targetsFor(vault),
+                                        StadeBackup.targetsFor(vault, desktopOnionKeyProtection()),
                                         portable
                                     )
                                 }
@@ -88,7 +89,7 @@ actual fun rememberBackupIo(
                                     StadeBackup.restore(
                                         input,
                                         passphrase.toCharArray(),
-                                        StadeBackup.targetsFor(vault),
+                                        StadeBackup.targetsFor(vault, desktopOnionKeyProtection()),
                                         scratch
                                     )
                                 }

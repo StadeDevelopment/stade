@@ -32,6 +32,7 @@ import dev.stade.transport.TorTransport
 import dev.stade.transport.TransportSettings
 import dev.stade.transport.TransportType
 import dev.stade.transport.tor.EmbeddedTorManager
+import dev.stade.transport.tor.desktopOnionKeyProtection
 import dev.stade.transport.tor.TorBinaryLoader
 import dev.stade.ui.StadeApp
 import java.security.SecureRandom
@@ -164,7 +165,8 @@ fun main(args: Array<String>) {
             val torAppRoot = java.io.File(System.getProperty("user.home") ?: ".", ".stade")
             val embeddedTor = EmbeddedTorManager(
                 torAppRoot,
-                layoutProvider = { TorBinaryLoader.prepare(torAppRoot) }
+                layoutProvider = { TorBinaryLoader.prepare(torAppRoot) },
+                onionKeyProtection = desktopOnionKeyProtection()
             )
             val shutdownBoot = java.util.concurrent.atomic.AtomicReference<BootContext?>(null)
             Runtime.getRuntime().addShutdownHook(Thread {
