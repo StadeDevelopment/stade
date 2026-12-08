@@ -182,6 +182,7 @@ abstract class AppStrings {
     abstract val hsIdentityKeyMismatch: String
     abstract val hsInviteIdentityMismatch: String
     abstract val hsNoOpenInvite: String
+    open val hsInviteWindowUnavailable: String = "Could not read the invite status. Try again."
     abstract val hsTranscriptMismatch: String
     abstract val hsAuthStadeIdMismatch: String
     abstract val hsSignaturesInvalid: String
