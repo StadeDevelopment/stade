@@ -1,5 +1,7 @@
 package dev.stade.crypto
 
+import kotlinx.coroutines.CancellationException
+
 class DoubleRatchet(
     private val crypto: CryptoApi,
     private val pq: PqCrypto
@@ -104,9 +106,10 @@ class DoubleRatchet(
 
     fun startSendRatchet(state: State) {
         val peerDhPub = state.dhRecvPub ?: return
-        state.previousSendCounter = state.sendCounter
-        state.sendCounter = 0
+        val previousCounter = state.sendCounter
         sendStep(state, peerDhPub)
+        state.previousSendCounter = previousCounter
+        state.sendCounter = 0
     }
 
     fun encrypt(state: State, plaintext: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray {
@@ -168,7 +171,13 @@ class DoubleRatchet(
 
         if (state.dhRecvPub == null || !header.dhPub.contentEquals(state.dhRecvPub!!)) {
             skipMessageKeys(state, header.previousCounter)
-            dhRatchet(state, header, incomingKemSs)
+            try {
+                dhRatchet(state, header, incomingKemSs)
+            } catch (failure: Exception) {
+                restoreState(state, snapshot)
+                if (failure is CancellationException) throw failure
+                return null
+            }
         }
 
         skipMessageKeys(state, header.counter)
@@ -262,26 +271,17 @@ class DoubleRatchet(
 
     private fun sendStep(state: State, peerDhPub: ByteArray) {
         val newDh = crypto.generateAgreementKeyPair()
+        val newKem = pq.generateMlKemKeyPair()
+        val encapsulated = state.mlkemRecvPub?.let(pq::mlkemEncapsulate)
+        val sharedSend = crypto.keyAgreement(newDh.privateKey, peerDhPub)
+        val derivedSend = crypto.hkdf(
+            sharedSend + (encapsulated?.sharedSecret ?: ByteArray(0)), state.rootKey, STEP_INFO, 64
+        )
         state.dhSendPriv = newDh.privateKey
         state.dhSendPub = newDh.publicKey
-
-        val newKem = pq.generateMlKemKeyPair()
         state.mlkemSendPriv = newKem.privateKey
         state.mlkemSendPub = newKem.publicKey
-
-        var kemSs = ByteArray(0)
-        state.pendingKemCiphertext = null
-        val peerKemPub = state.mlkemRecvPub
-        if (peerKemPub != null) {
-            val enc = runCatching { pq.mlkemEncapsulate(peerKemPub) }.getOrNull()
-            if (enc != null) {
-                kemSs = enc.sharedSecret
-                state.pendingKemCiphertext = enc.ciphertext
-            }
-        }
-
-        val sharedSend = crypto.keyAgreement(state.dhSendPriv, peerDhPub)
-        val derivedSend = crypto.hkdf(sharedSend + kemSs, state.rootKey, STEP_INFO, 64)
+        state.pendingKemCiphertext = encapsulated?.ciphertext
         state.rootKey = derivedSend.copyOfRange(0, 32)
         state.sendChainKey = derivedSend.copyOfRange(32, 64)
     }

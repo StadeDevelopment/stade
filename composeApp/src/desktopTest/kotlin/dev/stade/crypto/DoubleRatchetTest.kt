@@ -3,6 +3,7 @@ package dev.stade.crypto
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -65,6 +66,36 @@ class DoubleRatchetTest {
         val frame = session.ratchet.encrypt(session.a, payload)
         assertNull(session.ratchet.decrypt(session.b, frame.copyOf(8)))
         assertContentEquals(payload, session.ratchet.decrypt(session.b, frame))
+    }
+
+    @Test
+    fun encapsulationFailurePreservesRatchetForRetry() {
+        val crypto = platformCrypto()
+        val realPq = platformPq()
+        var unavailable = true
+        val pq = object : PqCrypto by realPq {
+            override fun mlkemEncapsulate(peerPublicKey: ByteArray): KemResult {
+                check(!unavailable)
+                return realPq.mlkemEncapsulate(peerPublicKey)
+            }
+        }
+        val ratchet = DoubleRatchet(crypto, pq)
+        val local = crypto.generateAgreementKeyPair()
+        val peer = crypto.generateAgreementKeyPair()
+        val peerKem = realPq.generateMlKemKeyPair()
+        val root = crypto.randomBytes(32)
+        val state = ratchet.initSymmetric(root, local, peer.publicKey, false, peerKemPub = peerKem.publicKey)
+        val chain = state.sendChainKey?.copyOf()
+
+        assertFailsWith<IllegalStateException> { ratchet.startSendRatchet(state) }
+        assertContentEquals(local.publicKey, state.dhSendPub)
+        assertContentEquals(root, state.rootKey)
+        assertContentEquals(chain, state.sendChainKey)
+        assertNull(state.pendingKemCiphertext)
+
+        unavailable = false
+        ratchet.startSendRatchet(state)
+        assertNotNull(state.pendingKemCiphertext)
     }
 
     @Test
