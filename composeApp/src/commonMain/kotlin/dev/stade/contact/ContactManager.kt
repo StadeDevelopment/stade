@@ -68,17 +68,27 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
             val current = get(id)
             if (replacing == null) {
                 check(current == null)
+                db.stadeDbQueries.insertContact(
+                    id, owner.id, nickname, peerSigningKey, peerHandshakeKey,
+                    peerMlKemKey, peerMlDsaKey,
+                    rootKey, null, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
+                )
             } else {
                 check(current != null && current.id == replacing.id && current.ownerId == owner.id &&
                     current.rootKey.contentEquals(replacing.rootKey) &&
                     current.publicSigningKey.contentEquals(peerSigningKey) &&
                     current.publicMlDsaKey.contentEquals(peerMlDsaKey))
+                db.stadeDbQueries.replaceContactKeys(
+                    peerHandshakeKey = peerHandshakeKey,
+                    peerMlKemKey = peerMlKemKey,
+                    newRootKey = rootKey,
+                    isAlice = if (isAlice) 1 else 0,
+                    addresses = addrJoined,
+                    kind = kind.toLong(),
+                    id = id,
+                    ownerId = owner.id
+                )
             }
-            db.stadeDbQueries.insertContact(
-                id, owner.id, nickname, peerSigningKey, peerHandshakeKey,
-                peerMlKemKey, peerMlDsaKey,
-                rootKey, null, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
-            )
             checkNotNull(get(id))
         }
     }

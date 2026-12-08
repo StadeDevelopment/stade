@@ -126,15 +126,18 @@ selectContactByStadeId:
 SELECT * FROM Contact WHERE id = ?;
 
 insertContact:
-INSERT INTO Contact(id, ownerId, nickname, publicKey, handshakePublicKey, mlkemPublicKey, mldsaPublicKey, rootKey, ratchetState, isAlice, verified, lastSeen, createdAt, addresses, kind, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    handshakePublicKey = excluded.handshakePublicKey,
-    mlkemPublicKey = excluded.mlkemPublicKey,
-    rootKey = excluded.rootKey,
+INSERT INTO Contact(id, ownerId, nickname, publicKey, handshakePublicKey, mlkemPublicKey, mldsaPublicKey, rootKey, ratchetState, isAlice, verified, lastSeen, createdAt, addresses, kind, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+replaceContactKeys:
+UPDATE Contact
+SET handshakePublicKey = :peerHandshakeKey,
+    mlkemPublicKey = :peerMlKemKey,
+    rootKey = :newRootKey,
     ratchetState = NULL,
-    isAlice = excluded.isAlice,
-    addresses = excluded.addresses,
-    kind = excluded.kind;
+    isAlice = :isAlice,
+    addresses = :addresses,
+    kind = :kind
+WHERE id = :id AND ownerId = :ownerId;
 
 setContactVerified:
 UPDATE Contact SET verified = 1 WHERE id = ?;
