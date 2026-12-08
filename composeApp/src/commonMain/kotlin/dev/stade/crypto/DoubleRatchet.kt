@@ -138,7 +138,7 @@ class DoubleRatchet(
     fun decrypt(state: State, frame: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray? {
         if (frame.size < 4) return null
         val headerLen = readInt(frame, 0)
-        if (headerLen < 11 + 32 || frame.size < 4 + headerLen) return null
+        if (headerLen < 11 + 32 || headerLen > frame.size - 4) return null
         val headerBytes = frame.copyOfRange(4, 4 + headerLen)
         val ct = frame.copyOfRange(4 + headerLen, frame.size)
         val header = Header.decode(headerBytes) ?: return null

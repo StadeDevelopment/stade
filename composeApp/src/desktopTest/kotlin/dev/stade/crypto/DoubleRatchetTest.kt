@@ -59,6 +59,15 @@ private fun reframe(header: DoubleRatchet.Header, original: ByteArray): ByteArra
 class DoubleRatchetTest {
 
     @Test
+    fun truncatedFrameDoesNotAdvanceReceiveState() {
+        val session = newSession()
+        val payload = "message".encodeToByteArray()
+        val frame = session.ratchet.encrypt(session.a, payload)
+        assertNull(session.ratchet.decrypt(session.b, frame.copyOf(8)))
+        assertContentEquals(payload, session.ratchet.decrypt(session.b, frame))
+    }
+
+    @Test
     fun dhPublicKeyRotatesAsTheConversationProceeds() {
         val s = newSession()
         val seen = mutableSetOf<List<Byte>>()
