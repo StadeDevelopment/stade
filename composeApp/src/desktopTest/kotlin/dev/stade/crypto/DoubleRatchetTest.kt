@@ -69,6 +69,36 @@ class DoubleRatchetTest {
     }
 
     @Test
+    fun receiveStepWithUnavailableKemCanBeRetried() {
+        val crypto = platformCrypto()
+        val pq = platformPq()
+        val aliceDh = crypto.generateAgreementKeyPair()
+        val bobDh = crypto.generateAgreementKeyPair()
+        val aliceKem = pq.generateMlKemKeyPair()
+        val bobKem = pq.generateMlKemKeyPair()
+        val root = crypto.randomBytes(32)
+        val sender = DoubleRatchet(crypto, pq)
+        val alice = sender.initSymmetric(root, aliceDh, bobDh.publicKey, true, aliceKem, bobKem.publicKey)
+
+        var unavailable = true
+        val receiver = DoubleRatchet(crypto, object : PqCrypto by pq {
+            override fun mlkemEncapsulate(peerPublicKey: ByteArray): KemResult {
+                check(!unavailable)
+                return pq.mlkemEncapsulate(peerPublicKey)
+            }
+        })
+        val bob = receiver.initSymmetric(root, bobDh, aliceDh.publicKey, false, bobKem, aliceKem.publicKey)
+        val message = "authenticated test message".encodeToByteArray()
+        val frame = sender.encrypt(alice, message)
+        assertNull(receiver.decrypt(bob, frame))
+        assertContentEquals(root, bob.rootKey)
+        assertContentEquals(aliceDh.publicKey, bob.dhRecvPub)
+
+        unavailable = false
+        assertContentEquals(message, receiver.decrypt(bob, frame))
+    }
+
+    @Test
     fun encapsulationFailurePreservesRatchetForRetry() {
         val crypto = platformCrypto()
         val realPq = platformPq()
