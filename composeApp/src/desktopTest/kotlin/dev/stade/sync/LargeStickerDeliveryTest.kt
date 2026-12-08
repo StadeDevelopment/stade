@@ -12,6 +12,8 @@ import dev.stade.identity.StadeId
 import dev.stade.message.MessageManager
 import dev.stade.message.encodeStickerBody
 import dev.stade.transport.Connection
+import dev.stade.stadium.PendingStadiumJoin
+import dev.stade.stadium.StadiumManager
 import dev.stade.vanish.VanishManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val crypto = platformCrypto()
@@ -58,6 +61,7 @@ private class Node(val name: String) {
     val contacts: ContactManager
     val messages: MessageManager
     val engine: SyncEngine
+    val stadiums: StadiumManager
     val identity: LocalIdentity
 
     init {
@@ -68,7 +72,11 @@ private class Node(val name: String) {
         val vanish = VanishManager(db, messages)
         val ratchet = RatchetSessions(crypto, pq, contacts)
         val outbox = Outbox(db, crypto)
-        engine = SyncEngine(crypto, pq, contacts, messages, ratchet, outbox, HandshakeService(crypto, pq), vanish)
+        stadiums = StadiumManager(db, crypto)
+        engine = SyncEngine(
+            crypto, pq, contacts, messages, ratchet, outbox, HandshakeService(crypto, pq), vanish,
+            stadiumManager = stadiums
+        )
         val sign = crypto.generateSigningKeyPair()
         val dh = crypto.generateAgreementKeyPair()
         val kem = pq.generateMlKemKeyPair()
@@ -125,6 +133,27 @@ class LargeStickerDeliveryTest {
             val saved = assertNotNull(host.contacts.get(existing.id))
             assertContentEquals(root, saved.rootKey)
             assertContentEquals(snapshot, saved.ratchetState)
+        } finally {
+            guestJob.cancel()
+        }
+    }
+
+    @Test
+    fun stadiumJoinRequestRequiresAnOpenInviteWindow() = runTest {
+        val guest = Node("guest").also { nodes += it }
+        val host = Node("host").also { nodes += it }
+        host.engine.invitesOpenProvider = { false }
+        val stadium = host.stadiums.createStadium(host.identity.id, host.identity.id, "room")
+        guest.stadiums.storePendingJoin(
+            host.identity.id, PendingStadiumJoin(stadium.id, stadium.name, stadium.inviteToken)
+        )
+        val pipe = WirePipe()
+        val guestEnd = WireEnd(pipe.aToB, pipe.bToA, "tor://host.onion:5901")
+        val hostEnd = WireEnd(pipe.bToA, pipe.aToB, "tor://guest.onion:5901")
+        val guestJob = launch { guest.engine.handleConnection(guest.identity, guestEnd, outbound = true) }
+        try {
+            assertEquals(false, host.engine.handleConnection(host.identity, hostEnd))
+            assertNull(host.contacts.get(guest.identity.id))
         } finally {
             guestJob.cancel()
         }
