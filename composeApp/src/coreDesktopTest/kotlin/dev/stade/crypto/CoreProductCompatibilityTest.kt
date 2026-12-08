@@ -54,4 +54,14 @@ class CoreProductCompatibilityTest {
             assertContentEquals(fromBc.sharedSecret, currentPq.mlkemDecapsulate(key.privateKey, fromBc.ciphertext))
         }
     }
+
+    @Test
+    fun coreHashMatchesExistingBlake2bAcrossTheSingleCallLimit() {
+        val current = platformCrypto()
+        val legacy = JvmCrypto()
+        for (size in listOf(0, 1, 1024 * 1024, 1024 * 1024 + 1, 3 * 1024 * 1024 + 17)) {
+            val input = ByteArray(size) { (it * 31 + 7).toByte() }
+            assertContentEquals(legacy.hash(input), current.hash(input))
+        }
+    }
 }
