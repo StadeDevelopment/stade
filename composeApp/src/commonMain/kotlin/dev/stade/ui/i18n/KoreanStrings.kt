@@ -52,6 +52,7 @@ object KoreanStrings : AppStrings() {
     override val confirmAction = "확인"
     override val backspaceAction = "지우기"
     override val onboardingPinTip = "비상 PIN을 비롯한 개인정보 보호 기능은 나중에 설정 → 보안에서 설정할 수 있어요"
+    override val pinPlatformStorageUnavailable = "새 PIN을 설정하려면 플랫폼 보안 저장소가 필요합니다. 기존 금고는 계속 열 수 있습니다."
     override val setDuressPinTitle = "비상 PIN 설정"
     override val confirmDuressPinTitle = "비상 PIN 확인"
     override val setDuressPinSubtitle = "실제 PIN 대신 이 PIN을 입력하면 이 기기의 데이터가 즉시 영구히 삭제됩니다"

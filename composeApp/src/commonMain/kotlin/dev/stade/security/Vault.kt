@@ -3,6 +3,7 @@ package dev.stade.security
 interface Vault {
     fun isInitialized(): Boolean
     fun isUnlocked(): Boolean
+    fun isPinProvisioningAvailable(): Boolean = true
     fun setup(password: String)
     fun unlock(password: String): UnlockOutcome
     fun verifyPassword(candidate: String): UnlockOutcome

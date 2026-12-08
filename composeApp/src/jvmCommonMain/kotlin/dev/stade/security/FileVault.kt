@@ -20,7 +20,8 @@ fun interface VaultKeyBinding {
 
 class FileVault(
     private val rootDir: File,
-    private val keyBinding: VaultKeyBinding? = null
+    private val keyBinding: VaultKeyBinding? = null,
+    private val requireDeviceBindingForNewPins: Boolean = false
 ) : Vault {
 
     private val writeKdfKind: Int
@@ -97,7 +98,10 @@ class FileVault(
 
     override fun nowMillis(): Long = System.currentTimeMillis()
 
+    override fun isPinProvisioningAvailable(): Boolean = !requireDeviceBindingForNewPins || keyBinding != null
+
     override fun setup(password: String) {
+        check(isPinProvisioningAvailable()) { "Secure platform storage is unavailable" }
         require(password.isNotEmpty()) { "password" }
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
         val iters = ARGON_TIME_COST
@@ -265,7 +269,7 @@ class FileVault(
     }
 
     override fun changePassword(currentPassword: String, newPassword: String): Boolean {
-        if (!isInitialized()) return false
+        if (!isPinProvisioningAvailable() || !isInitialized()) return false
         val meta = readMeta() ?: return false
         val kek = deriveWith(
             currentPassword, meta.salt, meta.kdfKind, meta.iterations, meta.kdfMemoryKib, meta.kdfParallelism
@@ -323,6 +327,7 @@ class FileVault(
     override fun hasDuressPin(): Boolean = (cached ?: readMeta())?.hasDuress ?: false
 
     override fun setDuressPin(pin: String) {
+        check(isPinProvisioningAvailable()) { "Secure platform storage is unavailable" }
         require(pin.isNotEmpty()) { "pin" }
         val meta = readMeta() ?: return
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }

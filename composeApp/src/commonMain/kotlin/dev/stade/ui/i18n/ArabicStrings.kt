@@ -52,6 +52,7 @@ object ArabicStrings : AppStrings() {
     override val confirmAction = "تأكيد"
     override val backspaceAction = "مسح"
     override val onboardingPinTip = "يمكنك لاحقًا ضبط رمز PIN للإكراه وأدوات خصوصية أخرى من الإعدادات ← الأمان"
+    override val pinPlatformStorageUnavailable = "يتطلب إنشاء رمز PIN جديد تخزينًا آمنًا على النظام. لا يزال بإمكانك فتح الخزائن الحالية."
     override val setDuressPinTitle = "تعيين رمز PIN للإكراه"
     override val confirmDuressPinTitle = "تأكيد رمز PIN للإكراه"
     override val setDuressPinSubtitle = "إدخال هذا الرمز بدلًا من رمزك الحقيقي سيمحو هذا الجهاز فورًا ونهائيًا"

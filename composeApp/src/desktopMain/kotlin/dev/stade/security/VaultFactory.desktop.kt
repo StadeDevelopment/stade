@@ -6,7 +6,7 @@ actual class VaultFactory {
     actual fun create(): Vault {
         val home = System.getProperty("user.home")
         val dir = File(home, ".stade").apply { mkdirs() }
-        return FileVault(dir)
+        return FileVault(dir, requireDeviceBindingForNewPins = true)
     }
 }
 

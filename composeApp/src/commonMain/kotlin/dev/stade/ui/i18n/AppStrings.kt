@@ -49,6 +49,7 @@ abstract class AppStrings {
     abstract val confirmAction: String
     abstract val backspaceAction: String
     abstract val onboardingPinTip: String
+    abstract val pinPlatformStorageUnavailable: String
     abstract val setDuressPinTitle: String
     abstract val confirmDuressPinTitle: String
     abstract val setDuressPinSubtitle: String

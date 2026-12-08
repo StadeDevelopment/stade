@@ -415,6 +415,16 @@ fun PinSetupScreen(
     onDone: () -> Unit,
     onCancel: () -> Unit
 ) {
+    if (!vault.isPinProvisioningAvailable()) {
+        val strings = LocalStrings.current
+        Scaffold { padding ->
+            Column(Modifier.padding(padding).padding(24.dp)) {
+                Text(strings.pinPlatformStorageUnavailable)
+                TextButton(onClick = onCancel) { Text(strings.cancel) }
+            }
+        }
+        return
+    }
     var phase by remember { mutableStateOf(if (requireCurrent) Phase.Current else Phase.New) }
     var currentPin by remember { mutableStateOf("") }
     var savedCurrent by remember { mutableStateOf("") }

@@ -52,6 +52,7 @@ object PersianStrings : AppStrings() {
     override val confirmAction = "تأیید"
     override val backspaceAction = "پاک کردن"
     override val onboardingPinTip = "بعداً می‌توانید از تنظیمات ← امنیت، پین اضطراری و دیگر ابزارهای حریم خصوصی را تنظیم کنید"
+    override val pinPlatformStorageUnavailable = "تنظیم پین جدید به فضای ذخیره‌سازی امن سیستم نیاز دارد. همچنان می‌توانید صندوق‌های موجود را باز کنید."
     override val setDuressPinTitle = "تعیین پین اضطراری"
     override val confirmDuressPinTitle = "تأیید پین اضطراری"
     override val setDuressPinSubtitle = "وارد کردن این پین به‌جای پین واقعی، بلافاصله و برای همیشه این دستگاه را پاک می‌کند"

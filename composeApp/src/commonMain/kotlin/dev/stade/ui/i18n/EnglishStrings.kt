@@ -53,6 +53,7 @@ object EnglishStrings : AppStrings() {
     override val confirmAction = "Confirm"
     override val backspaceAction = "Backspace"
     override val onboardingPinTip = "You can set up a Duress PIN and other privacy tools later in Settings → Security"
+    override val pinPlatformStorageUnavailable = "A new PIN requires secure platform storage. Existing vaults can still be unlocked."
     override val setDuressPinTitle = "Set duress PIN"
     override val confirmDuressPinTitle = "Confirm duress PIN"
     override val setDuressPinSubtitle = "Entering this PIN instead of your real one will instantly and permanently wipe this device"

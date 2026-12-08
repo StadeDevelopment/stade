@@ -53,6 +53,7 @@ object TurkishStrings : AppStrings() {
     override val confirmAction = "Onayla"
     override val backspaceAction = "Sil"
     override val onboardingPinTip = "Tehlike PIN'i ve diğer gizlilik araçlarını daha sonra Ayarlar → Güvenlik'ten kurabilirsiniz"
+    override val pinPlatformStorageUnavailable = "Yeni PIN için güvenli platform deposu gerekir. Mevcut kasaları açmaya devam edebilirsin."
     override val setDuressPinTitle = "Tehlike PIN'i belirle"
     override val confirmDuressPinTitle = "Tehlike PIN'ini onayla"
     override val setDuressPinSubtitle = "Gerçek PIN'iniz yerine bu PIN'i girmek, bu cihazı anında ve kalıcı olarak siler"

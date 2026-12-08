@@ -22,6 +22,27 @@ class DeviceBoundVaultTest {
     }
 
     @Test
+    fun desktopPolicyBlocksNewPinsWithoutLockingOutExistingVaults() {
+        val root = Files.createTempDirectory("stade-desktop-policy").toFile()
+        try {
+            val fresh = FileVault(root, requireDeviceBindingForNewPins = true)
+            assertFalse(fresh.isPinProvisioningAvailable())
+            kotlin.test.assertFailsWith<IllegalStateException> { fresh.setup("246810") }
+            assertFalse(fresh.isInitialized())
+            val legacy = FileVault(root)
+            legacy.setup("246810")
+            val originalKey = legacy.databaseKey()
+            legacy.flushAndClose()
+            assertIs<UnlockOutcome.Success>(fresh.unlock("246810"))
+            assertEquals(originalKey, fresh.databaseKey())
+            assertFalse(fresh.changePassword("246810", "135790"))
+            kotlin.test.assertFailsWith<IllegalStateException> { fresh.setDuressPin("135790") }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun copiedPinVaultRequiresItsDeviceKey() {
         val root = Files.createTempDirectory("stade-bound-test").toFile()
         try {
