@@ -2,6 +2,9 @@ package dev.stade.transport
 
 import dev.stade.crypto.CryptoApi
 import dev.stade.crypto.platformCrypto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -89,47 +92,46 @@ internal class EncryptedLinkConnection(
     override val lastProgressAtMs: Long get() = inner.lastProgressAtMs
 
     private val negotiateLock = Mutex()
-    private var negotiated = false
     private var link: LinkEncryption? = null
-    private var buffered: ByteArray? = null
+    private var failed = false
 
     override suspend fun send(frame: ByteArray) {
-        negotiate()
-        val active = link
-        inner.send(if (active == null) frame else active.seal(frame))
+        val active = negotiate()
+        inner.send(active.seal(frame))
     }
 
     override suspend fun receive(): ByteArray? {
-        negotiate()
-        buffered?.let {
-            buffered = null
-            return it
-        }
+        val active = negotiate()
         val raw = inner.receive() ?: return null
-        val active = link ?: return raw
         return active.open(raw)
     }
 
     override suspend fun close() = inner.close()
 
-    private suspend fun negotiate() {
-        if (negotiated) return
-        negotiateLock.withLock {
-            if (negotiated) return
-            negotiated = true
-            val ephemeral = runCatching { crypto.generateAgreementKeyPair() }.getOrNull() ?: return
-            runCatching {
-                inner.send(LinkEncryption.keyExchangeFrame(ephemeral.publicKey))
-            }.getOrElse { return }
-            val first = withTimeoutOrNull(NEGOTIATE_TIMEOUT_MS) { inner.receive() } ?: return
-            val peerKey = LinkEncryption.peerKeyFrom(first)
-            if (peerKey == null) {
-                buffered = first
-                return
+    private suspend fun negotiate(): LinkEncryption = negotiateLock.withLock {
+        link?.let { return@withLock it }
+        if (failed) throw LinkNegotiationFailed()
+        try {
+            val active = withTimeoutOrNull(NEGOTIATE_TIMEOUT_MS) {
+                val ephemeral = crypto.generateAgreementKeyPair()
+                try {
+                    inner.send(LinkEncryption.keyExchangeFrame(ephemeral.publicKey))
+                    val peerKey = inner.receive()?.let(LinkEncryption::peerKeyFrom)
+                        ?: throw LinkNegotiationFailed()
+                    LinkEncryption.derive(crypto, ephemeral.publicKey, ephemeral.privateKey, peerKey)
+                } finally {
+                    ephemeral.privateKey.fill(0)
+                }
+            } ?: throw LinkNegotiationFailed()
+            link = active
+            active
+        } catch (failure: Throwable) {
+            failed = true
+            withContext(NonCancellable) { runCatching { inner.close() } }
+            when (failure) {
+                is CancellationException, is LinkNegotiationFailed -> throw failure
+                else -> throw LinkNegotiationFailed(failure)
             }
-            link = LinkEncryption.derive(
-                crypto, ephemeral.publicKey, ephemeral.privateKey, peerKey
-            )
         }
     }
 }

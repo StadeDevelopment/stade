@@ -2,6 +2,7 @@
 
 import dev.stade.reportBackgroundFailure
 import dev.stade.runCancellable
+import dev.stade.transport.LinkNegotiationFailed
 import dev.stade.contact.Contact
 import dev.stade.contact.ContactManager
 import dev.stade.contact.HandshakeEphemeral
@@ -179,7 +180,14 @@ class SyncEngine(
     suspend fun handleConnection(owner: LocalIdentity, connection: Connection, outbound: Boolean = false): Boolean {
         var sessionStarted = false
         coroutineScope {
-            val handshakeOutcome = handshake(owner, connection)
+            val handshakeOutcome = try {
+                handshake(owner, connection)
+            } catch (failure: LinkNegotiationFailed) {
+                if (outbound) {
+                    _events.tryEmit(SyncEvent.HandshakeRejected(failure.message.orEmpty()))
+                }
+                return@coroutineScope
+            }
             if (handshakeOutcome == null) {
                 connection.close()
                 return@coroutineScope
@@ -248,9 +256,9 @@ class SyncEngine(
         val ourTc = transcriptCommitment(helloDraft)
         val ourHello = helloDraft.copy(transcriptCommitment = ourTc)
         val helloSent = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
-            runCatching {
+            runCancellable {
                 connection.send(FrameCodec.encode(SyncRecord(RecordType.HELLO, json.encodeToString(HelloPayload.serializer(), ourHello).encodeToByteArray())))
-            }.isSuccess
+            }.onFailure { if (it is LinkNegotiationFailed) throw it }.isSuccess
         }
         if (helloSent != true) return null
 

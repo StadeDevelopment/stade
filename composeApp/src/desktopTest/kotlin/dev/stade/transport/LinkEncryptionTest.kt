@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -29,8 +30,9 @@ private class PipeConnection(
         sentRaw += frame
         outbound.send(frame)
     }
-    override suspend fun receive(): ByteArray? = inbound.receive()
-    override suspend fun close() {}
+    override suspend fun receive(): ByteArray? = inbound.receiveCatching().getOrNull()
+    var closed = false
+    override suspend fun close() { closed = true }
 }
 
 private fun linkPair(): Pair<LinkEncryption, LinkEncryption> {
@@ -148,25 +150,16 @@ class LinkEncryptionTest {
     }
 
     @Test
-    fun aLegacyPeerStillExchangesPlaintext() = runTest {
+    fun closedPeerDoesNotReceiveApplicationFrames() = runTest {
         val pipe = Pipe()
-        val rawA = PipeConnection(pipe.aToB, pipe.bToA)
-        val a = EncryptedLinkConnection(rawA, crypto)
+        val raw = PipeConnection(pipe.aToB, pipe.bToA)
+        pipe.bToA.close()
+        val link = EncryptedLinkConnection(raw, crypto)
 
-        pipe.bToA.send("HELLO-FROM-LEGACY".encodeToByteArray())
-        a.send("first".encodeToByteArray())
-
-        assertContentEquals(
-            "HELLO-FROM-LEGACY".encodeToByteArray(),
-            a.receive(),
-            "the first frame from a peer without link encryption must be delivered, not swallowed"
-        )
-        val afterKx = rawA.sentRaw.drop(1).first()
-        assertContentEquals(
-            "first".encodeToByteArray(),
-            afterKx,
-            "traffic to a legacy peer must stay in the old plaintext format"
-        )
+        assertFailsWith<LinkNegotiationFailed> { link.send("message".encodeToByteArray()) }
+        assertFailsWith<LinkNegotiationFailed> { link.receive() }
+        assertTrue(raw.closed)
+        assertNotNull(LinkEncryption.peerKeyFrom(raw.sentRaw.single()))
     }
 
     @Test
