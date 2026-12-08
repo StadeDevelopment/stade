@@ -20,7 +20,7 @@ class SqlCipherProbeTest {
     }
 
     private fun write(path: String, key: String, value: String) {
-        DriverManager.getConnection(encryptedJdbcUrl(path, key)).use { c ->
+        DriverManager.getConnection(encryptedJdbcUrl(path), encryptedJdbcProperties(key)).use { c ->
             c.createStatement().use { st ->
                 st.execute("CREATE TABLE IF NOT EXISTS t(v TEXT)")
                 st.execute("INSERT INTO t VALUES('$value')")
@@ -29,7 +29,7 @@ class SqlCipherProbeTest {
     }
 
     private fun readBack(path: String, key: String): String? =
-        DriverManager.getConnection(encryptedJdbcUrl(path, key)).use { c ->
+        DriverManager.getConnection(encryptedJdbcUrl(path), encryptedJdbcProperties(key)).use { c ->
             c.createStatement().use { st ->
                 st.executeQuery("SELECT v FROM t LIMIT 1").use { rs ->
                     if (rs.next()) rs.getString(1) else null
@@ -76,6 +76,17 @@ class SqlCipherProbeTest {
     }
 
     @Test
+    fun databaseUrlsAndWrongKeyErrorsDoNotContainTheKey() = withDir { dir ->
+        val path = File(dir, "stade.db").absolutePath
+        write(path, "1".repeat(64), "synthetic")
+        val wrongKey = "2".repeat(64)
+        assertFalse(encryptedJdbcUrl(path).contains(wrongKey))
+        val failure = runCatching { readBack(path, wrongKey) }.exceptionOrNull()
+        assertTrue(failure != null)
+        assertFalse(failure.stackTraceToString().contains(wrongKey))
+    }
+
+    @Test
     fun aPlainDatabaseIsNotMistakenForAnEncryptedOne() = withDir { dir ->
         val db = File(dir, "plain.db")
         DriverManager.getConnection("jdbc:sqlite:${db.absolutePath}").use { c ->
@@ -83,7 +94,7 @@ class SqlCipherProbeTest {
         }
 
         val outcome = runCatching {
-            DriverManager.getConnection(encryptedJdbcUrl(db.absolutePath, "3333333333333333333333333333333333333333333333333333333333333333")).use { c ->
+            DriverManager.getConnection(encryptedJdbcUrl(db.absolutePath), encryptedJdbcProperties("3".repeat(64))).use { c ->
                 c.createStatement().use { it.executeQuery("SELECT count(*) FROM t").close() }
             }
         }

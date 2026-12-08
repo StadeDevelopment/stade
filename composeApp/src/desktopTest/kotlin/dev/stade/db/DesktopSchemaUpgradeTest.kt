@@ -5,7 +5,6 @@ import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import java.io.File
-import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -32,7 +31,7 @@ class DesktopSchemaUpgradeTest {
         File.createTempFile("stade-schema-", ".db").also { it.delete() }
 
     private fun open(file: File): SqlDriver =
-        JdbcSqliteDriver(encryptedJdbcUrl(file.absolutePath, TEST_DB_KEY), Properties())
+        JdbcSqliteDriver(encryptedJdbcUrl(file.absolutePath), encryptedJdbcProperties(TEST_DB_KEY))
 
     private fun userVersion(driver: SqlDriver): Long =
         driver.executeQuery(

@@ -6,6 +6,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import java.io.File
 import java.sql.DriverManager
+import java.sql.SQLException
 import java.util.Properties
 
 actual class DriverFactory {
@@ -13,18 +14,36 @@ actual class DriverFactory {
         val dbFile = File(dbFilePath)
         dbFile.parentFile?.mkdirs()
         val fresh = !dbFile.exists() || dbFile.length() == 0L
-        if (!fresh) convertPassphraseKeyToRawKey(dbFile.absolutePath, key)
-        val driver = JdbcSqliteDriver(encryptedJdbcUrl(dbFile.absolutePath, key), storageProperties())
-        DesktopSchemaUpgrade.apply(driver, fresh)
-        return driver
+        try {
+            if (!fresh) convertPassphraseKeyToRawKey(dbFile.absolutePath, key)
+            val driver = JdbcSqliteDriver(encryptedJdbcUrl(dbFile.absolutePath), encryptedJdbcProperties(key))
+            try {
+                DesktopSchemaUpgrade.apply(driver, fresh)
+            } catch (failure: Exception) {
+                runCatching { driver.close() }
+                throw failure
+            }
+            return driver
+        } catch (_: SQLException) {
+            throw DatabaseSchemaException()
+        }
     }
 }
 
-fun encryptedJdbcUrl(dbFilePath: String, key: String): String =
-    "jdbc:sqlite:$dbFilePath?cipher=sqlcipher&key=${sqlCipherRawKey(key)}"
+internal fun encryptedJdbcUrl(dbFilePath: String): String = "jdbc:sqlite:$dbFilePath"
 
-private fun opensWith(url: String): Boolean = runCatching {
-    DriverManager.getConnection(url).use { connection ->
+internal fun encryptedJdbcProperties(key: String): Properties = cipherProperties(sqlCipherRawKey(key))
+
+private fun cipherProperties(cipherKey: String): Properties = Properties().apply {
+    setProperty("cipher", "sqlcipher")
+    setProperty("key", cipherKey)
+    setProperty("journal_mode", "DELETE")
+    setProperty("secure_delete", "true")
+    setProperty("temp_store", "MEMORY")
+}
+
+private fun opensWith(url: String, properties: Properties): Boolean = runCatching {
+    DriverManager.getConnection(url, properties).use { connection ->
         connection.createStatement().use { statement ->
             statement.executeQuery("SELECT count(*) FROM sqlite_master").use { it.next() }
         }
@@ -32,20 +51,19 @@ private fun opensWith(url: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 internal fun convertPassphraseKeyToRawKey(dbFilePath: String, key: String) {
-    if (opensWith(encryptedJdbcUrl(dbFilePath, key))) return
-    val passphraseUrl = "jdbc:sqlite:$dbFilePath?cipher=sqlcipher&key=$key"
-    if (!opensWith(passphraseUrl)) return
-    DriverManager.getConnection(passphraseUrl).use { connection ->
-        connection.createStatement().use { statement ->
-            statement.execute("PRAGMA rekey = \"${sqlCipherRawKey(key)}\"")
+    val url = encryptedJdbcUrl(dbFilePath)
+    if (opensWith(url, encryptedJdbcProperties(key))) return
+    val legacyProperties = cipherProperties(key)
+    if (!opensWith(url, legacyProperties)) return
+    try {
+        DriverManager.getConnection(url, legacyProperties).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("PRAGMA rekey = \"${sqlCipherRawKey(key)}\"")
+            }
         }
+    } catch (_: SQLException) {
+        throw DatabaseSchemaException()
     }
-}
-
-private fun storageProperties(): Properties = Properties().apply {
-    setProperty("journal_mode", "DELETE")
-    setProperty("secure_delete", "true")
-    setProperty("temp_store", "MEMORY")
 }
 
 internal object DesktopSchemaUpgrade {
