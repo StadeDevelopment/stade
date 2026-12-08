@@ -400,15 +400,7 @@ class SyncEngine(
             return Negotiated(existing, false, peerHello.wireProtocol)
         }
 
-        var priorKind: Int? = null
-        var priorVerified = false
-        if (existing != null && peerAuth.noExistingContact) {
-            if (existing.ownerId != owner.id) return null
-            priorKind = existing.kind
-            priorVerified = existing.verified
-            runCatching { ratchet.forget(existing.id) }
-            runCatching { contacts.delete(existing.id) }
-        }
+        if (existing != null && existing.ownerId != owner.id) return null
 
         val inviteRejection = newContactRejection(peerHello, peerAuth, expected != null)
         if (inviteRejection != null) {
@@ -417,10 +409,9 @@ class SyncEngine(
         }
 
         val established = gatedNewContactHandshake(
-            owner, connection, peerHello, peerAuth.isStadiumJoin, priorKind, ourEphemeral, peerEphemeral
+            owner, connection, peerHello, peerAuth.isStadiumJoin, existing, ourEphemeral, peerEphemeral
         )
         if (established == null) return null
-        if (priorVerified) runCatching { contacts.verify(established.first.id) }
         pendingReAdds = pendingReAdds - peerHello.stadeId
         noteGroupProtocol(established.first.id, peerHello.groupProtocol)
         return Negotiated(established.first, established.second, peerHello.wireProtocol)
@@ -464,7 +455,7 @@ class SyncEngine(
         connection: Connection,
         peerHello: HelloPayload,
         peerClaimsStadiumJoin: Boolean,
-        priorKind: Int?,
+        replacing: Contact?,
         ourEphemeral: HandshakeEphemeral,
         peerEphemeral: PeerEphemeral
     ): Pair<Contact, Boolean>? {
@@ -478,11 +469,11 @@ class SyncEngine(
         }
         try {
             val freshExisting = contacts.findByStadeId(peerHello.stadeId)?.takeIf { it.ownerId == owner.id }
-            val result = if (freshExisting != null) {
+            val result = if (freshExisting != null && replacing == null) {
                 freshExisting to false
             } else {
                 performNewContactHandshake(
-                    owner, connection, peerHello, peerClaimsStadiumJoin, priorKind, ourEphemeral, peerEphemeral
+                    owner, connection, peerHello, peerClaimsStadiumJoin, replacing, ourEphemeral, peerEphemeral
                 )
             }
             gate.complete(result)
@@ -505,7 +496,7 @@ class SyncEngine(
         connection: Connection,
         peerHello: HelloPayload,
         peerClaimsStadiumJoin: Boolean,
-        priorKind: Int?,
+        replacing: Contact?,
         ourEphemeral: HandshakeEphemeral,
         peerEphemeral: PeerEphemeral
     ): Pair<Contact, Boolean>? {
@@ -555,11 +546,11 @@ class SyncEngine(
         val reAdd = peerHello.reAddRequest || peerHello.stadeId in pendingReAdds
         val stadiumKind = when {
             weAreStadiumJoining || peerClaimsStadiumJoin -> 1
-            priorKind == 1 -> 1
-            priorKind == 2 && !reAdd -> 2
+            replacing?.kind == 1 -> 1
+            replacing?.kind == 2 && !reAdd -> 2
             else -> 0
         }
-        val newContact = runCatching {
+        val save: suspend () -> Contact = {
             contacts.addFromHandshake(
                 owner = owner,
                 nickname = nickname,
@@ -570,9 +561,13 @@ class SyncEngine(
                 rootKey = rootKey,
                 isAlice = isAlice,
                 addresses = peerHello.addresses,
-                kind = stadiumKind
+                kind = stadiumKind,
+                replacing = replacing
             )
-        }.getOrNull() ?: contacts.findByStadeId(peerHello.stadeId) ?: return null
+        }
+        val newContact = runCancellable {
+            if (replacing == null) save() else ratchet.replaceContact(replacing.id, save)
+        }.getOrNull() ?: return null
         return newContact to true
     }
 

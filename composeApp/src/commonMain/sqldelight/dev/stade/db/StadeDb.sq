@@ -126,7 +126,15 @@ selectContactByStadeId:
 SELECT * FROM Contact WHERE id = ?;
 
 insertContact:
-INSERT INTO Contact(id, ownerId, nickname, publicKey, handshakePublicKey, mlkemPublicKey, mldsaPublicKey, rootKey, ratchetState, isAlice, verified, lastSeen, createdAt, addresses, kind, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO Contact(id, ownerId, nickname, publicKey, handshakePublicKey, mlkemPublicKey, mldsaPublicKey, rootKey, ratchetState, isAlice, verified, lastSeen, createdAt, addresses, kind, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    handshakePublicKey = excluded.handshakePublicKey,
+    mlkemPublicKey = excluded.mlkemPublicKey,
+    rootKey = excluded.rootKey,
+    ratchetState = NULL,
+    isAlice = excluded.isAlice,
+    addresses = excluded.addresses,
+    kind = excluded.kind;
 
 setContactVerified:
 UPDATE Contact SET verified = 1 WHERE id = ?;

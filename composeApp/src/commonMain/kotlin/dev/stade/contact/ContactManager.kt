@@ -58,33 +58,29 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
         rootKey: ByteArray,
         isAlice: Boolean,
         addresses: List<String> = emptyList(),
-        kind: Int = 0
+        kind: Int = 0,
+        replacing: Contact? = null
     ): Contact = withContext(Dispatchers.Default) {
         val id = StadeId.derive(peerSigningKey, peerMlDsaKey, crypto::hash)
         val now = Clock.System.now().toEpochMilliseconds()
         val addrJoined = addresses.filter { it.isNotBlank() }.joinToString("\n")
-        db.stadeDbQueries.insertContact(
-            id, owner.id, nickname, peerSigningKey, peerHandshakeKey,
-            peerMlKemKey, peerMlDsaKey,
-            rootKey, null, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
-        )
-        Contact(
-            id = id,
-            ownerId = owner.id,
-            nickname = nickname,
-            publicSigningKey = peerSigningKey,
-            publicHandshakeKey = peerHandshakeKey,
-            publicMlKemKey = peerMlKemKey,
-            publicMlDsaKey = peerMlDsaKey,
-            rootKey = rootKey,
-            ratchetState = null,
-            isAlice = isAlice,
-            verified = false,
-            lastSeen = 0L,
-            createdAt = now,
-            addresses = addrJoined.split("\n").filter { it.isNotBlank() },
-            kind = kind
-        )
+        db.stadeDbQueries.transactionWithResult {
+            val current = get(id)
+            if (replacing == null) {
+                check(current == null)
+            } else {
+                check(current != null && current.id == replacing.id && current.ownerId == owner.id &&
+                    current.rootKey.contentEquals(replacing.rootKey) &&
+                    current.publicSigningKey.contentEquals(peerSigningKey) &&
+                    current.publicMlDsaKey.contentEquals(peerMlDsaKey))
+            }
+            db.stadeDbQueries.insertContact(
+                id, owner.id, nickname, peerSigningKey, peerHandshakeKey,
+                peerMlKemKey, peerMlDsaKey,
+                rootKey, null, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
+            )
+            checkNotNull(get(id))
+        }
     }
 
     fun setAddresses(contactId: String, addresses: List<String>) {

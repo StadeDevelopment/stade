@@ -165,6 +165,17 @@ class RatchetSessions(
         return a.size - b.size
     }
 
+    internal suspend fun replaceContact(
+        contactId: String,
+        update: suspend () -> Contact
+    ): Contact = lockFor(contactId).withLock {
+        try {
+            update()
+        } finally {
+            states.remove(contactId)
+        }
+    }
+
     suspend fun forget(contactId: String) {
         locksMutex.withLock {
             states.remove(contactId)
