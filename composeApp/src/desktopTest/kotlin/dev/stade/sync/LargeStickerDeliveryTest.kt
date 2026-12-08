@@ -159,6 +159,37 @@ class LargeStickerDeliveryTest {
         }
     }
 
+    @Test
+    fun authenticatedStadiumClaimDoesNotAssignRemoteContactKind() = runTest {
+        val guest = Node("guest").also { nodes += it }
+        val host = Node("host").also { nodes += it }
+        host.engine.invitesOpenProvider = { true }
+        val stadium = host.stadiums.createStadium(host.identity.id, host.identity.id, "room")
+        guest.stadiums.storePendingJoin(
+            host.identity.id, PendingStadiumJoin(stadium.id, stadium.name, stadium.inviteToken)
+        )
+        val pipe = WirePipe()
+        val guestEnd = WireEnd(pipe.aToB, pipe.bToA, "tor://host.onion:5901")
+        val hostEnd = WireEnd(pipe.bToA, pipe.aToB, "tor://guest.onion:5901")
+        val guestJob = launch { guest.engine.handleConnection(guest.identity, guestEnd, outbound = true) }
+        val hostJob = launch { host.engine.handleConnection(host.identity, hostEnd) }
+        try {
+            val kinds = withTimeoutOrNull(20_000) {
+                while (true) {
+                    val hostKind = host.contacts.get(guest.identity.id)?.kind
+                    val guestKind = guest.contacts.get(host.identity.id)?.kind
+                    if (hostKind != null && guestKind != null) return@withTimeoutOrNull hostKind to guestKind
+                    delay(20)
+                }
+                null
+            }
+            assertEquals(0 to 1, kinds)
+        } finally {
+            guestJob.cancel()
+            hostJob.cancel()
+        }
+    }
+
     private fun gif(size: Int): ByteArray {
         val out = ByteArray(size)
         "GIF89a".encodeToByteArray().copyInto(out, 0)

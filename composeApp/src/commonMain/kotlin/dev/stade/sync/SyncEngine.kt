@@ -409,7 +409,7 @@ class SyncEngine(
         }
 
         val established = gatedNewContactHandshake(
-            owner, connection, peerHello, peerAuth.isStadiumJoin, existing, ourEphemeral, peerEphemeral
+            owner, connection, peerHello, existing, ourEphemeral, peerEphemeral
         )
         if (established == null) return null
         pendingReAdds = pendingReAdds - peerHello.stadeId
@@ -452,7 +452,6 @@ class SyncEngine(
         owner: LocalIdentity,
         connection: Connection,
         peerHello: HelloPayload,
-        peerClaimsStadiumJoin: Boolean,
         replacing: Contact?,
         ourEphemeral: HandshakeEphemeral,
         peerEphemeral: PeerEphemeral
@@ -471,7 +470,7 @@ class SyncEngine(
                 freshExisting to false
             } else {
                 performNewContactHandshake(
-                    owner, connection, peerHello, peerClaimsStadiumJoin, replacing, ourEphemeral, peerEphemeral
+                    owner, connection, peerHello, replacing, ourEphemeral, peerEphemeral
                 )
             }
             gate.complete(result)
@@ -493,7 +492,6 @@ class SyncEngine(
         owner: LocalIdentity,
         connection: Connection,
         peerHello: HelloPayload,
-        peerClaimsStadiumJoin: Boolean,
         replacing: Contact?,
         ourEphemeral: HandshakeEphemeral,
         peerEphemeral: PeerEphemeral
@@ -542,9 +540,12 @@ class SyncEngine(
             .ifBlank { I18n.current.contactNameFallback(peerHello.stadeId.takeLast(4)) }
         val weAreStadiumJoining = stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null
         val reAdd = peerHello.reAddRequest || peerHello.stadeId in pendingReAdds
+        val hasLocalStadiumRecord = replacing?.kind == 1 && stadiumManager?.let { manager ->
+            manager.stadiumsForContact(replacing.id).isNotEmpty() ||
+                manager.allStadiums(owner.id).any { it.creatorStadeId == replacing.id }
+        } == true
         val stadiumKind = when {
-            weAreStadiumJoining || peerClaimsStadiumJoin -> 1
-            replacing?.kind == 1 -> 1
+            weAreStadiumJoining || hasLocalStadiumRecord -> 1
             replacing?.kind == 2 && !reAdd -> 2
             else -> 0
         }
