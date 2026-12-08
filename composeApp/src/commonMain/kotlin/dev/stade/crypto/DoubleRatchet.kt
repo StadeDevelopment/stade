@@ -159,6 +159,11 @@ class DoubleRatchet(
             header.counter < state.recvCounter
         ) return null
 
+        val startsNewStep = state.dhRecvPub?.contentEquals(header.dhPub) != true
+        if (startsNewStep && state.mlkemRecvPub != null && state.mlkemSendPriv.isNotEmpty() && header.mlkemCt == null) {
+            return null
+        }
+
         val incomingKemSs = if (header.mlkemCt == null) {
             ByteArray(0)
         } else {
@@ -169,7 +174,7 @@ class DoubleRatchet(
 
         val snapshot = snapshotState(state)
 
-        if (state.dhRecvPub == null || !header.dhPub.contentEquals(state.dhRecvPub!!)) {
+        if (startsNewStep) {
             skipMessageKeys(state, header.previousCounter)
             try {
                 dhRatchet(state, header, incomingKemSs)

@@ -60,6 +60,27 @@ private fun reframe(header: DoubleRatchet.Header, original: ByteArray): ByteArra
 class DoubleRatchetTest {
 
     @Test
+    fun establishedPqSessionRequiresKemForTheNextDhStep() {
+        val crypto = platformCrypto()
+        val pq = platformPq()
+        val ratchet = DoubleRatchet(crypto, pq)
+        val aliceDh = crypto.generateAgreementKeyPair()
+        val bobDh = crypto.generateAgreementKeyPair()
+        val aliceKem = pq.generateMlKemKeyPair()
+        val bobKem = pq.generateMlKemKeyPair()
+        val root = crypto.randomBytes(32)
+        val legacyAlice = ratchet.initSymmetric(root, aliceDh, bobDh.publicKey, true, aliceKem)
+        val bob = ratchet.initSymmetric(root, bobDh, aliceDh.publicKey, false, bobKem, aliceKem.publicKey)
+        val payload = "test message".encodeToByteArray()
+        assertNull(ratchet.decrypt(bob, ratchet.encrypt(legacyAlice, payload)))
+        assertContentEquals(root, bob.rootKey)
+        assertContentEquals(aliceDh.publicKey, bob.dhRecvPub)
+
+        val upgradedAlice = ratchet.initSymmetric(root, aliceDh, bobDh.publicKey, true, aliceKem, bobKem.publicKey)
+        assertContentEquals(payload, ratchet.decrypt(bob, ratchet.encrypt(upgradedAlice, payload)))
+    }
+
+    @Test
     fun truncatedFrameDoesNotAdvanceReceiveState() {
         val session = newSession()
         val payload = "message".encodeToByteArray()
