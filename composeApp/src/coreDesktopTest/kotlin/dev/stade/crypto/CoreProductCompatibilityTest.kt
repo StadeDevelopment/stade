@@ -28,4 +28,30 @@ class CoreProductCompatibilityTest {
             current.keyAgreement(first.privateKey, second.publicKey))
         assertFails { current.keyAgreement(first.privateKey, ByteArray(32)) }
     }
+    @Test
+    fun expandedJvmKeysAndBothSignaturesInteroperate() {
+        val transcript = "existing product transcript".encodeToByteArray()
+        val current = platformCrypto()
+        val legacy = JvmCrypto()
+        val ed = legacy.generateSigningKeyPair()
+        assertContentEquals(legacy.sign(ed.privateKey, transcript), current.sign(ed.privateKey, transcript))
+        val rustEd = current.generateSigningKeyPair()
+        kotlin.test.assertTrue(legacy.verify(rustEd.publicKey, transcript, current.sign(rustEd.privateKey, transcript)))
+        val currentPq = platformPq()
+        val legacyPq = JvmPqCrypto()
+        for (key in listOf(legacyPq.generateMlDsaKeyPair(), currentPq.generateMlDsaKeyPair())) {
+            kotlin.test.assertTrue(legacyPq.verifyMlDsa(key.publicKey, transcript,
+                currentPq.signMlDsa(key.privateKey, key.publicKey, transcript)))
+            kotlin.test.assertTrue(currentPq.verifyMlDsa(key.publicKey, transcript,
+                legacyPq.signMlDsa(key.privateKey, key.publicKey, transcript)))
+            kotlin.test.assertFalse(currentPq.verifyMlDsa(key.publicKey, byteArrayOf(1),
+                legacyPq.signMlDsa(key.privateKey, key.publicKey, transcript)))
+        }
+        for (key in listOf(legacyPq.generateMlKemKeyPair(), currentPq.generateMlKemKeyPair())) {
+            val fromRust = currentPq.mlkemEncapsulate(key.publicKey)
+            val fromBc = legacyPq.mlkemEncapsulate(key.publicKey)
+            assertContentEquals(fromRust.sharedSecret, legacyPq.mlkemDecapsulate(key.privateKey, fromRust.ciphertext))
+            assertContentEquals(fromBc.sharedSecret, currentPq.mlkemDecapsulate(key.privateKey, fromBc.ciphertext))
+        }
+    }
 }

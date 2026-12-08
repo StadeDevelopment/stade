@@ -33,13 +33,21 @@ dependencyLocking {
     lockAllConfigurations()
 }
 
+val stadeCoreAndroid = providers.gradleProperty("stadeCoreAndroid").orNull == "true"
+val stadeCoreRevision = "333e08b3f2904b1dd3a96d0d30efdf5afe3289b0"
 val stadeCoreDesktop = providers.gradleProperty("stadeCoreDesktop").orNull == "true"
 val stadeCoreSdkDir = providers.gradleProperty("stadeCoreSdkDir")
     .orElse(rootProject.layout.projectDirectory.dir("../stade-core/target").asFile.absolutePath)
     .map { file(it) }
 if (stadeCoreDesktop) {
-    extensions.extraProperties["desktopCoreRevision"] = "cbef23b66cffd237204a9dfe5c5ece8247411084"
+    extensions.extraProperties["desktopCoreRevision"] = stadeCoreRevision
     apply(from = stadeCoreSdkDir.get().parentFile.resolve("tools/stage-kotlin-desktop.gradle.kts"))
+}
+
+if (stadeCoreAndroid) {
+    extensions.extraProperties["androidCoreRevision"] = stadeCoreRevision
+    extensions.extraProperties["androidCoreAbis"] = "arm64-v8a,x86_64"
+    apply(from = stadeCoreSdkDir.get().parentFile.resolve("tools/stage-kotlin-android.gradle.kts"))
 }
 
 kotlin {
@@ -94,6 +102,14 @@ kotlin {
             }
         }
         val androidMain by getting {
+            if (stadeCoreAndroid) {
+                kotlin.srcDir("src/coreAndroidMain/kotlin")
+                kotlin.srcDir("src/coreProductMain/kotlin")
+                kotlin.srcDir(stadeCoreSdkDir.map { it.resolve("generated/kotlin") })
+                dependencies { implementation("net.java.dev.jna:jna:5.18.1@aar") }
+            } else {
+                kotlin.srcDir("src/legacyAndroidMain/kotlin")
+            }
             dependencies {
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.ktx)
@@ -111,6 +127,7 @@ kotlin {
         val desktopMain by getting {
             if (stadeCoreDesktop) {
                 kotlin.srcDir("src/coreDesktopMain/kotlin")
+                kotlin.srcDir("src/coreProductMain/kotlin")
                 kotlin.srcDir(stadeCoreSdkDir.map { it.resolve("generated/kotlin") })
                 resources.srcDir(tasks.named("stageStadeCoreNative"))
             } else {
@@ -143,6 +160,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        if (stadeCoreAndroid) ndk.abiFilters += listOf("arm64-v8a", "x86_64")
         applicationId = "dev.stade"
         minSdk = 26
         targetSdk = 36
@@ -203,7 +221,9 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         jniLibs.useLegacyPackaging = true
+        if (stadeCoreAndroid) jniLibs.keepDebugSymbols += "**/libstade_core_ffi.so"
     }
+    if (stadeCoreAndroid) sourceSets["main"].jniLibs.srcDir(tasks.named("stageAndroidStadeCore"))
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("torAndroid/jniLibs"))
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("torAndroid/assets"))
 }
