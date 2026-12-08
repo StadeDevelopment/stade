@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Clock
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -99,6 +100,34 @@ class LargeStickerDeliveryTest {
     @AfterTest
     fun tearDown() {
         nodes.forEach { runCatching { it.close() } }
+    }
+
+    @Test
+    fun declinedReaddPreservesExistingContactAndRatchet() = runTest {
+        val guest = Node("guest").also { nodes += it }
+        val host = Node("host").also { nodes += it }
+        host.engine.invitesOpenProvider = { false }
+        val root = ByteArray(32) { 7 }
+        val snapshot = byteArrayOf(8, 9)
+        val existing = host.contacts.addFromHandshake(
+            host.identity, "stored guest", guest.identity.publicSigningKey,
+            guest.identity.publicHandshakeKey, guest.identity.publicMlKemKey,
+            guest.identity.publicMlDsaKey, root, true
+        )
+        host.contacts.saveRatchet(existing.id, snapshot)
+
+        val pipe = WirePipe()
+        val guestEnd = WireEnd(pipe.aToB, pipe.bToA, "tor://host.onion:5901")
+        val hostEnd = WireEnd(pipe.bToA, pipe.aToB, "tor://guest.onion:5901")
+        val guestJob = launch { guest.engine.handleConnection(guest.identity, guestEnd, outbound = true) }
+        try {
+            assertEquals(false, host.engine.handleConnection(host.identity, hostEnd))
+            val saved = assertNotNull(host.contacts.get(existing.id))
+            assertContentEquals(root, saved.rootKey)
+            assertContentEquals(snapshot, saved.ratchetState)
+        } finally {
+            guestJob.cancel()
+        }
     }
 
     private fun gif(size: Int): ByteArray {
