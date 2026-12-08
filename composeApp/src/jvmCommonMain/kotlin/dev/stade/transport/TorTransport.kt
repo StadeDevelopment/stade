@@ -11,6 +11,10 @@ import io.ktor.utils.io.writeFully
 import dev.stade.backgroundFailures
 import dev.stade.runCancellable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
@@ -31,7 +35,8 @@ class TorTransport(
     private val embedded: EmbeddedTorRuntime? = null
 ) : BaseTransport(TransportType.TOR, "Tor") {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
+    private val lifecycle = Mutex()
+    @Volatile private var activeWorker: CoroutineScope? = null
     private val selector = SelectorManager(Dispatchers.IO)
     private val mutex = Mutex()
     @Volatile private var inboundOnion: String? = null
@@ -41,24 +46,23 @@ class TorTransport(
     @Volatile private var socksHost: String = defaultSocksHost
     @Volatile private var socksPort: Int = defaultSocksPort
     @Volatile private var lastRepublishAt: Long = 0L
-    @Volatile private var embeddedWatchersStarted: Boolean = false
 
     override suspend fun start(handler: suspend (Connection) -> Unit) {
-        if (embedded != null) {
-            startEmbedded(handler)
-            return
+        val task = lifecycle.withLock {
+            if (activeWorker != null) return
+            val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
+            activeWorker = worker
+            worker.async {
+                if (embedded != null) startEmbedded(worker, handler)
+                else mutex.withLock { startExternal(worker, handler) }
+            }
         }
-        mutex.withLock { startExternal(handler) }
+        task.await()
     }
 
-    private suspend fun startEmbedded(handler: suspend (Connection) -> Unit) {
-        state.value = TransportInfo(type, "Tor", available = false, running = false, message = "starting Tor…")
-        if (embeddedWatchersStarted) {
-            bringUpEmbedded(handler)
-            return
-        }
-        embeddedWatchersStarted = true
-        scope.launch {
+    private suspend fun startEmbedded(worker: CoroutineScope, handler: suspend (Connection) -> Unit) {
+        state.value = TransportInfo(type, "Tor", available = false, running = false, message = "starting Tor")
+        worker.launch {
             embedded!!.statusFlow.collectLatest { st ->
                 when (st) {
                     is TorStatus.Bootstrapping -> {
@@ -91,11 +95,11 @@ class TorTransport(
                 }
             }
         }
-        scope.launch { runHealthMonitor(handler) }
-        bringUpEmbedded(handler)
+        worker.launch { runHealthMonitor(worker, handler) }
+        bringUpEmbedded(worker, handler)
     }
 
-    private suspend fun bringUpEmbedded(handler: suspend (Connection) -> Unit) {
+    private suspend fun bringUpEmbedded(worker: CoroutineScope, handler: suspend (Connection) -> Unit) {
         var boundPort = 0
         var preBoundServer: ServerSocket? = null
         var bindError: String? = null
@@ -107,44 +111,48 @@ class TorTransport(
             bindError = err.message ?: err::class.simpleName
         }
 
-        val bridgeConfig = parseBridgeConfig(configProvider())
-        val ready = runCatching { embedded!!.ensureReady(boundPort, bridgeConfig) }.getOrElse { err ->
-            runCatching { preBoundServer?.close() }
-            state.value = TransportInfo(type, "Tor", available = false, running = false, message = "failed to start: ${err.message ?: err::class.simpleName}", failed = true)
-            return
-        }
-        mutex.withLock {
-            socksHost = ready.socksHost
-            socksPort = ready.socksPort
-            inboundOnion = ready.onionHostname
-            inboundPort = ready.onionVirtualPort
-            onionPublished = ready.onionPublished ||
-                (embedded?.statusFlow?.value as? TorStatus.Ready)?.published == true
-            val listenError: String? = bindError
-            if (preBoundServer != null && bindError == null) {
-                runCatching { inboundServer?.close() }
-                inboundServer = preBoundServer
-                scope.launch { runAccept(preBoundServer!!, handler) }
-            } else {
-                inboundOnion = null
-                inboundPort = 0
+        try {
+            val bridgeConfig = parseBridgeConfig(configProvider())
+            val ready = runCatching { embedded!!.ensureReady(boundPort, bridgeConfig) }.getOrElse { err ->
+                runCatching { preBoundServer?.close() }
+                state.value = TransportInfo(type, "Tor", available = false, running = false, message = "failed to start: ${err.message ?: err::class.simpleName}", failed = true)
+                return
             }
-            val msg = buildString {
-                append("SOCKS5 ✓ ($socksHost:$socksPort)")
-                if (inboundOnion != null) {
-                    if (onionPublished) append(" · onion :$inboundPort ✓")
-                    else append(" · onion :$inboundPort (publishing…)")
-                } else if (listenError != null) {
-                    append(" · onion NOT LISTENING ($listenError)")
+            mutex.withLock {
+                socksHost = ready.socksHost
+                socksPort = ready.socksPort
+                inboundOnion = ready.onionHostname
+                inboundPort = ready.onionVirtualPort
+                onionPublished = ready.onionPublished ||
+                    (embedded?.statusFlow?.value as? TorStatus.Ready)?.published == true
+                val listenError: String? = bindError
+                if (preBoundServer != null && bindError == null) {
+                    runCatching { inboundServer?.close() }
+                    inboundServer = preBoundServer
+                    worker.launch { runAccept(worker, preBoundServer!!, handler) }
+                } else {
+                    inboundOnion = null
+                    inboundPort = 0
                 }
+                val msg = buildString {
+                    append("SOCKS5 ✓ ($socksHost:$socksPort)")
+                    if (inboundOnion != null) {
+                        if (onionPublished) append(" · onion :$inboundPort ✓")
+                        else append(" · onion :$inboundPort (publishing…)")
+                    } else if (listenError != null) {
+                        append(" · onion NOT LISTENING ($listenError)")
+                    }
+                }
+                state.value = TransportInfo(type, "Tor", available = true, running = true, message = msg)
             }
-            state.value = TransportInfo(type, "Tor", available = true, running = true, message = msg)
+        } finally {
+            if (inboundServer !== preBoundServer) preBoundServer?.close()
         }
     }
 
-    private suspend fun runHealthMonitor(handler: suspend (Connection) -> Unit) {
+    private suspend fun runHealthMonitor(worker: CoroutineScope, handler: suspend (Connection) -> Unit) {
         var lastRestartAt = 0L
-        while (scope.isActive) {
+        while (worker.isActive) {
             kotlinx.coroutines.delay(10_000)
             val emb = embedded ?: return
             if (!state.value.running) continue
@@ -156,11 +164,11 @@ class TorTransport(
             runCatching { inboundServer?.close() }
             inboundServer = null
             runCatching { emb.invalidate() }
-            runCatching { bringUpEmbedded(handler) }
+            runCatching { bringUpEmbedded(worker, handler) }
         }
     }
 
-    private suspend fun startExternal(handler: suspend (Connection) -> Unit) {
+    private suspend fun startExternal(worker: CoroutineScope, handler: suspend (Connection) -> Unit) {
         val cfg = parseConfig(configProvider())
         val cfgHost = cfg["socksHost"]?.takeIf { it.isNotBlank() } ?: defaultSocksHost
         val cfgPort = cfg["socksPort"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: defaultSocksPort
@@ -198,7 +206,7 @@ class TorTransport(
             runCatching {
                 val s = aSocket(selector).tcp().bind(hostname = listenHost, port = listenPort)
                 inboundServer = s
-                scope.launch { runAccept(s, handler) }
+                worker.launch { runAccept(worker, s, handler) }
                 listening = true
             }.onFailure { err ->
                 inboundOnion = null
@@ -235,35 +243,54 @@ class TorTransport(
         )
     }
 
-    override suspend fun stop() = mutex.withLock {
-        runCatching { inboundServer?.close() }
-        inboundServer = null
-        state.value = state.value.copy(running = false)
+    override suspend fun stop(): Unit = withContext(NonCancellable) {
+        lifecycle.withLock {
+            val worker = activeWorker ?: return@withLock
+            activeWorker = null
+            worker.coroutineContext[Job]?.cancelAndJoin()
+            mutex.withLock {
+                try {
+                    inboundServer?.close()
+                } finally {
+                    inboundServer = null
+                    inboundOnion = null
+                    inboundPort = 0
+                    onionPublished = false
+                    lastRepublishAt = 0L
+                    state.value = state.value.copy(running = false, available = false)
+                    embedded?.shutdown()
+                }
+            }
+        }
     }
 
     override suspend fun reload() {
-        embedded?.invalidate()
+        lifecycle.withLock { if (activeWorker != null) embedded?.invalidate() }
     }
 
     override suspend fun refreshReachability(): Boolean {
         val emb = embedded ?: return false
+        val worker = activeWorker ?: return false
         val now = System.currentTimeMillis()
         if (now - lastRepublishAt < 300_000) return false
         lastRepublishAt = now
         val ok = runCatching { emb.republishOnion() }.getOrDefault(false)
-        val current = (emb.statusFlow.value as? TorStatus.Ready)?.onion
-        if (current != null) inboundOnion = current
-        onionPublished = ok
-        state.value = state.value.copy(
-            message = buildString {
-                append("SOCKS5 ✓ ($socksHost:$socksPort)")
-                if (inboundOnion != null) {
-                    if (ok) append(" · onion :$inboundPort ✓")
-                    else append(" · onion :$inboundPort (republishing…)")
+        return mutex.withLock {
+            if (activeWorker !== worker) return@withLock false
+            val current = (emb.statusFlow.value as? TorStatus.Ready)?.onion
+            if (current != null) inboundOnion = current
+            onionPublished = ok
+            state.value = state.value.copy(
+                message = buildString {
+                    append("SOCKS5 ✓ ($socksHost:$socksPort)")
+                    if (inboundOnion != null) {
+                        if (ok) append(" · onion :$inboundPort ✓")
+                        else append(" · onion :$inboundPort (republishing…)")
+                    }
                 }
-            }
-        )
-        return ok
+            )
+            ok
+        }
     }
 
     override suspend fun connect(address: String): Connection? {
@@ -369,19 +396,23 @@ class TorTransport(
 
     private val inboundLimiter = InboundAcceptLimiter()
 
-    private suspend fun runAccept(server: ServerSocket, handler: suspend (Connection) -> Unit) {
-        while (scope.isActive) {
+    private suspend fun runAccept(worker: CoroutineScope, server: ServerSocket, handler: suspend (Connection) -> Unit) {
+        while (worker.isActive) {
             val socket = runCancellable { server.accept() }.getOrNull() ?: break
             if (!inboundLimiter.tryAcquire()) {
                 runCatching { socket.close() }
                 continue
             }
-            scope.launch {
+            worker.launch {
                 try {
                     val conn = TcpConnection(socket, "tor://inbound")
                     handler(conn)
                 } finally {
-                    inboundLimiter.release()
+                    try {
+                        socket.close()
+                    } finally {
+                        inboundLimiter.release()
+                    }
                 }
             }
         }
