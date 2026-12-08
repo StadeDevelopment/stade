@@ -13,6 +13,7 @@ import dev.stade.transport.TorTransport
 import dev.stade.transport.TransportSettings
 import dev.stade.transport.TransportType
 import dev.stade.transport.tor.AndroidTorBinaryLoader
+import dev.stade.transport.tor.AndroidOnionKeyProtection
 import dev.stade.transport.tor.EmbeddedTorManager
 
 class StadeApplication : Application() {
@@ -74,7 +75,11 @@ class StadeApplication : Application() {
         val driver = DriverFactory(this)
         val torAppRoot = java.io.File(filesDir, "stade")
         val embeddedTor = runCatching {
-            EmbeddedTorManager(torAppRoot, layoutProvider = { AndroidTorBinaryLoader.prepare(this, torAppRoot) })
+            EmbeddedTorManager(
+                torAppRoot,
+                layoutProvider = { AndroidTorBinaryLoader.prepare(this, torAppRoot) },
+                onionKeyProtection = AndroidOnionKeyProtection()
+            )
         }.getOrNull()
         boot = BootContext(
             vault = vault,

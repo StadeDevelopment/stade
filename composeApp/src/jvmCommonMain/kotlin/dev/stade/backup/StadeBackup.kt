@@ -3,6 +3,8 @@ package dev.stade.backup
 import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
 import dev.stade.security.torIdentityPath
+import dev.stade.transport.tor.OnionKeyFile
+import dev.stade.transport.tor.OnionKeyProtection
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -10,10 +12,11 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.nio.file.attribute.PosixFilePermissions
 
-class BackupTargets(
+class BackupTargets @JvmOverloads constructor(
     val vaultMetaPath: String,
     val databasePath: String,
-    val onionKeyPath: String
+    val onionKeyPath: String,
+    val onionKeyProtection: OnionKeyProtection? = null
 )
 
 enum class RestoreFailure { WrongPassphrase, NotABackup, Damaged, Incomplete, WriteFailed, NewerVersion }
@@ -36,10 +39,12 @@ object StadeBackup {
     const val ENTRY_DB = "db"
     const val ENTRY_ONION = "onion"
 
-    fun targetsFor(vault: Vault): BackupTargets = BackupTargets(
+    @JvmOverloads
+    fun targetsFor(vault: Vault, onionKeyProtection: OnionKeyProtection? = null): BackupTargets = BackupTargets(
         vaultMetaPath = vault.metaPath(),
         databasePath = vault.databasePath(),
-        onionKeyPath = torIdentityPath()
+        onionKeyPath = torIdentityPath(),
+        onionKeyProtection = onionKeyProtection
     )
 
     fun export(out: OutputStream, passphrase: CharArray, targets: BackupTargets, portable: PortableVaultBackup? = null): Boolean {
@@ -59,10 +64,18 @@ object StadeBackup {
             BackupSource(ENTRY_DB, db.length()) { db.inputStream() }
         )
         val onion = File(targets.onionKeyPath)
-        if (onion.isFile) {
-            sources.add(BackupSource(ENTRY_ONION, onion.length()) { onion.inputStream() })
+        val protection = targets.onionKeyProtection
+        val portableOnion = protection?.let { OnionKeyFile(onion.toPath(), it).read()?.toByteArray(Charsets.US_ASCII) }
+        try {
+            if (portableOnion != null) {
+                sources.add(BackupSource(ENTRY_ONION, portableOnion.size.toLong()) { portableOnion.inputStream() })
+            } else if (protection == null && onion.isFile) {
+                sources.add(BackupSource(ENTRY_ONION, onion.length()) { onion.inputStream() })
+            }
+            BackupArchive.write(out, passphrase, sources)
+        } finally {
+            portableOnion?.fill(0)
         }
-        BackupArchive.write(out, passphrase, sources)
         return true
     }
 
@@ -101,6 +114,7 @@ object StadeBackup {
             BackupReadOutcome.NewerVersion -> return RestoreOutcome.Failed(RestoreFailure.NewerVersion)
         }
 
+        val staged = mutableListOf<Pair<File, File>>()
         try {
             val byName = ok.entries.associateBy { it.name }
             val meta = byName[ENTRY_VAULT]
@@ -109,7 +123,6 @@ object StadeBackup {
                 return RestoreOutcome.Failed(RestoreFailure.Incomplete)
             }
 
-            val staged = mutableListOf<Pair<File, File>>()
             val metaTmp = stage(ok.payload, meta, File(targets.vaultMetaPath))
             if (meta.length >= 5 && isBound(metaTmp.inputStream().use { input ->
                     ByteArray(5).also { java.io.DataInputStream(input).readFully(it) }
@@ -126,7 +139,10 @@ object StadeBackup {
             var onionTmp: File? = null
             if (onion != null) {
                 File(targets.onionKeyPath).parentFile?.mkdirs()
-                onionTmp = stage(ok.payload, onion, File(targets.onionKeyPath))
+                val destination = File(targets.onionKeyPath)
+                val protection = targets.onionKeyProtection
+                onionTmp = if (protection == null) stage(ok.payload, onion, destination)
+                    else stageProtectedOnion(ok.payload, onion, destination, protection)
                 staged.add(onionTmp to File(targets.onionKeyPath))
             }
 
@@ -184,7 +200,34 @@ object StadeBackup {
         } catch (_: Exception) {
             return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
         } finally {
+            staged.forEach { (temporary, _) -> runCatching { temporary.delete() } }
             runCatching { ok.payload.delete() }
+        }
+    }
+
+    private fun stageProtectedOnion(payload: File, entry: BackupEntry, dest: File, protection: OnionKeyProtection): File {
+        check(entry.length in 1..4096)
+        val plaintext = ByteArray(entry.length.toInt())
+        val encrypted = try {
+            java.io.RandomAccessFile(payload, "r").use { source ->
+                source.seek(entry.offset)
+                source.readFully(plaintext)
+            }
+            OnionKeyFile(dest.toPath(), protection).encodeForRestore(plaintext)
+        } finally {
+            plaintext.fill(0)
+        }
+        val file = Files.createTempFile(checkNotNull(dest.parentFile).toPath(), ".onion-", ".restore",
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))).toFile()
+        try {
+            file.outputStream().use { output ->
+                output.write(encrypted)
+                output.fd.sync()
+            }
+            return file
+        } catch (failure: Exception) {
+            runCatching { file.delete() }
+            throw failure
         }
     }
 

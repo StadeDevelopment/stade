@@ -22,6 +22,55 @@ class DeviceBoundVaultTest {
     }
 
     @Test
+    fun protectedOnionRemainsPortableThroughBackupRestore() {
+        val root = Files.createTempDirectory("stade-onion-backup").toFile()
+        val key = "ED25519-V3:" + "A".repeat(86) + "=="
+        fun protector(seed: Byte) = object : dev.stade.transport.tor.OnionKeyProtection {
+            private val master = SecretKeySpec(ByteArray(32) { seed }, "AES")
+            override fun seal(plaintext: ByteArray): ByteArray {
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, master)
+                return cipher.iv + cipher.doFinal(plaintext)
+            }
+            override fun open(record: ByteArray): ByteArray {
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.DECRYPT_MODE, master, javax.crypto.spec.GCMParameterSpec(128, record, 0, 12))
+                return cipher.doFinal(record, 12, record.size - 12)
+            }
+        }
+        try {
+            fun targets(label: String, seed: Byte): BackupTargets {
+                val dir = root.resolve(label).apply { mkdirs() }
+                return BackupTargets(dir.resolve("vault").path, dir.resolve("db").path,
+                    dir.resolve("tor/onion.key").path, protector(seed))
+            }
+            val source = targets("source", 17)
+            val destination = targets("destination", 19)
+            java.io.File(source.vaultMetaPath).writeBytes(ByteArray(48) { 3 })
+            java.io.File(source.databasePath).writeBytes(ByteArray(48) { 7 })
+            val sourceFile = java.io.File(source.onionKeyPath).apply {
+                checkNotNull(parentFile).mkdirs()
+                writeText(key)
+            }
+            val passphrase = "synthetic portable onion passphrase".toCharArray()
+            val output = ByteArrayOutputStream()
+            assertTrue(StadeBackup.export(output, passphrase, source))
+            assertFalse(sourceFile.readText() == key)
+            assertIs<RestoreOutcome.Restored>(StadeBackup.restore(
+                output.toByteArray().inputStream(), passphrase, destination, root.resolve("scratch")
+            ))
+            val destFile = java.io.File(destination.onionKeyPath)
+            assertFalse(destFile.readText() == key)
+            val restored = dev.stade.transport.tor.OnionKeyFile(destFile.toPath(), destination.onionKeyProtection)
+            assertEquals(key, restored.read())
+            val wrong = dev.stade.transport.tor.OnionKeyFile(destFile.toPath(), source.onionKeyProtection)
+            kotlin.test.assertFailsWith<javax.crypto.AEADBadTagException> { wrong.read() }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun desktopPolicyBlocksNewPinsWithoutLockingOutExistingVaults() {
         val root = Files.createTempDirectory("stade-desktop-policy").toFile()
         try {

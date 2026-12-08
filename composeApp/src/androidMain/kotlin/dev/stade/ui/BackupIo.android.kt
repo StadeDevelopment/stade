@@ -15,6 +15,7 @@ import dev.stade.backup.StadeBackup
 import dev.stade.backup.VerifyOutcome
 import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
+import dev.stade.transport.tor.AndroidOnionKeyProtection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,7 +59,7 @@ actual fun rememberBackupIo(
                     vault.withFlushLock {
                         vault.flushAndKeep()
                         context.contentResolver.openOutputStream(uri)?.use { out ->
-                            StadeBackup.export(out, passphrase.toCharArray(), StadeBackup.targetsFor(vault), portable)
+                            StadeBackup.export(out, passphrase.toCharArray(), StadeBackup.targetsFor(vault, AndroidOnionKeyProtection()), portable)
                         } ?: false
                     }
                 }.getOrDefault(false)
@@ -90,7 +91,7 @@ actual fun rememberBackupIo(
                             StadeBackup.restore(
                                 input,
                                 passphrase.toCharArray(),
-                                StadeBackup.targetsFor(vault),
+                                StadeBackup.targetsFor(vault, AndroidOnionKeyProtection()),
                                 scratch
                             )
                         }

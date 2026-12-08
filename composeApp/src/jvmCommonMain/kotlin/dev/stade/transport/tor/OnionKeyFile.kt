@@ -6,13 +6,45 @@ import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFileAttributeView
 import java.nio.file.attribute.PosixFilePermissions
 
-internal class OnionKeyFile(private val file: Path) {
-    fun read(): String? {
+interface OnionKeyProtection {
+    fun seal(plaintext: ByteArray): ByteArray
+    fun open(record: ByteArray): ByteArray
+}
+
+internal class OnionKeyFile(private val file: Path, private val protection: OnionKeyProtection? = null) {
+    fun read(): String? = locked {
+        val bytes = readRecord() ?: return@locked null
+        try {
+            if (bytes.size >= MAGIC.size && bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+                val provider = checkNotNull(protection) { "Tor onion key protection unavailable" }
+                val plaintext = provider.open(bytes.copyOfRange(MAGIC.size, bytes.size))
+                try {
+                    parse(plaintext)
+                } finally {
+                    plaintext.fill(0)
+                }
+            } else {
+                val key = parse(bytes)
+                if (protection != null) {
+                    val sealed = protect(key)
+                    writeRecord(sealed, replace = true)
+                }
+                key
+            }
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    private fun readRecord(): ByteArray? {
         val attributes = try {
             Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes::class.java, NOFOLLOW_LINKS)
         } catch (_: NoSuchFileException) {
@@ -31,15 +63,46 @@ internal class OnionKeyFile(private val file: Path) {
                     size += count
                 }
                 check(size in 1..4096) { "Invalid Tor onion key file" }
-                String(bytes, 0, size, Charsets.US_ASCII).trim().also(::checkKey)
+                bytes.copyOf(size)
             } finally {
                 bytes.fill(0)
             }
         }
     }
 
-    fun create(key: String) {
+    fun create(key: String) = locked {
         checkKey(key)
+        val record = protect(key)
+        try {
+            writeRecord(record, replace = false)
+        } finally {
+            record.fill(0)
+        }
+    }
+
+    fun encodeForRestore(key: ByteArray): ByteArray = locked {
+        checkNotNull(protection) { "Tor onion key protection unavailable" }
+        protect(parse(key))
+    }
+
+    private fun protect(key: String): ByteArray {
+        val plaintext = key.toByteArray(Charsets.US_ASCII)
+        val provider = protection ?: return plaintext
+        try {
+            val encrypted = provider.seal(plaintext)
+            val opened = provider.open(encrypted)
+            try {
+                check(java.security.MessageDigest.isEqual(plaintext, opened)) { "Tor onion key seal verification failed" }
+            } finally {
+                opened.fill(0)
+            }
+            return MAGIC + encrypted
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
+    private fun writeRecord(bytes: ByteArray, replace: Boolean) {
         val parent = Files.createDirectories(file.parent)
         val posix = Files.getFileAttributeView(parent, PosixFileAttributeView::class.java) != null
         val temporary = if (posix) {
@@ -48,28 +111,40 @@ internal class OnionKeyFile(private val file: Path) {
             Files.createTempFile(parent, ".onion-", ".tmp")
         }
         try {
-            val bytes = key.toByteArray(Charsets.US_ASCII)
-            try {
-                FileChannel.open(temporary, WRITE).use { channel ->
-                    val buffer = ByteBuffer.wrap(bytes)
-                    while (buffer.hasRemaining()) channel.write(buffer)
-                    channel.force(true)
-                }
-            } finally {
-                bytes.fill(0)
+            FileChannel.open(temporary, WRITE).use { channel ->
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) channel.write(buffer)
+                channel.force(true)
             }
-            Files.createLink(file, temporary)
+            if (replace) Files.move(temporary, file, ATOMIC_MOVE, REPLACE_EXISTING)
+            else Files.createLink(file, temporary)
             if (posix) FileChannel.open(parent, READ).use { it.force(true) }
         } finally {
             Files.deleteIfExists(temporary)
         }
     }
 
+    private fun <T> locked(action: () -> T): T {
+        if (protection == null) return action()
+        return synchronized(LOCK) {
+            Files.createDirectories(file.parent)
+            val lock = file.resolveSibling("onion-key.lock")
+            FileChannel.open(lock, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+                channel.lock().use { action() }
+            }
+        }
+    }
+
+    private fun parse(bytes: ByteArray): String =
+        String(bytes, Charsets.US_ASCII).trim().also(::checkKey)
+
     private fun checkKey(key: String) {
         check(KEY.matches(key)) { "Invalid Tor onion key" }
     }
 
     private companion object {
+        val LOCK = Any()
+        val MAGIC = "SOK1".toByteArray(Charsets.US_ASCII)
         val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
         val KEY = Regex("ED25519-V3:[A-Za-z0-9+/]+={0,2}")
     }
