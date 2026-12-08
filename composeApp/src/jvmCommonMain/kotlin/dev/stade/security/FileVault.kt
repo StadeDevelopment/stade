@@ -563,9 +563,48 @@ class FileVault(
 
 
 
+    override fun preparePortableBackup(pin: String): PortableVaultBackup? = synchronized(flushLock) {
+        val source = metaFile.readBytes()
+        val meta = checkNotNull(decodeMeta(source))
+        if (meta.kdfKind != KDF_DEVICE_BOUND && meta.duressKdfKind != KDF_DEVICE_BOUND) return@synchronized null
+        check(meta.duressKdfKind != KDF_DEVICE_BOUND) { "Remove the device-bound duress PIN before creating a portable backup" }
+        val current = checkNotNull(dek)
+        val bound = deriveWith(pin, meta.salt, meta.kdfKind, meta.iterations, meta.kdfMemoryKib, meta.kdfParallelism)
+        try {
+            val opened = gcmDecrypt(bound, meta.dekNonce, meta.dekCipher)
+            try {
+                check(java.security.MessageDigest.isEqual(current, opened))
+            } finally {
+                zero(opened)
+            }
+        } finally {
+            zero(bound)
+        }
+        val salt = ByteArray(SALT_LEN).also(rng::nextBytes)
+        val verifierNonce = ByteArray(NONCE_LEN).also(rng::nextBytes)
+        val dekNonce = ByteArray(NONCE_LEN).also(rng::nextBytes)
+        val portable = deriveArgon2(pin, salt, ARGON_TIME_COST, ARGON_MEMORY_KIB, ARGON_PARALLELISM)
+        try {
+            val metadata = encodeMeta(meta.copy(
+                salt = salt, iterations = ARGON_TIME_COST,
+                verifierNonce = verifierNonce, verifierCipher = gcmEncrypt(portable, verifierNonce, VERIFIER_PLAIN),
+                dekNonce = dekNonce, dekCipher = gcmEncrypt(portable, dekNonce, current),
+                kdfKind = KDF_ARGON2ID, kdfMemoryKib = ARGON_MEMORY_KIB, kdfParallelism = ARGON_PARALLELISM,
+                failedAttempts = 0, lockoutUntilMillis = 0L, cleanShutdown = true
+            ))
+            PortableVaultBackup(metadata, java.security.MessageDigest.getInstance("SHA-256").digest(source))
+        } finally {
+            zero(portable)
+        }
+    }
+
     private fun readMeta(): Meta? {
         if (!metaFile.exists()) return null
         val bytes = runCatching { metaFile.readBytes() }.getOrNull() ?: return null
+        return decodeMeta(bytes)
+    }
+
+    private fun decodeMeta(bytes: ByteArray): Meta? {
         if (bytes.size < MIN_META_SIZE_LEGACY) return null
         val buf = ByteBuffer.wrap(bytes)
         val magic = ByteArray(4).also { buf.get(it) }
@@ -653,8 +692,7 @@ class FileVault(
         )
     }
 
-    @Synchronized
-    private fun writeMeta(meta: Meta) {
+    private fun encodeMeta(meta: Meta): ByteArray {
         val out = ByteArray(FULL_META_SIZE)
         val buf = ByteBuffer.wrap(out)
         buf.put(META_MAGIC)
@@ -683,6 +721,12 @@ class FileVault(
         buf.putInt(meta.duressKdfMemoryKib)
         buf.putInt(meta.duressKdfParallelism)
         buf.put(if (meta.cleanShutdown) 1.toByte() else 0.toByte())
+        return out
+    }
+
+    @Synchronized
+    private fun writeMeta(meta: Meta) {
+        val out = encodeMeta(meta)
         val temp = Files.createTempFile(rootDir.toPath(), ".stade-vault-", ".tmp")
         try {
             RandomAccessFile(temp.toFile(), "rw").use { handle ->

@@ -135,6 +135,7 @@ fun SettingsScreen(
     val runInBackgroundEnabled by getRunInBackgroundEnabledCommon()
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
+    var portableBackup by remember { mutableStateOf<dev.stade.security.PortableVaultBackup?>(null) }
     var exportStep by remember { mutableStateOf(ExportStep.None) }
     var showVerifyDialog by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
@@ -182,9 +183,16 @@ fun SettingsScreen(
     if (exportStep == ExportStep.Pin) {
         SecurityPinGate(
             container = container,
-            onVerified = {
+            onVerified = {},
+            onVerifiedPin = { pin ->
+                val prepared = runCatching { container.vault.preparePortableBackup(pin) }
                 exportStep = ExportStep.None
-                showBackupDialog = true
+                if (prepared.isSuccess) {
+                    portableBackup = prepared.getOrNull()
+                    showBackupDialog = true
+                } else {
+                    backupMessage = strings.backupFailed
+                }
             },
             onBack = { exportStep = ExportStep.None }
         )
@@ -199,9 +207,10 @@ fun SettingsScreen(
             requireConfirmation = true,
             onConfirm = { passphrase ->
                 showBackupDialog = false
-                backupIo.exportBackup(passphrase)
+                backupIo.exportBackup(passphrase, portableBackup)
+                portableBackup = null
             },
-            onDismiss = { showBackupDialog = false }
+            onDismiss = { showBackupDialog = false; portableBackup = null }
         )
     }
 

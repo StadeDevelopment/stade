@@ -9,6 +9,7 @@ import dev.stade.backup.RestoreFailure
 import dev.stade.backup.RestoreOutcome
 import dev.stade.backup.StadeBackup
 import dev.stade.backup.VerifyOutcome
+import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,11 +19,11 @@ import java.awt.Frame
 import java.io.File
 
 actual class BackupIoLauncher(
-    private val onExport: (String) -> Unit,
+    private val onExport: (String, PortableVaultBackup?) -> Unit,
     private val onImport: (String) -> Unit,
     private val onVerify: (String) -> Unit
 ) {
-    actual fun exportBackup(passphrase: String) = onExport(passphrase)
+    actual fun exportBackup(passphrase: String, portable: PortableVaultBackup?) = onExport(passphrase, portable)
     actual fun importBackup(passphrase: String) = onImport(passphrase)
     actual fun verifyBackup(passphrase: String) = onVerify(passphrase)
 }
@@ -46,7 +47,7 @@ actual fun rememberBackupIo(
 
     return remember(vault) {
         BackupIoLauncher(
-            onExport = { passphrase ->
+            onExport = { passphrase, portable ->
                 scope.launch {
                     val outcome = withContext(Dispatchers.IO) {
                         val target = chooseFile(save = true, suggested = defaultBackupFileName())
@@ -58,7 +59,8 @@ actual fun rememberBackupIo(
                                     StadeBackup.export(
                                         out,
                                         passphrase.toCharArray(),
-                                        StadeBackup.targetsFor(vault)
+                                        StadeBackup.targetsFor(vault),
+                                        portable
                                     )
                                 }
                             }

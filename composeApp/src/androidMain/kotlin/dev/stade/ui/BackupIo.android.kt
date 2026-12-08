@@ -13,6 +13,7 @@ import dev.stade.backup.RestoreFailure
 import dev.stade.backup.RestoreOutcome
 import dev.stade.backup.StadeBackup
 import dev.stade.backup.VerifyOutcome
+import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,11 +21,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 actual class BackupIoLauncher(
-    private val onExport: (String) -> Unit,
+    private val onExport: (String, PortableVaultBackup?) -> Unit,
     private val onImport: (String) -> Unit,
     private val onVerify: (String) -> Unit
 ) {
-    actual fun exportBackup(passphrase: String) = onExport(passphrase)
+    actual fun exportBackup(passphrase: String, portable: PortableVaultBackup?) = onExport(passphrase, portable)
     actual fun importBackup(passphrase: String) = onImport(passphrase)
     actual fun verifyBackup(passphrase: String) = onVerify(passphrase)
 }
@@ -37,6 +38,7 @@ actual fun rememberBackupIo(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val callback by rememberUpdatedState(onOutcome)
+    val pendingPortable = remember { arrayOfNulls<PortableVaultBackup>(1) }
     val pending = remember { arrayOfNulls<String>(1) }
 
     val createDocument = rememberLauncherForActivityResult(
@@ -44,6 +46,8 @@ actual fun rememberBackupIo(
     ) { uri ->
         val passphrase = pending[0]
         pending[0] = null
+        val portable = pendingPortable[0]
+        pendingPortable[0] = null
         if (uri == null || passphrase == null) {
             callback(BackupOutcome.Cancelled)
             return@rememberLauncherForActivityResult
@@ -54,7 +58,7 @@ actual fun rememberBackupIo(
                     vault.withFlushLock {
                         vault.flushAndKeep()
                         context.contentResolver.openOutputStream(uri)?.use { out ->
-                            StadeBackup.export(out, passphrase.toCharArray(), StadeBackup.targetsFor(vault))
+                            StadeBackup.export(out, passphrase.toCharArray(), StadeBackup.targetsFor(vault), portable)
                         } ?: false
                     }
                 }.getOrDefault(false)
@@ -122,7 +126,8 @@ actual fun rememberBackupIo(
 
     return remember(createDocument, openDocument, verifyDocument) {
         BackupIoLauncher(
-            onExport = { passphrase ->
+            onExport = { passphrase, portable ->
+                pendingPortable[0] = portable
                 pending[0] = passphrase
                 createDocument.launch(defaultBackupFileName())
             },

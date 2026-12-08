@@ -1,11 +1,13 @@
 package dev.stade.backup
 
+import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
 import dev.stade.security.torIdentityPath
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.nio.file.attribute.PosixFilePermissions
 
 class BackupTargets(
@@ -40,13 +42,20 @@ object StadeBackup {
         onionKeyPath = torIdentityPath()
     )
 
-    fun export(out: OutputStream, passphrase: CharArray, targets: BackupTargets): Boolean {
+    fun export(out: OutputStream, passphrase: CharArray, targets: BackupTargets, portable: PortableVaultBackup? = null): Boolean {
         val meta = File(targets.vaultMetaPath)
         val db = File(targets.databasePath)
         if (!meta.isFile || !db.isFile) return false
 
+        val encoded = meta.readBytes()
+        val source = if (isBound(encoded)) {
+            if (portable == null || passphrase.size < 8) return false
+            val digest = MessageDigest.getInstance("SHA-256").digest(encoded)
+            if (!MessageDigest.isEqual(portable.sourceDigest, digest)) return false
+            portable.metadata
+        } else encoded
         val sources = mutableListOf(
-            BackupSource(ENTRY_VAULT, meta.length()) { meta.inputStream() },
+            BackupSource(ENTRY_VAULT, source.size.toLong()) { source.inputStream() },
             BackupSource(ENTRY_DB, db.length()) { db.inputStream() }
         )
         val onion = File(targets.onionKeyPath)
@@ -102,6 +111,13 @@ object StadeBackup {
 
             val staged = mutableListOf<Pair<File, File>>()
             val metaTmp = stage(ok.payload, meta, File(targets.vaultMetaPath))
+            if (meta.length >= 5 && isBound(metaTmp.inputStream().use { input ->
+                    ByteArray(5).also { java.io.DataInputStream(input).readFully(it) }
+                })
+            ) {
+                metaTmp.delete()
+                return RestoreOutcome.Failed(RestoreFailure.Incomplete)
+            }
             staged.add(metaTmp to File(targets.vaultMetaPath))
             val dbTmp = stage(ok.payload, db, File(targets.databasePath))
             staged.add(dbTmp to File(targets.databasePath))
@@ -171,6 +187,9 @@ object StadeBackup {
             runCatching { ok.payload.delete() }
         }
     }
+
+    private fun isBound(metadata: ByteArray): Boolean =
+        metadata.size >= 5 && metadata.copyOfRange(0, 4).contentEquals("STDV".encodeToByteArray()) && metadata[4] == 3.toByte()
 
     private fun stage(payload: File, entry: BackupEntry, dest: File): File {
         dest.parentFile?.mkdirs()

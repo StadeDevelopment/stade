@@ -16,6 +16,7 @@ interface Vault {
     fun <T> withFlushLock(block: () -> T): T
     fun flushAndClose()
     fun wipe()
+    fun preparePortableBackup(pin: String): PortableVaultBackup? = null
     fun metaPath(): String
     fun databasePath(): String
     fun databaseKey(): String?
@@ -30,6 +31,8 @@ interface Vault {
     fun lockoutUntilMillis(): Long
     fun nowMillis(): Long
 }
+
+class PortableVaultBackup(val metadata: ByteArray, val sourceDigest: ByteArray)
 
 sealed interface UnlockOutcome {
     data object Success : UnlockOutcome

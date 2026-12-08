@@ -577,7 +577,8 @@ private fun SecuritySwitchRow(
 fun SecurityPinGate(
     container: AppContainer,
     onVerified: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onVerifiedPin: ((String) -> Unit)? = null
 ) {
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -614,7 +615,7 @@ fun SecurityPinGate(
                         }
                         isVerifying = false
                         if (ok) {
-                            onVerified()
+                            onVerifiedPin?.invoke(outcome.pin) ?: onVerified()
                         } else {
                             clearBiometricUnlock()
                             error = strings.biometricResetNotice
@@ -644,7 +645,7 @@ fun SecurityPinGate(
             val ok = withContext(Dispatchers.Default) { container.secrets.verifyPin(snap) }
             isVerifying = false
             if (ok) {
-                onVerified()
+                onVerifiedPin?.invoke(snap) ?: onVerified()
             } else {
                 error = strings.wrongCurrentPin
                 launch {

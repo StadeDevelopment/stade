@@ -1,6 +1,7 @@
 package dev.stade.ui
 
 import androidx.compose.runtime.Composable
+import dev.stade.security.PortableVaultBackup
 import dev.stade.security.Vault
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -22,7 +23,7 @@ sealed interface BackupOutcome {
 }
 
 expect class BackupIoLauncher {
-    fun exportBackup(passphrase: String)
+    fun exportBackup(passphrase: String, portable: PortableVaultBackup? = null)
     fun importBackup(passphrase: String)
     fun verifyBackup(passphrase: String)
 }

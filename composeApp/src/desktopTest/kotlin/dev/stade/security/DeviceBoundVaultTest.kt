@@ -1,10 +1,16 @@
 package dev.stade.security
 
 import java.nio.file.Files
+import java.io.ByteArrayOutputStream
+import dev.stade.backup.BackupTargets
+import dev.stade.backup.RestoreOutcome
+import dev.stade.backup.StadeBackup
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertContentEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
@@ -32,6 +38,38 @@ class DeviceBoundVaultTest {
             val reopened = FileVault(source, binding(4))
             assertIs<UnlockOutcome.Success>(reopened.unlock("246810"))
             assertEquals(originalKey, reopened.databaseKey())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun portableBackupRestoresTheSameDekUnderAnotherDeviceBinding() {
+        val root = Files.createTempDirectory("stade-portable-bound").toFile()
+        try {
+            val source = root.resolve("source")
+            val destination = root.resolve("destination")
+            val vault = FileVault(source, binding(4))
+            val restored = FileVault(destination, binding(5))
+            val pin = "246810"
+            vault.setup(pin)
+            val databaseKey = vault.databaseKey()
+            val syntheticDatabase = ByteArray(48) { 13 }
+            source.resolve("stade.db").writeBytes(syntheticDatabase)
+            val sourceTargets = BackupTargets(vault.metaPath(), vault.databasePath(), source.resolve("onion").path)
+            val destinationTargets = BackupTargets(restored.metaPath(), restored.databasePath(), destination.resolve("onion").path)
+            val passphrase = "synthetic archive protection".toCharArray()
+            val output = ByteArrayOutputStream()
+            assertFalse(StadeBackup.export(output, passphrase, sourceTargets))
+            val portable = vault.preparePortableBackup(pin)
+            assertTrue(StadeBackup.export(output, passphrase, sourceTargets, portable))
+            assertIs<RestoreOutcome.Restored>(StadeBackup.restore(
+                output.toByteArray().inputStream(), passphrase, destinationTargets, root.resolve("scratch")
+            ))
+            assertIs<UnlockOutcome.Success>(restored.unlock(pin))
+            assertEquals(databaseKey, restored.databaseKey())
+            assertContentEquals(syntheticDatabase, destination.resolve("stade.db").readBytes())
+            assertEquals(3, destination.resolve("stade.vault").readBytes()[4].toInt())
         } finally {
             root.deleteRecursively()
         }
