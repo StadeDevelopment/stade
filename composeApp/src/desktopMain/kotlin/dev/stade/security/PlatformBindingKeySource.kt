@@ -82,11 +82,16 @@ internal class SecretServiceBindingKeySource(
             .start()
         try {
             process.outputStream.use { stream -> if (input != null) stream.write(input) }
-            val output = process.inputStream.use { it.readBytes() }
             check(process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "Secret Service did not respond" }
+            val output = process.inputStream.use { it.readNBytes(MAX_OUTPUT_LEN + 1) }
+            if (output.size > MAX_OUTPUT_LEN) {
+                output.fill(0)
+                error("Secret Service response is too large")
+            }
             return process.exitValue() to output
         } finally {
             if (process.isAlive) process.destroyForcibly()
+            process.inputStream.close()
         }
     }
 
@@ -114,6 +119,7 @@ internal class SecretServiceBindingKeySource(
 
     private companion object {
         const val KEY_LEN = 32
+        const val MAX_OUTPUT_LEN = KEY_LEN * 2 + 2
         const val SLOT_LEN = 16
         const val TIMEOUT_SECONDS = 30L
         val random = SecureRandom()

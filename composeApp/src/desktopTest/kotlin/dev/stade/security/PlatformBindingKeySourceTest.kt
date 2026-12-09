@@ -74,6 +74,21 @@ class PlatformBindingKeySourceTest {
     }
 
     @Test
+    fun oversizedLookupDoesNotReplaceTheSlot() {
+        val (data, store, script) = fixture()
+        val source = SecretServiceBindingKeySource(data, PlatformBindingPurpose.ONION, script)
+        source.load(provision = true).fill(0)
+        val slot = data.resolve("onion-binding.secret-service")
+        val originalSlot = Files.readString(slot)
+        val record = Files.list(store).use { it.findFirst().orElseThrow() }
+        Files.writeString(record, "0".repeat(128))
+
+        assertFailsWith<IllegalStateException> { source.load(provision = true) }
+        assertEquals(originalSlot, Files.readString(slot))
+        assertEquals(1L, records(store))
+    }
+
+    @Test
     fun failedProvisioningLeavesNoSlot() {
         val (data, store, script) = fixture()
         Files.createFile(store.resolve("unavailable"))
