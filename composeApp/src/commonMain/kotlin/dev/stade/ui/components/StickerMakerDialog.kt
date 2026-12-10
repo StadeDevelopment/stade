@@ -123,7 +123,7 @@ fun StickerMakerDialog(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
-                        if (step == StickerMakerStep.Processing) {
+                        if (step == StickerMakerStep.Processing && isBackgroundRemovalSupported) {
                             Spacer(Modifier.height(10.dp))
                             Text(strings.removingBackgroundLabel, style = MaterialTheme.typography.labelSmall)
                         }

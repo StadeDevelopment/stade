@@ -120,8 +120,6 @@ kotlin {
                 implementation(libs.androidx.sqlite)
                 implementation("androidx.media3:media3-exoplayer:1.4.1")
                 implementation("androidx.media3:media3-ui:1.4.1")
-                implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
-                implementation("com.google.mlkit:vision-common:16.7.0")
             }
         }
         val desktopMain by getting {
