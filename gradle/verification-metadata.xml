@@ -524,12 +524,15 @@
         <sha256 value="62d95c89850af21030b19f14d5f7ecd6d8bcc9a3014c59002ec99624caac8100" origin="DEBUG_RUNTIME_PINNED_EXCEPTION debug-only" />
       </artifact>
     </component>
-    <component group="androidx.customview" name="customview" version="1.0.0">
-      <artifact name="customview-1.0.0.aar">
-        <sha256 value="20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2" origin="DEBUG_RUNTIME_PINNED_EXCEPTION debug-only" />
+    <component group="androidx.customview" name="customview" version="1.2.0">
+      <artifact name="customview-1.2.0.aar">
+        <sha256 value="40e98bb388cdf5c53a52699b1f78a5abdcf22de1e7c1be43b2c12fd6eadc6f9d" origin="VERIFIED" />
       </artifact>
-      <artifact name="customview-1.0.0.pom">
-        <sha256 value="ce9e47b87184f5bd5e139e9becd5b26476d42d78c31bf2fdedc37acb41b9ad49" origin="DEBUG_RUNTIME_PINNED_EXCEPTION debug-only" />
+      <artifact name="customview-1.2.0.module">
+        <sha256 value="d875df87ca000e6fa43a5138899ccf7efeeffb4a71d8ec62849f4049d0db34d3" origin="VERIFIED" />
+      </artifact>
+      <artifact name="customview-1.2.0.pom">
+        <sha256 value="b12f9f315bfe9d9741eef558ec38efc472d8d88469d09897a02c6beb100c51f2" origin="VERIFIED" />
       </artifact>
     </component>
     <component group="androidx.customview" name="customview-poolingcontainer" version="1.0.0">
@@ -4353,6 +4356,17 @@
       </artifact>
       <artifact name="jheaps-0.14.pom">
         <sha256 value="1607b620e1f2b4e1a0f4891010b3490b1fb4a83e713ac4d38b08dc2c67fa3e51" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jspecify" name="jspecify" version="1.0.0">
+      <artifact name="jspecify-1.0.0.jar">
+        <sha256 value="1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="jspecify-1.0.0.module">
+        <sha256 value="d307ca77a54e18ac1ef1aaed4e5bbe014bd2f49f29e1d2f813e47c278283195b" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="jspecify-1.0.0.pom">
+        <sha256 value="cdab929a3b95211f43d2090c5e2d0dfe8465960e378bc32b35841dab324433a6" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.junit" name="junit-bom" version="5.10.2">
