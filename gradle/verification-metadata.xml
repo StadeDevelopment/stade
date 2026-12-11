@@ -1033,9 +1033,27 @@
         <sha256 value="fc8b21ebe5fa3a7c96ee098bcdcd00f077ebce73f243fa858e2b0671615f75d8" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
     </component>
+    <component group="app.cash.sqldelight" name="android-driver" version="2.0.2">
+      <artifact name="android-driver-2.0.2-debug.aar">
+        <sha256 value="c48e51bd283a83dbe8e25c87677ef5bad6d722c5cebaea47765c58afe4a18420" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="android-driver-2.0.2.module">
+        <sha256 value="a3fde4e1b9443342aaff749eb823b1777a21f18a9ad2888425a7b8d7a6b8c171" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="app.cash.sqldelight" name="app.cash.sqldelight.gradle.plugin" version="2.0.2">
       <artifact name="app.cash.sqldelight.gradle.plugin-2.0.2.pom">
         <sha256 value="c48e1e1d3aae485714a8f995a9fc26204defd0525787225a468b4941f38f2b09" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="app.cash.sqldelight" name="async-extensions" version="2.0.2">
+      <artifact name="async-extensions-2.0.2.module">
+        <sha256 value="0d9016f6238d1fe7a3e0e083e394b9ee41338d090d7a233a051b443afa1228bb" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="app.cash.sqldelight" name="async-extensions-jvm" version="2.0.2">
+      <artifact name="async-extensions-jvm-2.0.2.module">
+        <sha256 value="ceab0103a9b95267d80b2751faeb2093ae6d199548e6418d7d129fc3dfeaba2c" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="app.cash.sqldelight" name="compiler-env" version="2.0.2">
@@ -1052,6 +1070,16 @@
       </artifact>
       <artifact name="core-2.0.2.module">
         <sha256 value="b9b3b952b41f54b56d38cc1356eeaca6468408c83d2dd7265ae26f4f1da2c479" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="app.cash.sqldelight" name="coroutines-extensions" version="2.0.2">
+      <artifact name="coroutines-extensions-2.0.2.module">
+        <sha256 value="488a989e5331ed7570132ad9725c959563c82c0f9cc41856d625c8b36b3834b2" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="app.cash.sqldelight" name="coroutines-extensions-jvm" version="2.0.2">
+      <artifact name="coroutines-extensions-jvm-2.0.2.module">
+        <sha256 value="588b5eb2405c34341bb37ceab5a407d41bae901c2d279ad9d17789af9f06f9bb" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="app.cash.sqldelight" name="dialect-api" version="2.0.2">
@@ -1092,6 +1120,19 @@
       </artifact>
       <artifact name="migrations-2.0.2.module">
         <sha256 value="3ccdea2c6470f33bcc54791dc7e35b646648f174e77cd9ce49119cb1a600cfbc" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="app.cash.sqldelight" name="runtime" version="2.0.2">
+      <artifact name="runtime-2.0.2.module">
+        <sha256 value="c952e02d0c9cb2e5b706af32ca730792a4f91d78c7fad91d93692cf9fc1c5d6e" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="app.cash.sqldelight" name="runtime-jvm" version="2.0.2">
+      <artifact name="runtime-jvm-2.0.2.jar">
+        <sha256 value="7119363786fe3ef7d65096b1116b69ddd481c6d977d8fb0395868c81aa0029ec" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="runtime-jvm-2.0.2.module">
+        <sha256 value="c90a6096e07022fc9ef326f2d4ef107feecf85bc98e24f71b39e058972946103" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="app.cash.sqldelight" name="sqlite-3-18-dialect" version="2.0.2">
@@ -1289,6 +1330,14 @@
       </artifact>
       <artifact name="builder-test-api-8.13.2.module">
         <sha256 value="4f72f3a9fd3e9f516c36cefac6978dcc040496210b8cfad7d2954c83bba0e990" origin="VERIFIED" />
+      </artifact>
+    </component>
+    <component group="com.android.tools.build" name="bundletool" version="1.18.1">
+      <artifact name="bundletool-1.18.1.jar">
+        <sha256 value="a73341a7945abcb0e6b8971c7b1b2801bd765006447ca0d2437a4260d572ceac" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+      <artifact name="bundletool-1.18.1.pom">
+        <sha256 value="5c4df7b2e31f17f20e4b8dbd62a2b7865a09a49a1fd2931a359fd394ecb9b5a5" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
       </artifact>
     </component>
     <component group="com.android.tools.build" name="gradle" version="8.13.2">
@@ -1774,12 +1823,28 @@
         <sha256 value="e96042ce78fecba0da2be964522947c87b40a291b5fd3cd672a434924103c4b9" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="com.google.guava" name="failureaccess" version="1.0.2">
+      <artifact name="failureaccess-1.0.2.jar">
+        <sha256 value="8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+      <artifact name="failureaccess-1.0.2.pom">
+        <sha256 value="19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+    </component>
     <component group="com.google.guava" name="guava" version="32.0.1-jre">
       <artifact name="guava-32.0.1-jre.jar">
         <sha256 value="bd7fa227591fb8509677d0d1122cf95158f3b8a9f45653f58281d879f6dc48c5" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="guava-32.0.1-jre.pom">
         <sha256 value="42c257f7f736d377b31afeeee978ab26d730cd70af60dde7662e182352e2482a" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="com.google.guava" name="guava" version="33.0.0-android">
+      <artifact name="guava-33.0.0-android.jar">
+        <sha256 value="640535014a304c50221abad19d6b22a096f13119c7c447a655cc1e009a32208d" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="guava-33.0.0-android.module">
+        <sha256 value="15572b680b5dfcbef966d0120e6504129a8c7fbf600845df369d939317b82036" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="com.google.guava" name="guava" version="33.3.1-jre">
@@ -1803,6 +1868,14 @@
     <component group="com.google.guava" name="listenablefuture" version="1.0">
       <artifact name="listenablefuture-1.0.pom">
         <sha256 value="53873caf26bc1ed8a567ea6c939ab2aaa3f47a5e32d5cade95ddf5080d23238a" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="com.google.guava" name="listenablefuture" version="9999.0-empty-to-avoid-conflict-with-guava">
+      <artifact name="listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar">
+        <sha256 value="b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+      <artifact name="listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom">
+        <sha256 value="18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
       </artifact>
     </component>
     <component group="com.google.j2objc" name="j2objc-annotations" version="2.8">
@@ -1949,12 +2022,28 @@
         <sha256 value="9f03da959b3261cc1eb9c8886bf8aed6f5d60bb95b8d8638bed55443ae620c2a" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
     </component>
+    <component group="com.google.testing.platform" name="core-proto" version="0.0.9-alpha03">
+      <artifact name="core-proto-0.0.9-alpha03.jar">
+        <sha256 value="d001eb0ccbbfc8cb9eaa193a358e63712974639775647be949ab232c2b29b407" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+      <artifact name="core-proto-0.0.9-alpha03.pom">
+        <sha256 value="3bb45280df1dd1c96b9a01724a614566b7d60d33453fcd52c2c741f9999c3a4e" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+    </component>
     <component group="com.google.testing.platform" name="launcher" version="0.0.9-alpha03">
       <artifact name="launcher-0.0.9-alpha03.jar">
         <sha256 value="0012f980a059a0c4c216d0f1d0016867ab31eb8079e3f8f879f1f02b7be3a6e7" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
       <artifact name="launcher-0.0.9-alpha03.pom">
         <sha256 value="18b80f34a5e9fa1a5eec2250fd71e5465f2eb4b4d09e181940e38f1b6e064452" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+    </component>
+    <component group="com.google.zxing" name="core" version="3.5.3">
+      <artifact name="core-3.5.3.jar">
+        <sha256 value="8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="core-3.5.3.pom">
+        <sha256 value="d8a12e8bf69054e2add23d7953414eaefddacec930140a8d144d1fac9e62b7df" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="com.google.zxing" name="zxing-parent" version="3.5.3">
@@ -2236,6 +2325,175 @@
         <sha256 value="d20d3468cb74d56be55ed3d46f63ca38ee4bca0918d9aad7277a448f6e07a5b4" origin="VERIFIED" />
       </artifact>
     </component>
+    <component group="io.ktor" name="ktor-client-cio" version="3.0.1">
+      <artifact name="ktor-client-cio-3.0.1.module">
+        <sha256 value="5bf3aad8529a2aa2c1dfb1459daecfda5f4b2667daa31eb02a0e320243592365" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-client-cio-jvm" version="3.0.1">
+      <artifact name="ktor-client-cio-jvm-3.0.1.jar">
+        <sha256 value="fbed6ee4d28790603448be49f997a9499f4e079fdec47c9f4618609cfea2a7f9" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-client-cio-jvm-3.0.1.module">
+        <sha256 value="9c8dc6811db92eeb3a794cefe0f50885a7d8ac48f956a214c3341c40776cd241" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-client-core" version="3.0.1">
+      <artifact name="ktor-client-core-3.0.1.module">
+        <sha256 value="eef68a90b3afceaac929590de9c42bdff2f86f5e3290ef0a7797ee670042168b" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-client-core-jvm" version="3.0.1">
+      <artifact name="ktor-client-core-jvm-3.0.1.jar">
+        <sha256 value="1570b4406f3221fbe11d3389e1b080d9c8fa7d9bfd567121cc482908de5d4181" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-client-core-jvm-3.0.1.module">
+        <sha256 value="9f1709f90fe5f7f63a29a5f77915195feccce8a5800d215ea09e0b589d58c5a8" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-events" version="3.0.1">
+      <artifact name="ktor-events-3.0.1.module">
+        <sha256 value="de6fe44f1126de0d2c89575e686e113218fd20aaaf676c422fe53e6f7364e7cf" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-events-jvm" version="3.0.1">
+      <artifact name="ktor-events-jvm-3.0.1.jar">
+        <sha256 value="2c321c4659d28771c2895669f78dfb5b908603e16eb9ed05cf3276046184ac86" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-events-jvm-3.0.1.module">
+        <sha256 value="9d89d234d76ea706acf49f61ad2d1615f25cda1e23f70ebf0f6ff339ef2d541b" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-http" version="3.0.1">
+      <artifact name="ktor-http-3.0.1.module">
+        <sha256 value="12f1e9c4c4f3a1f2ee6f6565177dd25ab3c482aea80e77ad00d9e35cbd41a4d8" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-http-cio" version="3.0.1">
+      <artifact name="ktor-http-cio-3.0.1.module">
+        <sha256 value="c5867d89f2938c4da0136ba3d5c26f046d330c9c5e00c53b41d8a723ee7196a1" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-http-cio-jvm" version="3.0.1">
+      <artifact name="ktor-http-cio-jvm-3.0.1.jar">
+        <sha256 value="b8cf16e38a1480ae79c94b7227b8f13dfa8749690c2f3214e223d4cf1999f341" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-http-cio-jvm-3.0.1.module">
+        <sha256 value="72979e95ee114becc1531b2a4241501be3e736c7778c41d1f1578fcad78fadf6" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-http-jvm" version="3.0.1">
+      <artifact name="ktor-http-jvm-3.0.1.jar">
+        <sha256 value="e6bed08bcba14bb2cbdeb16eab948ba9b32cbbb07fd465877440dedc9b413dbb" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-http-jvm-3.0.1.module">
+        <sha256 value="88b3f7302f9207b9d36dea12580c36df08b590b8d92bce79e4df7acbfc3aa073" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-io" version="3.0.1">
+      <artifact name="ktor-io-3.0.1.module">
+        <sha256 value="6ef8b82ff5e2b80cad5aae3e49cc4666405bda710d4afdf7163a76a4a96032b5" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-io-jvm" version="3.0.1">
+      <artifact name="ktor-io-jvm-3.0.1.jar">
+        <sha256 value="0bd7c3305ff2fa9d4d6e8d9e1881c8c83de17bbc8b3a924ee6a33670d8755fba" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-io-jvm-3.0.1.module">
+        <sha256 value="6cbb4cdf6348b276a318eb4245936f9f552a41a675074d7753b92e1d62009867" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-network" version="3.0.1">
+      <artifact name="ktor-network-3.0.1.module">
+        <sha256 value="ec44d5e93ce73492b6c613b58d94668d26fdf1f03bfeb6d1509b028ba7a9aaef" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-network-jvm" version="3.0.1">
+      <artifact name="ktor-network-jvm-3.0.1.jar">
+        <sha256 value="b0c2a0a6c3eae708fc7b05d2dc5752d8f074477ac1cc8451ce0dd8a2aeb15896" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-network-jvm-3.0.1.module">
+        <sha256 value="ba16fefdaac0dc709a2123aa3d5fbe175db6b40a22f1b9c7dbf31d48a6dfc201" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-network-tls" version="3.0.1">
+      <artifact name="ktor-network-tls-3.0.1.module">
+        <sha256 value="b8d339e47a6a17e1114bf24c8d6d4e32704ed8e6b2032ad87a23e32028d2c2a6" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-network-tls-jvm" version="3.0.1">
+      <artifact name="ktor-network-tls-jvm-3.0.1.jar">
+        <sha256 value="0e458934ae09a726ca50c7a1b57d7e8b8cf3e0e90d3c0e06ee898edb1beb0240" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-network-tls-jvm-3.0.1.module">
+        <sha256 value="92d0b48ba1c4fa9ddcbf8975bbdde52d20d6c1287dc3c8e63325d20f2aaec8d8" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-serialization" version="3.0.1">
+      <artifact name="ktor-serialization-3.0.1.module">
+        <sha256 value="7dbddf07352cddb2055d621ff603be0dbc675291310e183c442c534f08b300e7" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-serialization-jvm" version="3.0.1">
+      <artifact name="ktor-serialization-jvm-3.0.1.jar">
+        <sha256 value="621ac2567588109915a861822f04389843db9c5f14ab2e098fa7cf1f4d9c06cd" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-serialization-jvm-3.0.1.module">
+        <sha256 value="af88d58d5561b9f6e0ee1dadabb36f9a90bfbfb069138876777c9219df774e36" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-sse" version="3.0.1">
+      <artifact name="ktor-sse-3.0.1.module">
+        <sha256 value="e6196bcb425c1c8048abed79d49f3074c236519e869686125f97a7a0423762a0" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-sse-jvm" version="3.0.1">
+      <artifact name="ktor-sse-jvm-3.0.1.jar">
+        <sha256 value="aae92c9d5970622c4c1fa23ecc5fc42afa675ee5556dd58bc561c8d8879ef658" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-sse-jvm-3.0.1.module">
+        <sha256 value="c41a54c459050d1692e9ffbca8dad57527ac8a9566b8b86970d05d4dd8f8d349" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-utils" version="3.0.1">
+      <artifact name="ktor-utils-3.0.1.module">
+        <sha256 value="a11b4b8e9b61c7dc9191348d8c32c8290f45086ece78176bb6d117beb60d46dc" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-utils-jvm" version="3.0.1">
+      <artifact name="ktor-utils-jvm-3.0.1.jar">
+        <sha256 value="c1f46f4db57bcb784f6aabca7a9ca28d587a4a7367c4aa36addaab04b57b42bb" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-utils-jvm-3.0.1.module">
+        <sha256 value="08202b1c8e7ac8626538da6e0abf5bdc8755629bf7454b1a05e7802203a0fcd0" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-websocket-serialization" version="3.0.1">
+      <artifact name="ktor-websocket-serialization-3.0.1.module">
+        <sha256 value="2d535758580119e795e907bc0d8180799dc01acbd324138536302289681fc20e" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-websocket-serialization-jvm" version="3.0.1">
+      <artifact name="ktor-websocket-serialization-jvm-3.0.1.jar">
+        <sha256 value="e7396576bb951633ae222e5df902b85e57ab8e68d9f05c45c991db13ca534102" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-websocket-serialization-jvm-3.0.1.module">
+        <sha256 value="f214854f37234042b7ee7045f79d6fde078552819a820e751b8b77cd92bb10be" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-websockets" version="3.0.1">
+      <artifact name="ktor-websockets-3.0.1.module">
+        <sha256 value="891fc9d4249cf51856972febff7b7f3fa7893d2b347cf1fe0ef27193d49dcae7" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="io.ktor" name="ktor-websockets-jvm" version="3.0.1">
+      <artifact name="ktor-websockets-jvm-3.0.1.jar">
+        <sha256 value="6e13b557e9e6007eaf1c5cc67e7b9dcebff26656d4a3c9afc6660fa0f0af5dcf" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ktor-websockets-jvm-3.0.1.module">
+        <sha256 value="64ccd251454e06d1cf95b594a40bd55467664be6874682a2832d7e01beeb4cd1" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="io.netty" name="netty-buffer" version="4.1.110.Final">
       <artifact name="netty-buffer-4.1.110.Final.jar">
         <sha256 value="46d74e79125aacc055c31f18152fdc5d4a569aa8d60091203d0baa833973ac3c" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
@@ -2483,6 +2741,14 @@
         <sha256 value="46a4a251ca406e78e4853d7a2bae83282844a4992851439ee9a1f23716f06b97" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="javax.inject" name="javax.inject" version="1">
+      <artifact name="javax.inject-1.jar">
+        <sha256 value="91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+      <artifact name="javax.inject-1.pom">
+        <sha256 value="943e12b100627804638fa285805a0ab788a680266531e650921ebfe4621a8bfa" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+      </artifact>
+    </component>
     <component group="net.java" name="jvnet-parent" version="1">
       <artifact name="jvnet-parent-1.pom">
         <sha256 value="281440811268e65d9e266b3cc898297e214e04f09740d0386ceeb4a8923d63bf" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
@@ -2566,6 +2832,14 @@
       </artifact>
       <artifact name="kxml2-2.3.0.pom">
         <sha256 value="31ce606f4e9518936299bb0d27c978fa61e185fd1de7c9874fe959a53e34a685" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="net.zetetic" name="sqlcipher-android" version="4.9.0">
+      <artifact name="sqlcipher-android-4.9.0.aar">
+        <sha256 value="54654692913a00047c6536845d5085ebf3bc7d29a2f9f6e351e1675b7fd5c0cc" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="sqlcipher-android-4.9.0.module">
+        <sha256 value="288db3602ee6c819c4096fb749aa9bee29b00a2e79591f7eee3126ff4f939e1c" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.apache" name="apache" version="13">
@@ -2845,12 +3119,52 @@
         <sha256 value="965aeb2bedff369819bdde1bf7a0b3b89b8247dd69c88b86375d76163bb8c397" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains" name="annotations" version="23.0.0">
+      <artifact name="annotations-23.0.0.jar">
+        <sha256 value="7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="annotations-23.0.0.pom">
+        <sha256 value="c9490f655132328df2cfbcfdf743f53fc3916d6c1d10437175a6ca6e3a67771c" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.androidx.lifecycle" name="lifecycle-common" version="2.8.4">
+      <artifact name="lifecycle-common-2.8.4.jar">
+        <sha256 value="97371119dc9e2604ea78c5433307ff0f1472e8862dd7dfef5cade86f4216edca" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="lifecycle-common-2.8.4.module">
+        <sha256 value="a3bc9bde2ffefc8153d52afc580426b38ad6576cae1346bb8c83dbcc506f00f4" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.androidx.lifecycle" name="lifecycle-runtime" version="2.8.4">
+      <artifact name="lifecycle-runtime-2.8.4.jar">
+        <sha256 value="a054f062e29ea9e11b0bfc0e723c8c3261f133ad70bfd7b6498bcb56a6a41711" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="lifecycle-runtime-2.8.4.module">
+        <sha256 value="b7fe68ab94b89dc0c5d705a5b64dcb0c3c83a484e298f35f036c797116601ea4" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.androidx.lifecycle" name="lifecycle-runtime-compose" version="2.8.4">
+      <artifact name="lifecycle-runtime-compose-2.8.4.jar">
+        <sha256 value="bca0a12c8dfcaf7f7340f6ae78478755ba0aacb5fd026cdaaaed044d1ea2d1d3" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="lifecycle-runtime-compose-2.8.4.module">
+        <sha256 value="43b79e342717f2cc7dad0cdd74d51ac2dc316c48668f78df26c21cf0695e103e" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.androidx.lifecycle" name="lifecycle-runtime-compose-desktop" version="2.8.4">
       <artifact name="lifecycle-runtime-compose-desktop-2.8.4.jar">
         <sha256 value="c1e51a246e69e237e87d289be08bebd8d406ffe9ff60a125e8f2072db6119966" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="lifecycle-runtime-compose-desktop-2.8.4.module">
         <sha256 value="c79e517607228473758b958891d7124bb09a15946a5c4a1ffb90ef3cffb119f5" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.androidx.lifecycle" name="lifecycle-viewmodel" version="2.8.4">
+      <artifact name="lifecycle-viewmodel-2.8.4.jar">
+        <sha256 value="68544852f766d3224d6c5e0c7c61b83e0d715063af33a26d56ee62688728dfbc" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="lifecycle-viewmodel-2.8.4.module">
+        <sha256 value="61d93126c9e2bd3c85a74f97ad815bc618b9039d9b1483b3f4e5e9e80c9cf81c" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose" name="compose-gradle-plugin" version="1.7.1">
@@ -2864,6 +3178,22 @@
     <component group="org.jetbrains.compose" name="org.jetbrains.compose.gradle.plugin" version="1.7.1">
       <artifact name="org.jetbrains.compose.gradle.plugin-1.7.1.pom">
         <sha256 value="1c945a53f421f3ec349acb15d6095d516e7074490e9450071f2c3f95e6b2b062" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.animation" name="animation" version="1.7.1">
+      <artifact name="animation-1.7.1.jar">
+        <sha256 value="bb27a0ad82b652ab7344c8455038b61cac14c31e82168bdd81fcf9f5aa4bded2" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="animation-1.7.1.module">
+        <sha256 value="95ea8d26e4009281dc3e8eb45b205f8f666b426666b518ac49a6a95302a289c3" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.animation" name="animation-core" version="1.7.1">
+      <artifact name="animation-core-1.7.1.jar">
+        <sha256 value="967f34df547c751510e1a79ecf507f2a990fe2ca054c9ec8561108d6bcef4b9f" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="animation-core-1.7.1.module">
+        <sha256 value="bf8bbbdcb297358f6d37d8a724e89ff3e90ba7e564036e990395f73b0c448cca" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.animation" name="animation-core-desktop" version="1.7.1">
@@ -2880,6 +3210,32 @@
       </artifact>
       <artifact name="animation-desktop-1.7.1.module">
         <sha256 value="930d2a962724afe2facfd7982107d80a69068788470a5d55adc0d98f78a3bb06" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.annotation-internal" name="annotation" version="1.7.1">
+      <artifact name="annotation-1.7.1.jar">
+        <sha256 value="b2a83d7c0043709e5375c01e20b28ebee446f3b82aec488b6bacef305396d361" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="annotation-1.7.1.module">
+        <sha256 value="381637aa25a0d74245d07a4b8713c38dc501b54fb25af9d61ddc33311f401619" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.collection-internal" name="collection" version="1.7.1">
+      <artifact name="collection-1.7.1.jar">
+        <sha256 value="e3e04cf5d1f27d9ba36c6864835d5351c63738d3d02f615799ddbc5c1d0bfc03" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="collection-1.7.1.module">
+        <sha256 value="82c775249bcfdc2d66124f798dc4eb55ff0f15898157081af5fdd08ead39f5d4" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.components" name="components-resources" version="1.7.1">
+      <artifact name="components-resources-1.7.1.module">
+        <sha256 value="a960b22a5cb7788c44b2603a135a0e6c9d77c6d8c24e5d8cb77575769bb46bfc" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.components" name="components-resources-android" version="1.7.1">
+      <artifact name="components-resources-android-1.7.1.module">
+        <sha256 value="b6197b8e3371de83e988d0ce51dce13e9692c0314e473ea771ff5cce9a69d841" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.components" name="components-resources-desktop" version="1.7.1">
@@ -2911,12 +3267,28 @@
         <sha256 value="1bacb542a9feff34f56577284c8a7e23225097530a4d601b592f7cde59b7acb7" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.foundation" name="foundation" version="1.7.1">
+      <artifact name="foundation-1.7.1.jar">
+        <sha256 value="27cc50df906eaca50b954b3ceb5e97984beeba4e142116ea18bcd3e6de7ee64a" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="foundation-1.7.1.module">
+        <sha256 value="4ee75cc857091249996650a0a3e020d0c3a868766d9c1e5976ac9214c8a8b1c2" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.foundation" name="foundation-desktop" version="1.7.1">
       <artifact name="foundation-desktop-1.7.1.jar">
         <sha256 value="50df385b328a0ad7a479e690cfe593fbce08ad39ed57916747932956dee07f0b" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="foundation-desktop-1.7.1.module">
         <sha256 value="7b4467c6954973a706da74ce2c8ed37b84655d2c521965971d68026f98814c92" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.foundation" name="foundation-layout" version="1.7.1">
+      <artifact name="foundation-layout-1.7.1.jar">
+        <sha256 value="42b50e2472cd5ee19329b4be1530ce737fd84f94b6de638a897272a5e2bd42e9" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="foundation-layout-1.7.1.module">
+        <sha256 value="53bfa9fa7bda589e0db13b728e3a5614f28c2c9e5fbf0f08f3ad8f2b14f584d1" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.foundation" name="foundation-layout-desktop" version="1.7.1">
@@ -2991,12 +3363,28 @@
         <sha256 value="e3be9af24ee9676d1f62728ab780616934b446a7b867dc1554aa81686a5013c8" origin="VERIFIED" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.material3" name="material3" version="1.7.1">
+      <artifact name="material3-1.7.1.jar">
+        <sha256 value="543a43fe169aaba2850be2099ebae3aa9cea357967066db725d21089fabbba9a" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="material3-1.7.1.module">
+        <sha256 value="aaf1503461ab07b7a18d85c55dd404692b112aede5d5780ec18c83b0f60d5d44" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.material3" name="material3-desktop" version="1.7.1">
       <artifact name="material3-desktop-1.7.1.jar">
         <sha256 value="7642434d7d79bf14886f2f0d1739e0a2e4428effa8a69e57c82b1540c19ace12" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="material3-desktop-1.7.1.module">
         <sha256 value="0fba489dd5c8ff753331967219e2ac1f8b261f73904abd8c6f13d2f256b4c91e" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.runtime" name="runtime" version="1.7.1">
+      <artifact name="runtime-1.7.1.jar">
+        <sha256 value="5c84c3bb1c1b636ae36030a0f98d4629afa29e192a9c78f57f22ce2c8ff6bc96" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="runtime-1.7.1.module">
+        <sha256 value="c52294733ce9a8c65839f5560b0e003db8162b7ed3d8ca8de9bfa62cf0334e4f" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.runtime" name="runtime-desktop" version="1.7.1">
@@ -3007,12 +3395,28 @@
         <sha256 value="332eafe5f0133e9c0ff269feae100c7895fe224628d0551945881fcca06116c1" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.runtime" name="runtime-saveable" version="1.7.1">
+      <artifact name="runtime-saveable-1.7.1.jar">
+        <sha256 value="983c51801678ab9c517f49f987595dfd52ef78968de6da84e6f79762a556b67e" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="runtime-saveable-1.7.1.module">
+        <sha256 value="c8350cde5017bd2a16fa02fa77fb0da55d11714c83aa1186cba356726ae3ab6d" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.runtime" name="runtime-saveable-desktop" version="1.7.1">
       <artifact name="runtime-saveable-desktop-1.7.1.jar">
         <sha256 value="4306363be90eaabe74b900db4c32ed1f15c7548e5b30a7093c4ee40c436b9b8c" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="runtime-saveable-desktop-1.7.1.module">
         <sha256 value="95b38397e27fb1fe1dbb931f1cbe6a0996517a85934332cd44b4fb390f8f5cb9" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.ui" name="ui" version="1.7.1">
+      <artifact name="ui-1.7.1.jar">
+        <sha256 value="c106c0f705717889663555fe4cb7742612bd47b56a128bf7a9f589f24c64cb08" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ui-1.7.1.module">
+        <sha256 value="2e92910c1c59acb063ae6856cf9556c251fda8c0ad46c83a4e46bf7e57a7cdae" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.ui" name="ui-desktop" version="1.7.1">
@@ -3023,6 +3427,14 @@
         <sha256 value="a42771dbfd22dc6e01c46c245a8e1953463057bfed9b6c7379f82671dc44fc54" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.ui" name="ui-geometry" version="1.7.1">
+      <artifact name="ui-geometry-1.7.1.jar">
+        <sha256 value="50f2bc004443f4f9ef75f73830e7a5e8ef0f07e54cf5c478a7aab9c5402255b3" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ui-geometry-1.7.1.module">
+        <sha256 value="9a4b7e75fd4b59a332d924544d6501f5e0da55b203c2cc61b387e0d78c935c95" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.ui" name="ui-geometry-desktop" version="1.7.1">
       <artifact name="ui-geometry-desktop-1.7.1.jar">
         <sha256 value="4b86c961c0b4bce7995329fd57d4339ede11cb75d7ec90bc1b9913396addb30f" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
@@ -3031,12 +3443,28 @@
         <sha256 value="af14c970a704b6e087001f639c4d6beddbee69de7e1572a5ba7363195e5edbe2" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.ui" name="ui-graphics" version="1.7.1">
+      <artifact name="ui-graphics-1.7.1.jar">
+        <sha256 value="45677048b83566b38005dcd71fd1767e76f4d705fa020add4fe4596126678a23" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ui-graphics-1.7.1.module">
+        <sha256 value="06981cdcbe4ecaacc35719e9b403b29041e5e78469b3c2f5cdc7cc5075fc0d7b" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.ui" name="ui-graphics-desktop" version="1.7.1">
       <artifact name="ui-graphics-desktop-1.7.1.jar">
         <sha256 value="9109d77cc262f90408169b1ca0ba2d15135b6034e377a80bbf3ec0234954e852" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="ui-graphics-desktop-1.7.1.module">
         <sha256 value="0cf3fc16ec28ba9329d147e7479e119b2bdb8ebfa52f2327e320e51901146a91" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.ui" name="ui-text" version="1.7.1">
+      <artifact name="ui-text-1.7.1.jar">
+        <sha256 value="8ff9a2b8c93b0287d8fa837d5b0917923168cb97dea1ada1a8d4aa7bb17c9f15" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ui-text-1.7.1.module">
+        <sha256 value="9d88a3d2b90c17e6b81ecffffdae9d7c4cec54c7d655759825ba4967dd2fc863" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.ui" name="ui-text-desktop" version="1.7.1">
@@ -3071,12 +3499,28 @@
         <sha256 value="1a13b39adf3ad2767f967f764ba0a0d2ed2a2d09eef310f22d2c0304d7bda6cb" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.ui" name="ui-unit" version="1.7.1">
+      <artifact name="ui-unit-1.7.1.jar">
+        <sha256 value="41da5d61c56877b5b5d01e2a2bcb967cbfaf4d45c1a1aa124c0601c7a3de74e7" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ui-unit-1.7.1.module">
+        <sha256 value="903c449b8f2223bba0822bcc594b992e2a82bfaae5c04fc508d28dab88717da0" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.ui" name="ui-unit-desktop" version="1.7.1">
       <artifact name="ui-unit-desktop-1.7.1.jar">
         <sha256 value="598b52e257ed674145694b9790a7383a90fed2ec7154ba09ace4aa983c65b1a2" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
       <artifact name="ui-unit-desktop-1.7.1.module">
         <sha256 value="05a70d5d13b9161ae7f585246eb93dee5cba2b55c3f0895fd6645e90a3c23da5" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.ui" name="ui-util" version="1.7.1">
+      <artifact name="ui-util-1.7.1.jar">
+        <sha256 value="70c28b2b24314b4b7798cab6ab2fafe77b47c92dea22f0fc225fe5c79ac79f76" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="ui-util-1.7.1.module">
+        <sha256 value="adacd27697f369f8c5d3468d6fc6724831d33fde5efb9b6f83d85dc3a0170b0f" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.ui" name="ui-util-desktop" version="1.7.1">
@@ -3830,6 +4274,14 @@
       </artifact>
       <artifact name="slf4j-api-1.7.30.pom">
         <sha256 value="7e0747751e9b67e19dcb5206f04ea22cc03d250c422426402eadd03513f2c314" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
+      </artifact>
+    </component>
+    <component group="org.slf4j" name="slf4j-api" version="2.0.16">
+      <artifact name="slf4j-api-2.0.16.jar">
+        <sha256 value="a12578dde1ba00bd9b816d388a0b879928d00bab3c83c240f7013bf4196c579a" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="slf4j-api-2.0.16.pom">
+        <sha256 value="b1a00f5b1c4dbe62b805d65d23911a6f77063889d7cb1e86fe8389d6190473f7" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.slf4j" name="slf4j-bom" version="2.0.16">
