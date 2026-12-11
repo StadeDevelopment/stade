@@ -10,7 +10,8 @@ object AudioFormat {
 }
 
 object OpusCodec {
-    private const val MAX_PACKET_BYTES = 1275
+    private const val MAX_FRAME_BYTES = 1275
+    private const val MAX_PACKET_BYTES = 1 + MAX_FRAME_BYTES
     private const val LENGTH_PREFIX_BYTES = 2
     private const val MAX_STREAM_PACKETS = 2 * MAX_VOICE_DURATION_MS / AudioFormat.FRAME_MS
     private val nativeLock = Any()

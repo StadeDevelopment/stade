@@ -105,7 +105,7 @@ static void test_arguments(void) {
     OpusEncoder *encoder = NULL;
     OpusDecoder *decoder = NULL;
     int16_t pcm[STADE_OPUS_FRAME_SAMPLES] = {0};
-    uint8_t packet[STADE_OPUS_MAX_PACKET + 1] = {0};
+    uint8_t packet[STADE_OPUS_MAX_PACKET + 2] = {0};
     expect(stade_opus_encoder_open(5999, &encoder) == STADE_OPUS_INVALID_ARGUMENT, "bitrate_below_minimum");
     expect(stade_opus_encoder_open(64001, &encoder) == STADE_OPUS_INVALID_ARGUMENT, "bitrate_above_maximum");
     expect(stade_opus_encoder_open(20000, NULL) == STADE_OPUS_INVALID_ARGUMENT, "encoder_null_out");
@@ -116,9 +116,10 @@ static void test_arguments(void) {
     expect(stade_opus_encode_frame(encoder, pcm, 319, packet, 1275) == STADE_OPUS_INVALID_ARGUMENT, "encode_short_frame");
     expect(stade_opus_encode_frame(encoder, pcm, 640, packet, 1275) == STADE_OPUS_INVALID_ARGUMENT, "encode_long_frame");
     expect(stade_opus_encode_frame(encoder, pcm, 320, packet, 0) == STADE_OPUS_INVALID_ARGUMENT, "encode_zero_capacity");
-    expect(stade_opus_encode_frame(encoder, pcm, 320, packet, 1276) == STADE_OPUS_INVALID_ARGUMENT, "encode_capacity_too_large");
+    expect(stade_opus_encode_frame(encoder, pcm, 320, packet, 1277) == STADE_OPUS_INVALID_ARGUMENT, "encode_capacity_too_large");
+    expect(stade_opus_encode_frame(encoder, pcm, 320, packet, 1276) > 0, "encode_capacity_full_packet");
     expect(stade_opus_decode_packet(decoder, packet, 0, pcm, 320) == STADE_OPUS_INVALID_ARGUMENT, "decode_zero_length");
-    expect(stade_opus_decode_packet(decoder, packet, 1276, pcm, 320) == STADE_OPUS_INVALID_ARGUMENT, "decode_length_too_large");
+    expect(stade_opus_decode_packet(decoder, packet, 1277, pcm, 320) == STADE_OPUS_INVALID_ARGUMENT, "decode_length_too_large");
     expect(stade_opus_decode_packet(decoder, packet, 10, pcm, 319) == STADE_OPUS_INVALID_ARGUMENT, "decode_small_capacity");
     expect(stade_opus_decode_packet(NULL, packet, 10, pcm, 320) == STADE_OPUS_INVALID_ARGUMENT, "decode_null_decoder");
     expect(stade_opus_decode_packet(decoder, NULL, 10, pcm, 320) == STADE_OPUS_INVALID_ARGUMENT, "decode_null_packet");
@@ -130,6 +131,42 @@ static void test_arguments(void) {
     stade_opus_decoder_close(decoder);
     stade_opus_encoder_close(NULL);
     stade_opus_decoder_close(NULL);
+}
+
+static void test_packet_size_limits(FILE *report) {
+    int error = OPUS_OK;
+    OpusEncoder *wide = opus_encoder_create(STADE_OPUS_SAMPLE_RATE, STADE_OPUS_CHANNELS, OPUS_APPLICATION_VOIP, &error);
+    OpusDecoder *decoder = NULL;
+    stade_opus_decoder_open(&decoder);
+    int16_t pcm[STADE_OPUS_FRAME_SAMPLES];
+    int16_t out[STADE_OPUS_FRAME_SAMPLES];
+    uint8_t packet[STADE_OPUS_MAX_PACKET + 8];
+    for (int i = 0; i < STADE_OPUS_FRAME_SAMPLES; i++) {
+        pcm[i] = (int16_t) (next_random() & 0xffff);
+    }
+    opus_encoder_ctl(wide, OPUS_SET_VBR(0));
+    opus_encoder_ctl(wide, OPUS_SET_BITRATE(OPUS_BITRATE_MAX));
+    int largest = opus_encode(wide, pcm, STADE_OPUS_FRAME_SAMPLES, packet, STADE_OPUS_MAX_PACKET);
+    int frames = largest > 0 ? opus_packet_get_nb_frames(packet, largest) : -1;
+    int decoded = largest > 0 ? stade_opus_decode_packet(decoder, packet, largest, out, STADE_OPUS_FRAME_SAMPLES) : -1;
+    fprintf(report, "limit capped_packet=%d frames=%d toc_code=%d decoded=%d\n", largest, frames, largest > 0 ? packet[0] & 3 : -1, decoded);
+    expect(largest == STADE_OPUS_MAX_PACKET, "libopus_emits_1276_byte_packet_when_capped");
+    expect(frames == 1, "max_packet_has_one_frame");
+    expect(decoded == STADE_OPUS_FRAME_SAMPLES, "max_valid_packet_decodes");
+    int padded = opus_encode(wide, pcm, STADE_OPUS_FRAME_SAMPLES, packet, STADE_OPUS_MAX_PACKET + 8);
+    int padded_result = padded > 0 ? stade_opus_decode_packet(decoder, packet, padded, out, STADE_OPUS_FRAME_SAMPLES) : 0;
+    fprintf(report, "limit uncapped_cbr_padded_packet=%d toc_code=%d wrapper_result=%d\n", padded, padded > 0 ? packet[0] & 3 : -1, padded_result);
+    expect(padded > STADE_OPUS_MAX_PACKET && padded_result == STADE_OPUS_INVALID_ARGUMENT, "padded_packet_above_bound_rejected");
+    uint8_t code0[STADE_OPUS_MAX_PACKET + 1];
+    for (int i = 0; i < (int) sizeof(code0); i++) {
+        code0[i] = (uint8_t) next_random();
+    }
+    code0[0] = (uint8_t) (9 << 3);
+    expect(stade_opus_decode_packet(decoder, code0, STADE_OPUS_MAX_PACKET + 1, out, STADE_OPUS_FRAME_SAMPLES) == STADE_OPUS_INVALID_ARGUMENT, "reject_1277_byte_packet");
+    expect(opus_packet_get_nb_frames(code0, STADE_OPUS_MAX_PACKET + 1) == 1, "toc_reports_one_frame");
+    expect(opus_decode(decoder, code0, STADE_OPUS_MAX_PACKET + 1, out, STADE_OPUS_FRAME_SAMPLES, 0) == OPUS_INVALID_PACKET, "libopus_rejects_1276_byte_frame");
+    opus_encoder_destroy(wide);
+    stade_opus_decoder_close(decoder);
 }
 
 static void test_quality(FILE *report, const char *label) {
@@ -281,6 +318,7 @@ int main(int argc, char **argv) {
     FILE *report = stdout;
     printf("%s\n", opus_get_version_string());
     test_arguments();
+    test_packet_size_limits(report);
     test_quality(report, label);
     if (other != NULL) {
         test_cross_decode(report, other, label);
