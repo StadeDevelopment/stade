@@ -98,6 +98,9 @@
       </artifact>
     </component>
     <component group="androidx.appcompat" name="appcompat" version="1.2.0">
+      <artifact name="appcompat-1.2.0.aar">
+        <sha256 value="3d2131a55a61a777322e2126e0018011efa6339e53b44153eb651b16020cca70" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
       <artifact name="appcompat-1.2.0.module">
         <sha256 value="2670902fc6c26047c42e0f60ee34656fa071841db370de958198413b5ab58fc3" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
@@ -111,6 +114,9 @@
       </artifact>
     </component>
     <component group="androidx.appcompat" name="appcompat-resources" version="1.2.0">
+      <artifact name="appcompat-resources-1.2.0.aar">
+        <sha256 value="c470297c03ff3de1c3d15dacf0be0cae63abc10b52f021dd07ae28daa3100fe5" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
       <artifact name="appcompat-resources-1.2.0.module">
         <sha256 value="75d9865bc6b0f779043b4f6523a944bd2ccb7526f5c1f5ef24624ac78dec3bd3" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
@@ -610,6 +616,9 @@
       </artifact>
     </component>
     <component group="androidx.fragment" name="fragment" version="1.2.5">
+      <artifact name="fragment-1.2.5.aar">
+        <sha256 value="d19e82d142def6c4e136da70bf92f194c0ecc61d14ab4e84567b2ced0920fa93" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
       <artifact name="fragment-1.2.5.pom">
         <sha256 value="df0aca46b62bb47cc662cbcee63372db6d2a2859478ee38b594fba3433fe30a5" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
