@@ -221,6 +221,9 @@
       <artifact name="animation-android-1.7.5.module">
         <sha256 value="76d45383ea3676d929f227fee8184eba173df2a2c101474b34856d33be01a3d5" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="animation-release.aar">
+        <sha256 value="80279c212589b5c27a9246c128e386789088a903d1599941e4869a2fa9a42c9e" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.animation" name="animation-core" version="1.7.5">
       <artifact name="animation-core-1.7.5.module">
@@ -230,6 +233,9 @@
     <component group="androidx.compose.animation" name="animation-core-android" version="1.7.5">
       <artifact name="animation-core-android-1.7.5.module">
         <sha256 value="8e6b2529facfc62905467e527a3c96b77074e59d2470cde5acfbc2e843d9fe5a" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="animation-core-release.aar">
+        <sha256 value="546958e466fcffac9998aae53b8a54ab4722bcde9a65cbf7c4a168886f9325fb" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.foundation" name="foundation" version="1.7.5">
@@ -241,6 +247,9 @@
       <artifact name="foundation-android-1.7.5.module">
         <sha256 value="79b2d2618b11ba2e219763553eeb98094fd7fb16a22ac87a749c30b017b5d971" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="foundation-release.aar">
+        <sha256 value="b3543b024b275c46324c4df82c9cb4509bffff4e17df6c41d9ca2805f7a61452" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.foundation" name="foundation-layout" version="1.7.5">
       <artifact name="foundation-layout-1.7.5.module">
@@ -250,6 +259,9 @@
     <component group="androidx.compose.foundation" name="foundation-layout-android" version="1.7.5">
       <artifact name="foundation-layout-android-1.7.5.module">
         <sha256 value="6f7c0cf22fc5f6690df6767fb3058c599b9477f1e4ee4cd0cb5d6f80e4a95610" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="foundation-layout-release.aar">
+        <sha256 value="e2eee2141a308e93ba7c40dafa8dfdc300b3ce4730d793d59ef619f8fe9550ea" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.material" name="material-icons-core" version="1.7.5">
@@ -261,6 +273,9 @@
       <artifact name="material-icons-core-android-1.7.5.module">
         <sha256 value="bb18d80baf5cb548100c7e0843948d9902a2107b40b8f1f8e03918d083b03057" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="material-icons-core-release.aar">
+        <sha256 value="e82eb70310b13e52beae566de3c1bd6c42e0f6cdf384d8573ea73a5d13f7c643" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.material" name="material-icons-extended" version="1.7.5">
       <artifact name="material-icons-extended-1.7.5.module">
@@ -270,6 +285,9 @@
     <component group="androidx.compose.material" name="material-icons-extended-android" version="1.7.5">
       <artifact name="material-icons-extended-android-1.7.5.module">
         <sha256 value="c971f0589c98511d9d04c41e0203789be4e8799e123d3605a6613136d26c6e2c" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="material-icons-extended-release.aar">
+        <sha256 value="e383df20b487ee0daeb876054ca9c8a217fcf3cd247cd776d902eae05ae8667d" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.material" name="material-ripple" version="1.7.5">
@@ -281,6 +299,9 @@
       <artifact name="material-ripple-android-1.7.5.module">
         <sha256 value="a550b4cc335c57876ada3d59e7ab9f35afe87776df34310caae3aa0fac331cae" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="material-ripple-release.aar">
+        <sha256 value="fe999f1da8a5e06bc06daefd24a560781b568d6ed3fa6ad104a18c4dad513cdd" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.material3" name="material3" version="1.3.1">
       <artifact name="material3-1.3.1.module">
@@ -290,6 +311,9 @@
     <component group="androidx.compose.material3" name="material3-android" version="1.3.1">
       <artifact name="material3-android-1.3.1.module">
         <sha256 value="28281afd279ec875a12736769cf80acfc6c1b4d24f8604a10323d2ff3d2c8e38" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="material3-release.aar">
+        <sha256 value="752473d4ea271f822858c313ec0d857ab05249021906f3005b30f2b1fcd0dcc0" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.runtime" name="runtime" version="1.0.1">
@@ -309,6 +333,9 @@
       <artifact name="runtime-android-1.7.5.module">
         <sha256 value="36694aa1d4eed5cec53d28cc0e40659f3b6e326802cfd99a9fe2eb244b1c2f17" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="runtime-release.aar">
+        <sha256 value="7c7ef7a95f150e1f092f49310961fa164d42e09d857ac1c6c7b43d076f820847" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.runtime" name="runtime-saveable" version="1.0.1">
       <artifact name="runtime-saveable-1.0.1.aar">
@@ -326,6 +353,9 @@
     <component group="androidx.compose.runtime" name="runtime-saveable-android" version="1.7.5">
       <artifact name="runtime-saveable-android-1.7.5.module">
         <sha256 value="da3547b1d356cfa65c627e2205e143a751ea6b9455bdc3563587c06a111c3cee" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="runtime-saveable-release.aar">
+        <sha256 value="cd29949a615fc4c5febe297335984f75d968729968cdd6d68efb7b946001dd63" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.ui" name="ui" version="1.0.1">
@@ -345,6 +375,9 @@
       <artifact name="ui-android-1.7.5.module">
         <sha256 value="aec8a356fc23b07a785d2d89f51bc2a42a253e1b5800aeff10555e296b664fc3" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="ui-release.aar">
+        <sha256 value="e426c90ac12878cce1d1d21591cd07e91c4697955a87cea9d72ba3f13703fd39" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.ui" name="ui-geometry" version="1.0.1">
       <artifact name="ui-geometry-1.0.1.aar">
@@ -362,6 +395,9 @@
     <component group="androidx.compose.ui" name="ui-geometry-android" version="1.7.5">
       <artifact name="ui-geometry-android-1.7.5.module">
         <sha256 value="42e9bfbfa26d9a4b3eef56a5af2aecfb562023b77b518612b086183321b808de" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="ui-geometry-release.aar">
+        <sha256 value="0dacb49839f79abea9616a84c612dff74da349ce45cd8f31496d9d04f04d4496" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.ui" name="ui-graphics" version="1.0.1">
@@ -381,6 +417,9 @@
       <artifact name="ui-graphics-android-1.7.5.module">
         <sha256 value="d134ed8b61818ee96df30f1d4e51202d3d6088c0e98e0299026e9b4b5f8a328f" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="ui-graphics-release.aar">
+        <sha256 value="ef6fcbaa04740d57f171364bd75d800a9e9bf490ee7a9d0ff9e0a10477c8a831" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.ui" name="ui-text" version="1.0.1">
       <artifact name="ui-text-1.0.1.aar">
@@ -398,6 +437,9 @@
     <component group="androidx.compose.ui" name="ui-text-android" version="1.7.5">
       <artifact name="ui-text-android-1.7.5.module">
         <sha256 value="915b65201853a4b5fb63a31a2dbe68daad18a7fbea73c288c9e78a582dee3801" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="ui-text-release.aar">
+        <sha256 value="01c9c5f92d1871d34c06b0d861011f218ecb9a9179f72bdaf9a0ae33700a068f" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.compose.ui" name="ui-unit" version="1.0.1">
@@ -417,6 +459,9 @@
       <artifact name="ui-unit-android-1.7.5.module">
         <sha256 value="c1e1876a7e4ea56872ca7042e2d5467b02d875eb8904cf6a143ee878bf2be821" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="ui-unit-release.aar">
+        <sha256 value="ef180632c4aadf0c02cb4ba49e83f9667c4b07066e7179c801b6895b0e6c2edc" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.compose.ui" name="ui-util" version="1.7.5">
       <artifact name="ui-util-1.7.5.module">
@@ -426,6 +471,9 @@
     <component group="androidx.compose.ui" name="ui-util-android" version="1.7.5">
       <artifact name="ui-util-android-1.7.5.module">
         <sha256 value="02f4be06dc201ba5a74d7408525967c31466add66a43b65af1966b93587433df" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="ui-util-release.aar">
+        <sha256 value="52dd259269fbd6791e19e7cbaf2c17cd7ec0ba599f0fd44d39091372f3423561" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.concurrent" name="concurrent-futures" version="1.0.0">
@@ -713,6 +761,9 @@
       <artifact name="lifecycle-runtime-android-2.8.5.module">
         <sha256 value="bb1ea56a75d8ee3853ef062464482c93bd2435e70435181471f3598fa59652df" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="lifecycle-runtime-release.aar">
+        <sha256 value="f0650a4c3bd2d8b28a16e6cea455ee2ec6d0e28b7102b05491ee3b291dbe7147" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.lifecycle" name="lifecycle-runtime-compose" version="2.8.3">
       <artifact name="lifecycle-runtime-compose-2.8.3.module">
@@ -735,6 +786,9 @@
     <component group="androidx.lifecycle" name="lifecycle-runtime-compose-android" version="2.8.5">
       <artifact name="lifecycle-runtime-compose-android-2.8.5.module">
         <sha256 value="a0c74221ff08d22b2d572ff5071580cba3e989fde46bbe90610638fe63087e39" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="lifecycle-runtime-compose-release.aar">
+        <sha256 value="32df82981cec5165b6068aab54b1bc9d600aa5c5d41fb1a273fcd48c5adaf28d" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.lifecycle" name="lifecycle-runtime-desktop" version="2.8.5">
@@ -780,6 +834,9 @@
       <artifact name="lifecycle-runtime-ktx-android-2.8.5.module">
         <sha256 value="fe61e23c602b251ea4b5698fc37038ec430581da13f97ddd174c355ab782d7e7" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
+      <artifact name="lifecycle-runtime-ktx-release.aar">
+        <sha256 value="e5df297f908d8bf6874c34333c07cd99702f82e138285dc1bff3a3a413b3a0f7" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
     </component>
     <component group="androidx.lifecycle" name="lifecycle-viewmodel" version="2.6.1">
       <artifact name="lifecycle-viewmodel-2.6.1.module">
@@ -821,6 +878,9 @@
     <component group="androidx.lifecycle" name="lifecycle-viewmodel-android" version="2.8.5">
       <artifact name="lifecycle-viewmodel-android-2.8.5.module">
         <sha256 value="4e835ac37390f03c2a39c5a4989830280637176b584af523637f050cd2d05508" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="lifecycle-viewmodel-release.aar">
+        <sha256 value="d761efb7065206e251f094d3e733af27ba901d2d1b180354c106d01bf63dae66" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
       </artifact>
     </component>
     <component group="androidx.lifecycle" name="lifecycle-viewmodel-desktop" version="2.8.5">
@@ -1055,6 +1115,9 @@
       <artifact name="async-extensions-jvm-2.0.2.module">
         <sha256 value="ceab0103a9b95267d80b2751faeb2093ae6d199548e6418d7d129fc3dfeaba2c" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
+      <artifact name="sqldelight-async-extensions-jvm-2.0.2.jar">
+        <sha256 value="c17023e14435d930a378d805e49a113895d9379a06210408bc781f4bc24d9e8e" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
     </component>
     <component group="app.cash.sqldelight" name="compiler-env" version="2.0.2">
       <artifact name="compiler-env-2.0.2.jar">
@@ -1080,6 +1143,9 @@
     <component group="app.cash.sqldelight" name="coroutines-extensions-jvm" version="2.0.2">
       <artifact name="coroutines-extensions-jvm-2.0.2.module">
         <sha256 value="588b5eb2405c34341bb37ceab5a407d41bae901c2d279ad9d17789af9f06f9bb" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="sqldelight-coroutines-extensions-jvm-2.0.2.jar">
+        <sha256 value="013a74927667e19be23667d67ed8eceb1dcf403f1abfa78d6a60ad263e24c2db" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="app.cash.sqldelight" name="dialect-api" version="2.0.2">
@@ -1825,10 +1891,10 @@
     </component>
     <component group="com.google.guava" name="failureaccess" version="1.0.2">
       <artifact name="failureaccess-1.0.2.jar">
-        <sha256 value="8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+        <sha256 value="8a8f81cf9b359e3f6dfa691a1e776985c061ef2f223c9b2c80753e1b458e8064" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug + SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only runtime" />
       </artifact>
       <artifact name="failureaccess-1.0.2.pom">
-        <sha256 value="19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+        <sha256 value="19ebc6f4bdb4edbb3d07b6ee994f846b54ef295582a9b5634719ffa9f31d03b2" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug + SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only runtime" />
       </artifact>
     </component>
     <component group="com.google.guava" name="guava" version="32.0.1-jre">
@@ -1845,6 +1911,9 @@
       </artifact>
       <artifact name="guava-33.0.0-android.module">
         <sha256 value="15572b680b5dfcbef966d0120e6504129a8c7fbf600845df369d939317b82036" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="guava-33.0.0-jre.jar">
+        <sha256 value="f4d85c3e4d411694337cb873abea09b242b664bb013320be6105327c45991537" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="com.google.guava" name="guava" version="33.3.1-jre">
@@ -1872,10 +1941,10 @@
     </component>
     <component group="com.google.guava" name="listenablefuture" version="9999.0-empty-to-avoid-conflict-with-guava">
       <artifact name="listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar">
-        <sha256 value="b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+        <sha256 value="b372a037d4230aa57fbeffdef30fd6123f9c0c2db85d0aced00c91b974f33f99" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug + SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only runtime" />
       </artifact>
       <artifact name="listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom">
-        <sha256 value="18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug" />
+        <sha256 value="18d4b1db26153d4e55079ce1f76bb1fe05cdb862ef9954a88cbcc4ff38b8679b" origin="AGP_BUILDSCRIPT_DEBUG_APPROVED build-only debug + SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only runtime" />
       </artifact>
     </component>
     <component group="com.google.j2objc" name="j2objc-annotations" version="2.8">
@@ -3236,6 +3305,9 @@
     <component group="org.jetbrains.compose.components" name="components-resources-android" version="1.7.1">
       <artifact name="components-resources-android-1.7.1.module">
         <sha256 value="b6197b8e3371de83e988d0ce51dce13e9692c0314e473ea771ff5cce9a69d841" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
+      </artifact>
+      <artifact name="library-release.aar">
+        <sha256 value="b91af9354dc9274653be45165a30d42e973cd162af2745c3a8f4b022748c31ef" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
     </component>
     <component group="org.jetbrains.compose.components" name="components-resources-desktop" version="1.7.1">
