@@ -573,6 +573,5 @@ androidComponents.beforeVariants(androidComponents.selector().all()) {
 dependencies {
     constraints {
         add("androidMainImplementation", "androidx.autofill:autofill:${libs.versions.androidx.autofill.get()}")
-        add("androidMainImplementation", "androidx.customview:customview:${libs.versions.androidx.customview.get()}")
     }
 }
