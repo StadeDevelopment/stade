@@ -50,6 +50,75 @@ if (stadeCoreAndroid) {
     apply(from = stadeCoreSdkDir.get().parentFile.resolve("tools/stage-kotlin-android.gradle.kts"))
 }
 
+val opusNativeManifest = rootProject.layout.projectDirectory.file("native/opus/opus-native.sha256")
+val opusNativeDir = providers.gradleProperty("stadeOpusNativeDir")
+
+fun verifiedOpusNatives(sourceDir: File, manifest: File, prefix: String): Map<String, File> {
+    val pinned = manifest.readLines().filter { it.isNotBlank() }.associate { line ->
+        val parts = line.trim().split(Regex("\\s+"))
+        check(parts.size == 2 && Regex("[0-9a-f]{64}").matches(parts[0])) { "Malformed Opus native manifest line: $line" }
+        parts[1] to parts[0]
+    }
+    val selected = pinned.filterKeys { it.startsWith(prefix) || it.startsWith("licenses/") }
+    check(selected.keys.any { it.startsWith(prefix) }) { "Opus native manifest has no $prefix entries" }
+    return selected.mapValues { (relative, expected) ->
+        val file = sourceDir.resolve(relative)
+        if (!file.isFile) throw GradleException("Opus native file is missing: $file")
+        val actual = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        if (actual != expected) throw GradleException("Opus native hash mismatch for $relative expected=$expected actual=$actual")
+        file
+    }
+}
+
+val stageAndroidOpusNative by tasks.registering {
+    val manifestFile = opusNativeManifest.asFile
+    val sourceDir = opusNativeDir.map { file(it) }
+    val outputDir = layout.buildDirectory.dir("opusNative/android")
+    inputs.file(manifestFile)
+    inputs.property("opusNativeDir", sourceDir.map { it.absolutePath }.orElse(""))
+    outputs.dir(outputDir)
+    doLast {
+        val source = sourceDir.orNull ?: throw GradleException("Set -PstadeOpusNativeDir to the verified libopus native output directory")
+        val target = outputDir.get().asFile
+        target.deleteRecursively()
+        verifiedOpusNatives(source, manifestFile, "android/").forEach { (relative, file) ->
+            val destination = if (relative.startsWith("android/")) {
+                target.resolve("jniLibs/" + relative.removePrefix("android/"))
+            } else {
+                target.resolve("assets/$relative")
+            }
+            destination.parentFile.mkdirs()
+            file.copyTo(destination, overwrite = true)
+        }
+    }
+}
+
+val stageDesktopOpusNative by tasks.registering {
+    val manifestFile = opusNativeManifest.asFile
+    val sourceDir = opusNativeDir.map { file(it) }
+    val outputDir = layout.buildDirectory.dir("opusNative/desktop")
+    inputs.file(manifestFile)
+    inputs.property("opusNativeDir", sourceDir.map { it.absolutePath }.orElse(""))
+    outputs.dir(outputDir)
+    doLast {
+        val source = sourceDir.orNull ?: throw GradleException("Set -PstadeOpusNativeDir to the verified libopus native output directory")
+        val target = outputDir.get().asFile
+        target.deleteRecursively()
+        val root = target.resolve("dev/stade/audio/native")
+        val verified = verifiedOpusNatives(source, manifestFile, "desktop/")
+        verified.forEach { (relative, file) ->
+            val destination = if (relative.startsWith("licenses/")) target.resolve(relative) else root.resolve(relative)
+            destination.parentFile.mkdirs()
+            file.copyTo(destination, overwrite = true)
+        }
+        root.mkdirs()
+        root.resolve("opus-native.sha256").writeText(
+            manifestFile.readLines().filter { line -> verified.keys.any { line.trim().endsWith("  $it") && it.startsWith("desktop/") } }
+                .joinToString("\n", postfix = "\n")
+        )
+    }
+}
+
 kotlin {
     jvmToolchain(17)
 
@@ -95,7 +164,6 @@ kotlin {
         val jvmCommonMain by getting {
             dependencies {
                 implementation(libs.bouncycastle)
-                implementation(libs.concentus)
                 implementation(libs.ktor.client.core)
                 implementation(libs.ktor.client.cio)
                 implementation(libs.zxing.core)
@@ -142,6 +210,7 @@ kotlin {
                 implementation("uk.co.caprica:vlcj:4.8.2")
             }
             resources.srcDir(layout.buildDirectory.dir("torBinaries"))
+            resources.srcDir(stageDesktopOpusNative)
         }
         val desktopTest by getting {
             if (stadeCoreDesktop) kotlin.srcDir("src/coreDesktopTest/kotlin")
@@ -223,6 +292,8 @@ android {
     }
     if (stadeCoreAndroid) sourceSets["main"].jniLibs.srcDir(tasks.named("stageAndroidStadeCore"))
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("torAndroid/jniLibs"))
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("opusNative/android/jniLibs"))
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("opusNative/android/assets"))
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("torAndroid/assets"))
 }
 
@@ -563,6 +634,7 @@ tasks.matching {
         n == "preBuild" || n == "generateDebugAssets" || n == "generateReleaseAssets"
 }.configureEach {
     dependsOn(downloadAndroidTorBinaries)
+    dependsOn(stageAndroidOpusNative)
 }
 
 
