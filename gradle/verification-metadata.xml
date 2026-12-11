@@ -1379,6 +1379,22 @@
         <sha256 value="b6d13597b292e5235c11ede0047fdce708ed9f0ade6b039c5f02770ba8d61053" origin="VERIFIED" />
       </artifact>
     </component>
+    <component group="com.android.tools.lint" name="lint-model" version="31.13.2">
+      <artifact name="lint-model-31.13.2.jar">
+        <sha256 value="9ee55d8fd002736ed95ee97fb05f4df7ae01f4f976f738fbf37ecab795e59319" origin="VERIFIED" />
+      </artifact>
+      <artifact name="lint-model-31.13.2.pom">
+        <sha256 value="9261641f5e3b5b7ce4cdcd3b75d74679bcb0acc6fae5cc8087df501893959b81" origin="VERIFIED" />
+      </artifact>
+    </component>
+    <component group="com.android.tools.lint" name="lint-typedef-remover" version="31.13.2">
+      <artifact name="lint-typedef-remover-31.13.2.jar">
+        <sha256 value="4a3ba3babfd79e6fc67bcef647fb4ecfeaf59b481b108f7c2eba4d1c5c6dea8e" origin="VERIFIED" />
+      </artifact>
+      <artifact name="lint-typedef-remover-31.13.2.pom">
+        <sha256 value="55216e820979bb7c9503f7ea3c10298f7c418ff3bc72fb29fafed541d9f8e421" origin="VERIFIED" />
+      </artifact>
+    </component>
     <component group="com.android.tools.utp" name="android-device-provider-ddmlib" version="31.13.2">
       <artifact name="android-device-provider-ddmlib-31.13.2.jar">
         <sha256 value="b16ebfef5b63b03b803ead0a5e194ee34e0dd361c1e191557d998f01534744ff" origin="VERIFIED" />
@@ -1899,6 +1915,46 @@
     <component group="com.google.protobuf" name="protobuf-parent" version="3.25.5">
       <artifact name="protobuf-parent-3.25.5.pom">
         <sha256 value="64cc0e3ad6e85f5aec8f9dcf9341d1379e9525364ff53e23e16d8d5824673ef7" origin="VERIFIED_MULTI_SOURCE" />
+      </artifact>
+    </component>
+    <component group="com.google.testing.platform" name="android-device-provider-local" version="0.0.9-alpha03">
+      <artifact name="android-device-provider-local-0.0.9-alpha03.jar">
+        <sha256 value="667a4d35bbba87d3c86f5180dfa521fdbd7a4ef5c60d949154b0301f3e232e1b" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+      <artifact name="android-device-provider-local-0.0.9-alpha03.pom">
+        <sha256 value="913b3aee95a71581a409038b1cca273ce835d3f2b8f2ab5a600bbed769ea6dfd" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+    </component>
+    <component group="com.google.testing.platform" name="android-driver-instrumentation" version="0.0.9-alpha03">
+      <artifact name="android-driver-instrumentation-0.0.9-alpha03.jar">
+        <sha256 value="507c632ec7db77bcb299b5519d59b14cc6243aac541767c632fdbeddc6226b07" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+      <artifact name="android-driver-instrumentation-0.0.9-alpha03.pom">
+        <sha256 value="02d5c14ad0995971a108819075a7175d10076bd7152772ced3442bb19c4c1b53" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+    </component>
+    <component group="com.google.testing.platform" name="android-test-plugin" version="0.0.9-alpha03">
+      <artifact name="android-test-plugin-0.0.9-alpha03.jar">
+        <sha256 value="d6cb7e126f433037190bcd3c3b904b19ba842d46b17b0fd27c38cc4ccecbec90" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+      <artifact name="android-test-plugin-0.0.9-alpha03.pom">
+        <sha256 value="a82b9c10caaa8e5d1f3cdb63847a9b03ac9738a525b309ab70d4d1661edfea22" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+    </component>
+    <component group="com.google.testing.platform" name="core" version="0.0.9-alpha03">
+      <artifact name="core-0.0.9-alpha03.jar">
+        <sha256 value="6e1806d015c416596f53a45a3100e25743c313a6e3fc4f52f24e8b257f2c82ce" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+      <artifact name="core-0.0.9-alpha03.pom">
+        <sha256 value="9f03da959b3261cc1eb9c8886bf8aed6f5d60bb95b8d8638bed55443ae620c2a" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+    </component>
+    <component group="com.google.testing.platform" name="launcher" version="0.0.9-alpha03">
+      <artifact name="launcher-0.0.9-alpha03.jar">
+        <sha256 value="0012f980a059a0c4c216d0f1d0016867ab31eb8079e3f8f879f1f02b7be3a6e7" origin="PUBLISHER_DIGEST_PINNED debug-only" />
+      </artifact>
+      <artifact name="launcher-0.0.9-alpha03.pom">
+        <sha256 value="18b80f34a5e9fa1a5eec2250fd71e5465f2eb4b4d09e181940e38f1b6e064452" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
     </component>
     <component group="com.google.zxing" name="zxing-parent" version="3.5.3">
@@ -3405,6 +3461,25 @@
       </artifact>
       <artifact name="kotlin-stdlib-jdk8-2.2.0.pom">
         <sha256 value="234d06fdbdc29dcbc07447e28c4a26abab9599d5c3daa3d92a34e6aedea236a6" origin="VERIFIED" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.kotlin" name="kotlin-test" version="2.0.21">
+      <artifact name="kotlin-test-2.0.21-all.jar">
+        <sha256 value="da2868fa95a3fb8f35e2b4e331ca2e29321486701965ec766bae820f98e0277c" origin="VERIFIED" />
+      </artifact>
+      <artifact name="kotlin-test-2.0.21.jar">
+        <sha256 value="a897b28c6a3ea8ec8f00ed766941a0c0df993d7f65908875879868e08ceb8985" origin="VERIFIED" />
+      </artifact>
+      <artifact name="kotlin-test-2.0.21.module">
+        <sha256 value="d466873deb1ee5e0d214f74d0d50b9042190655f9e501456fd093bd920a42f8d" origin="VERIFIED" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.kotlin" name="kotlin-test-junit" version="2.0.21">
+      <artifact name="kotlin-test-junit-2.0.21.jar">
+        <sha256 value="49e2b46d14c47417eb2f19eec0ad21c86d90b81fbd84a5cdb118483d380d87f9" origin="VERIFIED" />
+      </artifact>
+      <artifact name="kotlin-test-junit-2.0.21.module">
+        <sha256 value="e82a9c4915151ef2489c4c8c7ba3a09b2a7a536771c24e4e169069c63c53e9f8" origin="VERIFIED" />
       </artifact>
     </component>
     <component group="org.jetbrains.kotlin" name="kotlin-tooling-core" version="2.0.21">
