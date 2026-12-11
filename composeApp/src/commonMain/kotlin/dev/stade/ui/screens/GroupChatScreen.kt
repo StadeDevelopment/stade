@@ -480,13 +480,13 @@ fun GroupChatScreen(
     var pendingVoiceClip by remember { mutableStateOf<RecordedClip?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     val micPermission = rememberAudioPermissionState()
-    val recorder = rememberAudioRecorder(onMaxDurationReached = { clip ->
+    val recorder = rememberAudioRecorder(onMaxDurationReached = { clip, recordingError ->
         isRecording = false
         if (clip != null) {
             pendingVoiceClip = clip
             notify(strings.voiceMaxDurationReached, GroupBannerKind.Info)
         } else {
-            notify(recorder.error?.message(strings) ?: strings.voiceSendFailed, GroupBannerKind.Error)
+            notify(recordingError?.message(strings) ?: strings.voiceSendFailed, GroupBannerKind.Error)
         }
     })
 

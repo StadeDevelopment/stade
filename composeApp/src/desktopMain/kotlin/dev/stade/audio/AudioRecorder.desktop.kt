@@ -7,7 +7,7 @@ import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
 import javax.sound.sampled.TargetDataLine
 
-actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> Unit) {
+actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?, VoiceAudioError?) -> Unit) {
     private var line: TargetDataLine? = null
     private var captureThread: Thread? = null
     @Volatile private var recording = false
@@ -71,7 +71,7 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
             if (maxDurationHit) {
                 val clip = finishRecording()
                 finished = true
-                onMaxDurationReached(clip)
+                onMaxDurationReached(clip, error)
             }
         }.apply { start() }
     }
@@ -128,6 +128,6 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
 }
 
 @Composable
-actual fun rememberAudioRecorder(onMaxDurationReached: (RecordedClip?) -> Unit): AudioRecorder {
+actual fun rememberAudioRecorder(onMaxDurationReached: (RecordedClip?, VoiceAudioError?) -> Unit): AudioRecorder {
     return remember { AudioRecorder(onMaxDurationReached) }
 }

@@ -604,13 +604,13 @@ fun ChatScreen(
     var pendingVoiceClip by remember { mutableStateOf<RecordedClip?>(null) }
     var isRecording by remember { mutableStateOf(false) }
     val micPermission = rememberAudioPermissionState()
-    val recorder = rememberAudioRecorder(onMaxDurationReached = { clip ->
+    val recorder = rememberAudioRecorder(onMaxDurationReached = { clip, recordingError ->
         isRecording = false
         if (clip != null) {
             pendingVoiceClip = clip
             showNotification(strings.voiceMaxDurationReached, NotificationKind.Info)
         } else {
-            showNotification(recorder.error?.message(strings) ?: strings.voiceSendFailed, NotificationKind.Error)
+            showNotification(recordingError?.message(strings) ?: strings.voiceSendFailed, NotificationKind.Error)
         }
     })
 

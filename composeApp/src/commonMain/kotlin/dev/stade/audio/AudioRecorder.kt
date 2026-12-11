@@ -15,4 +15,4 @@ expect class AudioRecorder {
 }
 
 @Composable
-expect fun rememberAudioRecorder(onMaxDurationReached: (RecordedClip?) -> Unit): AudioRecorder
+expect fun rememberAudioRecorder(onMaxDurationReached: (RecordedClip?, VoiceAudioError?) -> Unit): AudioRecorder

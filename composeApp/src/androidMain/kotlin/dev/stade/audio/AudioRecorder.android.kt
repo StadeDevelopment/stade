@@ -6,7 +6,7 @@ import android.media.MediaRecorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 
-actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> Unit) {
+actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?, VoiceAudioError?) -> Unit) {
     private var audioRecord: AudioRecord? = null
     private var captureThread: Thread? = null
     @Volatile private var recording = false
@@ -70,7 +70,7 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
             if (maxDurationHit) {
                 val clip = finishRecording()
                 finished = true
-                onMaxDurationReached(clip)
+                onMaxDurationReached(clip, error)
             }
         }.apply { start() }
     }
@@ -127,6 +127,6 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
 }
 
 @Composable
-actual fun rememberAudioRecorder(onMaxDurationReached: (RecordedClip?) -> Unit): AudioRecorder {
+actual fun rememberAudioRecorder(onMaxDurationReached: (RecordedClip?, VoiceAudioError?) -> Unit): AudioRecorder {
     return remember { AudioRecorder(onMaxDurationReached) }
 }
