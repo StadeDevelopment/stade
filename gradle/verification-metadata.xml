@@ -1437,6 +1437,14 @@
         <sha256 value="7f27c95dcaaefd92dceecb37e61b1a9b70141ecee86a210d9c57f46cae4f91c9" origin="VERIFIED" />
       </artifact>
     </component>
+    <component group="com.android.tools.build" name="aapt2" version="8.13.2-14304508">
+      <artifact name="aapt2-8.13.2-14304508-osx.jar">
+        <sha256 value="0d47f17c3924e5472b6125aa608d949dd7f46510889729671f31f2f4d801e8e7" origin="VERIFIED build-tool Stade debug" />
+      </artifact>
+      <artifact name="aapt2-8.13.2-14304508.pom">
+        <sha256 value="7e085634f503d42a4f3ea14488c25d4a573914db23c64a5a05a0c5c186c93112" origin="VERIFIED build-tool Stade debug" />
+      </artifact>
+    </component>
     <component group="com.android.tools.build" name="aapt2-proto" version="8.13.2-14304508">
       <artifact name="aapt2-proto-8.13.2-14304508.jar">
         <sha256 value="a6cda82d508ec3b325a9e37f78f9fa84556ff340cf43bb23c627b0f39e746f0e" origin="VERIFIED" />
