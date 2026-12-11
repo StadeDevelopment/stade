@@ -655,6 +655,9 @@ abstract class AppStrings {
 
     abstract val typingIndicator: String
     abstract val voiceTooShort: String
+    abstract val voiceCodecUnavailable: String
+    abstract val voicePlaybackFailed: String
+    abstract val voiceRecordingFailed: String
     abstract val voiceCancelRecording: String
     abstract val voiceSlideToCancel: String
     abstract val voiceRecordingCancelled: String

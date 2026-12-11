@@ -701,6 +701,9 @@ object PersianStrings : AppStrings() {
 
     override val typingIndicator = "در حال نوشتن…"
     override val voiceTooShort = "پیام صوتی خیلی کوتاه است"
+    override val voiceCodecUnavailable = "پیام صوتی در این دستگاه در دسترس نیست چون کدک صوتی بارگیری نشد"
+    override val voicePlaybackFailed = "این پیام صوتی پخش نشد"
+    override val voiceRecordingFailed = "میکروفون باز نشد"
     override val voiceCancelRecording = "دور انداختن ضبط"
     override val voiceSlideToCancel = "برای لغو بکشید"
     override val voiceRecordingCancelled = "ضبط دور انداخته شد"

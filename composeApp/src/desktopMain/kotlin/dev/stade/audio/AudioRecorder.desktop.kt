@@ -16,6 +16,8 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
     private var startedAt = 0L
     private val chunks = ArrayList<ShortArray>()
     private val lock = Any()
+    @Volatile private var errorState: VoiceAudioError? = null
+    actual val error: VoiceAudioError? get() = errorState
 
     private fun javaFormat() = JavaAudioFormat(
         AudioFormat.SAMPLE_RATE.toFloat(), 16, AudioFormat.CHANNELS, true, false
@@ -23,12 +25,22 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
 
     actual fun start() {
         if (recording) return
+        errorState = null
+        if (!OpusCodec.isAvailable()) {
+            errorState = VoiceAudioError.CodecUnavailable
+            return
+        }
         val fmt = javaFormat()
         val info = DataLine.Info(TargetDataLine::class.java, fmt)
-        if (!AudioSystem.isLineSupported(info)) return
-        val targetLine = runCatching { AudioSystem.getLine(info) as TargetDataLine }.getOrNull() ?: return
-        val opened = runCatching { targetLine.open(fmt) }.isSuccess
-        if (!opened) return
+        val targetLine = if (AudioSystem.isLineSupported(info)) {
+            runCatching { AudioSystem.getLine(info) as TargetDataLine }.getOrNull()
+        } else {
+            null
+        }
+        if (targetLine == null || runCatching { targetLine.open(fmt) }.isFailure) {
+            errorState = VoiceAudioError.RecordingFailed
+            return
+        }
 
         line = targetLine
         synchronized(lock) { chunks.clear() }
@@ -81,7 +93,11 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
             }
             chunks.clear()
         }
-        return RecordedClip(OpusCodec.encode(pcm), durationMs)
+        val encoded = runCatching { OpusCodec.encode(pcm) }.getOrElse {
+            errorState = VoiceAudioError.RecordingFailed
+            return null
+        }
+        return RecordedClip(encoded, durationMs)
     }
 
     actual fun stop(): RecordedClip? {

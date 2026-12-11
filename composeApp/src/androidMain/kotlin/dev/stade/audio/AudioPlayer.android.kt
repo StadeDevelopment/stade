@@ -27,21 +27,38 @@ actual class AudioPlayer {
     private var durationState by mutableStateOf(0)
     actual val durationMs: Int get() = durationState
 
+    private var errorState by mutableStateOf<VoiceAudioError?>(null)
+    actual val error: VoiceAudioError? get() = errorState
+
     actual fun play(opusBytes: ByteArray) {
         if (playingState) return
+        errorState = null
+        if (!OpusCodec.isAvailable()) {
+            errorState = VoiceAudioError.CodecUnavailable
+            return
+        }
         val samples: ShortArray
         val cached = pcm
         if (cachedOpus === opusBytes && cached != null) {
             samples = cached
         } else {
-            samples = runCatching { OpusCodec.decode(opusBytes) }.getOrNull() ?: return
-            if (samples.isEmpty()) return
+            samples = runCatching { OpusCodec.decode(opusBytes) }.getOrNull() ?: run {
+                errorState = VoiceAudioError.PlaybackFailed
+                return
+            }
+            if (samples.isEmpty()) {
+                errorState = VoiceAudioError.PlaybackFailed
+                return
+            }
             cachedOpus = opusBytes
             pcm = samples
             offsetSamples = 0
             durationState = (samples.size * 1000L / AudioFormat.SAMPLE_RATE).toInt()
         }
-        startPlaybackThread(samples)
+        runCatching { startPlaybackThread(samples) }.onFailure {
+            playingState = false
+            errorState = VoiceAudioError.PlaybackFailed
+        }
     }
 
     private fun startPlaybackThread(samples: ShortArray) {

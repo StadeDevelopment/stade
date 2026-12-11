@@ -701,6 +701,9 @@ object ArabicStrings : AppStrings() {
 
     override val typingIndicator = "يكتب…"
     override val voiceTooShort = "الرسالة الصوتية قصيرة جدًا"
+    override val voiceCodecUnavailable = "الرسائل الصوتية غير متاحة على هذا الجهاز لتعذّر تحميل برنامج ترميز الصوت"
+    override val voicePlaybackFailed = "تعذّر تشغيل هذه الرسالة الصوتية"
+    override val voiceRecordingFailed = "تعذّر فتح الميكروفون"
     override val voiceCancelRecording = "تجاهل التسجيل"
     override val voiceSlideToCancel = "اسحب للإلغاء"
     override val voiceRecordingCancelled = "أُلغي التسجيل"

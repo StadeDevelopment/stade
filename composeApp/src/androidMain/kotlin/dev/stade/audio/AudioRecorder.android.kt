@@ -15,9 +15,16 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
     private var startedAt = 0L
     private val chunks = ArrayList<ShortArray>()
     private val lock = Any()
+    @Volatile private var errorState: VoiceAudioError? = null
+    actual val error: VoiceAudioError? get() = errorState
 
     actual fun start() {
         if (recording) return
+        errorState = null
+        if (!OpusCodec.isAvailable()) {
+            errorState = VoiceAudioError.CodecUnavailable
+            return
+        }
         val minBuf = AudioRecord.getMinBufferSize(
             AudioFormat.SAMPLE_RATE,
             AndroidAudioFormat.CHANNEL_IN_MONO,
@@ -33,10 +40,12 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
                 minBuf * 2
             )
         } catch (t: SecurityException) {
+            errorState = VoiceAudioError.RecordingFailed
             return
         }
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             record.release()
+            errorState = VoiceAudioError.RecordingFailed
             return
         }
 
@@ -83,7 +92,11 @@ actual class AudioRecorder(private val onMaxDurationReached: (RecordedClip?) -> 
             }
             chunks.clear()
         }
-        return RecordedClip(OpusCodec.encode(pcm), durationMs)
+        val encoded = runCatching { OpusCodec.encode(pcm) }.getOrElse {
+            errorState = VoiceAudioError.RecordingFailed
+            return null
+        }
+        return RecordedClip(encoded, durationMs)
     }
 
     actual fun stop(): RecordedClip? {

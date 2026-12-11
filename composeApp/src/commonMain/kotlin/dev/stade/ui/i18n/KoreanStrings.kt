@@ -701,6 +701,9 @@ object KoreanStrings : AppStrings() {
 
     override val typingIndicator = "입력 중…"
     override val voiceTooShort = "음성 메시지가 너무 짧습니다"
+    override val voiceCodecUnavailable = "오디오 코덱을 불러오지 못해 이 기기에서는 음성 메시지를 사용할 수 없습니다"
+    override val voicePlaybackFailed = "이 음성 메시지를 재생하지 못했습니다"
+    override val voiceRecordingFailed = "마이크를 열지 못했습니다"
     override val voiceCancelRecording = "녹음 취소"
     override val voiceSlideToCancel = "밀어서 취소"
     override val voiceRecordingCancelled = "녹음을 취소했습니다"

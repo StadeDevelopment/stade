@@ -9,6 +9,7 @@ expect class AudioPlayer {
     val isPlaying: Boolean
     val positionMs: Int
     val durationMs: Int
+    val error: VoiceAudioError?
 }
 
 @Composable

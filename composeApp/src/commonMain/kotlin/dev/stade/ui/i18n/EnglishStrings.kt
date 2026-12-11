@@ -720,6 +720,9 @@ object EnglishStrings : AppStrings() {
 
     override val typingIndicator = "typing…"
     override val voiceTooShort = "Voice message too short"
+    override val voiceCodecUnavailable = "Voice messages are not available on this device because the audio codec could not be loaded"
+    override val voicePlaybackFailed = "This voice message could not be played"
+    override val voiceRecordingFailed = "The microphone could not be opened"
     override val voiceCancelRecording = "Discard recording"
     override val voiceSlideToCancel = "Slide to cancel"
     override val voiceRecordingCancelled = "Recording discarded"

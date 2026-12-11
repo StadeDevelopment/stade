@@ -27,6 +27,8 @@ object OpusCodec {
         }
     }
 
+    fun isAvailable(): Boolean = runCatching { ensureNative() }.isSuccess
+
     fun encode(pcm: ShortArray, bitrate: Int = 20_000): ByteArray {
         ensureNative()
         val frame = AudioFormat.FRAME_SAMPLES

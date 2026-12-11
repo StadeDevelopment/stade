@@ -26,34 +26,48 @@ actual class AudioPlayer {
     private var durationState by mutableStateOf(0)
     actual val durationMs: Int get() = durationState
 
+    private var errorState by mutableStateOf<VoiceAudioError?>(null)
+    actual val error: VoiceAudioError? get() = errorState
+
     private fun javaFormat() = JavaAudioFormat(
         AudioFormat.SAMPLE_RATE.toFloat(), 16, AudioFormat.CHANNELS, true, false
     )
 
     actual fun play(opusBytes: ByteArray) {
         if (playingState) return
+        errorState = null
+        if (!OpusCodec.isAvailable()) {
+            errorState = VoiceAudioError.CodecUnavailable
+            return
+        }
         val samples: ShortArray
         val cached = pcm
         if (cachedOpus === opusBytes && cached != null) {
             samples = cached
         } else {
-            samples = runCatching { OpusCodec.decode(opusBytes) }.getOrNull() ?: return
-            if (samples.isEmpty()) return
+            samples = runCatching { OpusCodec.decode(opusBytes) }.getOrNull() ?: run {
+                errorState = VoiceAudioError.PlaybackFailed
+                return
+            }
+            if (samples.isEmpty()) {
+                errorState = VoiceAudioError.PlaybackFailed
+                return
+            }
             cachedOpus = opusBytes
             pcm = samples
             offsetSamples = 0
             durationState = (samples.size * 1000L / AudioFormat.SAMPLE_RATE).toInt()
         }
-        startPlaybackThread(samples)
+        if (!startPlaybackThread(samples)) errorState = VoiceAudioError.PlaybackFailed
     }
 
-    private fun startPlaybackThread(samples: ShortArray) {
+    private fun startPlaybackThread(samples: ShortArray): Boolean {
         val fmt = javaFormat()
         val info = DataLine.Info(SourceDataLine::class.java, fmt)
-        if (!AudioSystem.isLineSupported(info)) return
-        val sourceLine = runCatching { AudioSystem.getLine(info) as SourceDataLine }.getOrNull() ?: return
+        if (!AudioSystem.isLineSupported(info)) return false
+        val sourceLine = runCatching { AudioSystem.getLine(info) as SourceDataLine }.getOrNull() ?: return false
         val opened = runCatching { sourceLine.open(fmt) }.isSuccess
-        if (!opened) return
+        if (!opened) return false
 
         stopRequested = false
         playingState = true
@@ -85,6 +99,7 @@ actual class AudioPlayer {
                 positionState = 0
             }
         }.apply { start() }
+        return true
     }
 
     actual fun pause() {

@@ -11,6 +11,7 @@ expect class AudioRecorder {
     fun start()
     fun stop(): RecordedClip?
     fun cancel()
+    val error: VoiceAudioError?
 }
 
 @Composable

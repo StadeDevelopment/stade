@@ -143,6 +143,7 @@ import dev.stade.AppContainer
 import dev.stade.audio.MIN_VOICE_DURATION_MS
 import dev.stade.audio.RecordedClip
 import dev.stade.audio.rememberAudioPermissionState
+import dev.stade.audio.message
 import dev.stade.audio.rememberAudioPlayer
 import dev.stade.audio.rememberAudioRecorder
 import dev.stade.contact.deleteContact
@@ -609,7 +610,7 @@ fun ChatScreen(
             pendingVoiceClip = clip
             showNotification(strings.voiceMaxDurationReached, NotificationKind.Info)
         } else {
-            showNotification(strings.voiceSendFailed, NotificationKind.Error)
+            showNotification(recorder.error?.message(strings) ?: strings.voiceSendFailed, NotificationKind.Error)
         }
     })
 
@@ -619,7 +620,7 @@ fun ChatScreen(
             scope.launch(Dispatchers.Default) {
                 val clip = recorder.stop()
                 when {
-                    clip == null -> showNotification(strings.voiceSendFailed, NotificationKind.Error)
+                    clip == null -> showNotification(recorder.error?.message(strings) ?: strings.voiceSendFailed, NotificationKind.Error)
                     clip.durationMs < MIN_VOICE_DURATION_MS -> showNotification(strings.voiceTooShort, NotificationKind.Error)
                     else -> pendingVoiceClip = clip
                 }
@@ -632,6 +633,10 @@ fun ChatScreen(
             pendingVoiceClip = null
             isRecording = true
             recorder.start()
+            recorder.error?.let {
+                isRecording = false
+                showNotification(it.message(strings), NotificationKind.Error)
+            }
         }
     }
 
@@ -2666,6 +2671,9 @@ private fun VoiceBubble(
                             color = sub,
                             style = MaterialTheme.typography.labelSmall
                         )
+                        player.error?.let {
+                            Text(it.message(LocalStrings.current), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
                 Spacer(Modifier.height(2.dp))

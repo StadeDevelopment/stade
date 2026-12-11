@@ -718,6 +718,9 @@ object TurkishStrings : AppStrings() {
 
     override val typingIndicator = "yazıyor…"
     override val voiceTooShort = "Sesli mesaj çok kısa"
+    override val voiceCodecUnavailable = "Ses kodeki yüklenemediği için sesli mesajlar bu cihazda kullanılamıyor"
+    override val voicePlaybackFailed = "Bu sesli mesaj oynatılamadı"
+    override val voiceRecordingFailed = "Mikrofon açılamadı"
     override val voiceCancelRecording = "Kaydı sil"
     override val voiceSlideToCancel = "İptal için kaydır"
     override val voiceRecordingCancelled = "Kayıt silindi"
