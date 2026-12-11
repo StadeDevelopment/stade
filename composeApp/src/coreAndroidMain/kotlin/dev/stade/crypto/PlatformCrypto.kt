@@ -4,7 +4,7 @@ import dev.stade.StadeApplication
 import java.io.File
 
 private object AndroidCoreNative {
-    val loaded: Unit by lazy {
+    val loaded: Unit by lazy<Unit> {
         val library = File(StadeApplication.instance.applicationInfo.nativeLibraryDir,
             System.mapLibraryName("stade_core_ffi"))
         check(library.isFile) { "Packaged Stade Core binary missing" }
