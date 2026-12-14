@@ -13,6 +13,7 @@ androidxSqlite = "2.4.0"
 androidx-activity = "1.9.3"
 androidx-core = "1.13.1"
 androidx-biometric = "1.1.0"
+androidx-fragment = "1.8.5"
 androidx-autofill = "1.3.0"
 androidx-customview = "1.2.0"
 bouncycastle = "1.84"
@@ -39,6 +40,7 @@ sqlite-jdbc-cipher = { module = "io.github.willena:sqlite-jdbc", version.ref = "
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "androidx-fragment" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }

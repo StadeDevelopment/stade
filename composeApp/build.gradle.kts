@@ -182,6 +182,7 @@ kotlin {
                 implementation(libs.androidx.activity.compose)
                 implementation(libs.androidx.core.ktx)
                 implementation(libs.androidx.biometric)
+                implementation(libs.androidx.fragment)
                 implementation(libs.kotlinx.coroutines.android)
                 implementation(libs.sqldelight.android.driver)
                 implementation(libs.sqlcipher.android)
@@ -233,6 +234,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
+        testInstrumentationRunner = "dev.stade.permissionregression.PermissionRegressionInstrumentation"
     }
 
     val localProps = Properties().also { props ->
