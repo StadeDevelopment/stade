@@ -372,4 +372,25 @@ class ChatListSessionCloseTest {
         runBlocking { container.close() }
         assertNull(container.openSessionRead { container.handshake.createInvite(seeded.owner, emptyList()) })
     }
+
+    @Test
+    fun quiescingRejectsNewUiWritesBeforeReleasingTheDatabase() {
+        val container = open()
+        container.secrets.setTransportsLockEnabled(false)
+        val attempt = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val outcome = java.util.concurrent.atomic.AtomicReference<dev.stade.db.SessionReleaseOutcome>()
+        container.appScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { waiting ->
+                waiting.invokeOnCancellation {
+                    outcome.set(container.databaseReleaseOutcome)
+                    attempt.set(runCatching { container.secrets.setTransportsLockEnabled(true) }.exceptionOrNull())
+                }
+            }
+        }
+        runBlocking { container.close() }
+        assertEquals(dev.stade.db.SessionReleaseOutcome.OPEN, outcome.get())
+        kotlin.test.assertIs<dev.stade.db.DatabaseSessionClosedException>(attempt.get())
+        assertEquals(dev.stade.db.SessionReleaseOutcome.RELEASED, container.databaseReleaseOutcome)
+        assertEquals(false, open().secrets.isTransportsLockEnabled())
+    }
 }
