@@ -37,7 +37,7 @@ class SessionLifetimeTest {
                 raw.close()
             }
         }, gate)
-        val db = StadeDb(driver)
+        val db = driver.database()
     }
 
     private fun countKv(driver: SqlDriver): Long =
@@ -128,7 +128,7 @@ class SessionLifetimeTest {
         val failure = AtomicReference<Throwable?>()
         val writer = thread(name = "synthetic-transaction") {
             runCatching {
-                session.db.stadeDbQueries.transaction {
+                session.db.transaction {
                     session.db.stadeDbQueries.putKv("first", value("1"))
                     inTransaction.countDown()
                     assertTrue(proceed.await(5, TimeUnit.SECONDS))
@@ -157,9 +157,9 @@ class SessionLifetimeTest {
         val failure = AtomicReference<Throwable?>()
         val writer = thread(name = "synthetic-nested-transaction") {
             runCatching {
-                session.db.stadeDbQueries.transaction {
+                session.db.transaction {
                     session.db.stadeDbQueries.putKv("outer", value("1"))
-                    session.db.stadeDbQueries.transaction {
+                    session.db.transaction {
                         session.db.stadeDbQueries.putKv("inner", value("2"))
                     }
                     inTransaction.countDown()
@@ -188,7 +188,7 @@ class SessionLifetimeTest {
         val failure = AtomicReference<Throwable?>()
         val writer = thread(name = "synthetic-failing-transaction") {
             runCatching {
-                session.db.stadeDbQueries.transaction {
+                session.db.transaction {
                     session.db.stadeDbQueries.putKv("doomed", value("1"))
                     inTransaction.countDown()
                     assertTrue(proceed.await(5, TimeUnit.SECONDS))
@@ -216,7 +216,7 @@ class SessionLifetimeTest {
         val failure = AtomicReference<Throwable?>()
         val writer = thread(name = "synthetic-rollback") {
             runCatching {
-                session.db.stadeDbQueries.transaction {
+                session.db.transaction {
                     session.db.stadeDbQueries.putKv("discarded", value("1"))
                     inTransaction.countDown()
                     assertTrue(proceed.await(5, TimeUnit.SECONDS))
@@ -242,7 +242,7 @@ class SessionLifetimeTest {
         val failure = AtomicReference<Throwable?>()
         val writer = thread(name = "synthetic-self-lock") {
             runCatching {
-                session.db.stadeDbQueries.transaction {
+                session.db.transaction {
                     session.db.stadeDbQueries.putKv("before", value("1"))
                     session.driver.close()
                     session.db.stadeDbQueries.putKv("after", value("2"))
@@ -262,7 +262,7 @@ class SessionLifetimeTest {
         val old = Session(rawDriver())
         old.db.stadeDbQueries.putKv("old-committed", value("1"))
         old.driver.close()
-        val oldWrite = runCatching { old.db.stadeDbQueries.transaction { old.db.stadeDbQueries.putKv("old-late", value("2")) } }
+        val oldWrite = runCatching { old.db.transaction { old.db.stadeDbQueries.putKv("old-late", value("2")) } }
         assertTrue(oldWrite.exceptionOrNull() is DatabaseSessionClosedException)
         val next = Session(rawDriver())
         next.db.stadeDbQueries.putKv("new", value("3"))

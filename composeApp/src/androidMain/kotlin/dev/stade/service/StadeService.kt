@@ -91,6 +91,7 @@ class StadeService : Service() {
                 if (!getLockOnShutdownEnabled().value) return
                 val app = application as? StadeApplication ?: return
                 if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    app.boot.activeContainer()?.stopUserAccess()
                     scope.launch {
                         withContext(Dispatchers.IO) { app.boot.lockDown() }
                     }

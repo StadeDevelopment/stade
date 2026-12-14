@@ -163,7 +163,7 @@ class GroupManager(
             .map { rows -> rows.map { it.contactId } }
 
     fun deleteGroup(groupId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteGroupDeliveries(groupId)
             db.stadeDbQueries.deleteGroupMessages(groupId)
             db.stadeDbQueries.deleteGroupMembers(groupId)
@@ -221,7 +221,7 @@ class GroupManager(
 
     fun deleteGroupMessages(messageIds: Collection<String>) {
         if (messageIds.isEmpty()) return
-        db.stadeDbQueries.transaction {
+        db.transaction {
             messageIds.forEach { id ->
                 db.stadeDbQueries.deleteGroupMessageById(id)
             }
@@ -229,7 +229,7 @@ class GroupManager(
     }
 
     fun leaveGroupLocally(groupId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteGroupDeliveries(groupId)
             db.stadeDbQueries.deleteGroupMessages(groupId)
             db.stadeDbQueries.deleteGroupMembers(groupId)

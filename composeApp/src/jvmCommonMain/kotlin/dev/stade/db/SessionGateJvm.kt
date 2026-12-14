@@ -7,30 +7,85 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 actual class SessionGate actual constructor() {
     private val lock = ReentrantReadWriteLock()
     private val closing = AtomicBoolean(false)
+    private enum class Phase { STARTING, BODY, ENDING }
+    private val transaction = ThreadLocal<Phase>()
+    @Volatile private var admissionClosed = false
     @Volatile private var closed = false
+    @Volatile private var aborted = false
     @Volatile private var pendingRelease: (() -> Unit)? = null
     @Volatile private var outcome = SessionReleaseOutcome.OPEN
     private var released = false
 
-    actual val isClosed: Boolean get() = closed
+    actual val isClosed: Boolean get() = admissionClosed || closed
 
     actual val releaseOutcome: SessionReleaseOutcome get() = outcome
 
-    actual fun beginClose(): Boolean = closing.compareAndSet(false, true)
+    internal actual fun seal() {
+        admissionClosed = true
+    }
+
+    actual fun beginClose(): Boolean {
+        seal()
+        return closing.compareAndSet(false, true)
+    }
+
+    internal actual fun abort(release: () -> Unit) {
+        aborted = true
+        close(release)
+    }
 
     actual fun <T> withOpenSession(whenClosed: () -> T, block: () -> T): T {
         if (!enter()) return whenClosed()
-        try {
-            return block()
-        } finally {
-            leave()
+        return held(block)
+    }
+
+    internal actual val startingTransaction: Boolean get() = transaction.get() == Phase.STARTING
+    internal actual val inTransactionBody: Boolean get() = transaction.get() == Phase.BODY
+
+    internal actual fun <T> withStatement(write: Boolean, block: () -> T): T {
+        val continuing = inTransactionBody || (!write && transaction.get() == null)
+        if (!enter(continuing)) throw DatabaseSessionClosedException()
+        return held(block)
+    }
+
+    internal actual fun <T> withTransaction(wipe: Boolean, block: () -> T): T {
+        if (!enter(wipe = wipe)) throw DatabaseSessionClosedException()
+        return held {
+            val outer = transaction.get()
+            transaction.set(Phase.STARTING)
+            try {
+                block()
+            } finally {
+                if (outer == null) transaction.remove() else transaction.set(outer)
+            }
         }
     }
 
-    actual fun hold(): (() -> Unit)? {
-        if (!enter()) return null
-        val once = AtomicBoolean(false)
-        return { if (once.compareAndSet(false, true)) leave() }
+    internal actual fun <T> withTransactionBody(block: () -> T): T {
+        check(startingTransaction)
+        transaction.set(Phase.BODY)
+        try {
+            return block()
+        } finally {
+            transaction.set(Phase.ENDING)
+        }
+    }
+
+    private fun <T> held(block: () -> T): T {
+        var primary: Throwable? = null
+        try {
+            return block()
+        } catch (failure: Throwable) {
+            primary = failure
+            throw failure
+        } finally {
+            try {
+                leave()
+            } catch (failure: Throwable) {
+                if (primary == null) throw failure
+                primary.addSuppressed(failure)
+            }
+        }
     }
 
     actual fun close(release: () -> Unit) {
@@ -52,15 +107,17 @@ actual class SessionGate actual constructor() {
         }
     }
 
-    private fun enter(): Boolean {
+    private fun enter(continuing: Boolean = false, wipe: Boolean = false): Boolean {
+        if (aborted) return false
         val read = lock.readLock()
-        if (lock.readHoldCount > 0) {
+        if (continuing && lock.readHoldCount > 0) {
             read.lock()
             return true
         }
-        if (closed) return false
+        fun refused() = aborted || closed || if (wipe) !closing.get() else admissionClosed
+        if (refused()) return false
         read.lock()
-        if (closed) {
+        if (refused()) {
             read.unlock()
             releaseIfIdle()
             return false

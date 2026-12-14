@@ -349,6 +349,7 @@ fun StadeApp(boot: BootContext) {
                         onLockRequested = {
                             if (!locking) {
                                 lockTarget = container ?: boot.activeContainer()
+                                lockTarget?.stopUserAccess()
                                 container = null
                                 boot.markLocked()
                                 unlocked = false
@@ -358,6 +359,7 @@ fun StadeApp(boot: BootContext) {
                         onWipeRequested = {
                             scope.launch {
                                 val toWipe = container
+                                toWipe?.stopUserAccess()
                                 container = null
                                 boot.markLocked()
                                 unlocked = false

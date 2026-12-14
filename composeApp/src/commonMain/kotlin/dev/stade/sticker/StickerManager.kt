@@ -36,7 +36,7 @@ class StickerManager(private val db: StadeDb, private val crypto: CryptoApi) {
             .map { rows -> rows.map { it.toDomain() } }
 
     fun deletePack(packId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteStickersInPack(packId)
             db.stadeDbQueries.deleteStickerPack(packId)
         }
@@ -72,7 +72,7 @@ class StickerManager(private val db: StadeDb, private val crypto: CryptoApi) {
             return ImportSummary(pack.title, 0, duplicates, unreadable)
         }
 
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.insertStickerPack(packId, ownerId, pack.title, pack.author, ORIGIN_FILE, now)
             prepared.forEachIndexed { index, (bytes, hash) ->
                 val id = Encoding.toHex(crypto.randomBytes(16))
@@ -109,7 +109,7 @@ class StickerManager(private val db: StadeDb, private val crypto: CryptoApi) {
         }
 
         if (prepared.isNotEmpty()) {
-            db.stadeDbQueries.transaction {
+            db.transaction {
                 prepared.forEachIndexed { index, (bytes, hash) ->
                     val id = Encoding.toHex(crypto.randomBytes(16))
                     db.stadeDbQueries.insertPackSticker(id, ownerId, bytes, now + index, null, hash)

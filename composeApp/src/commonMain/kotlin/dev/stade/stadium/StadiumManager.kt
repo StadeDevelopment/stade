@@ -108,7 +108,7 @@ class StadiumManager(private val db: StadeDb, private val crypto: CryptoApi) {
     }
 
     fun deleteStadium(stadiumId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteStadiumMessages(stadiumId)
             db.stadeDbQueries.deleteStadiumMembers(stadiumId)
             db.stadeDbQueries.deleteStadium(stadiumId)
@@ -118,7 +118,7 @@ class StadiumManager(private val db: StadeDb, private val crypto: CryptoApi) {
     }
 
     fun leaveStadium(stadiumId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteStadiumMessages(stadiumId)
             db.stadeDbQueries.deleteStadium(stadiumId)
             db.stadeDbQueries.deleteKv(chatWallpaperKey(stadiumId))
@@ -190,7 +190,7 @@ class StadiumManager(private val db: StadeDb, private val crypto: CryptoApi) {
         val stadium = db.stadeDbQueries.selectStadium(stadiumId).executeAsOneOrNull() ?: return false
         if (stadium.isOwner == 1L) return false
         if (db.stadeDbQueries.stadiumMessageExists(messageId).executeAsOne() > 0L) return true
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.insertStadiumMessage(messageId, stadiumId, body, timestamp, 0L)
             db.stadeDbQueries.setStadiumMemberCount(memberCount, stadiumId)
         }

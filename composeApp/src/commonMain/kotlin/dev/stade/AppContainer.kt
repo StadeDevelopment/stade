@@ -1,6 +1,5 @@
 ﻿package dev.stade
 
-import app.cash.sqldelight.db.SqlDriver
 import dev.stade.chat.ArchiveService
 import dev.stade.chat.ArchivedChats
 import dev.stade.chat.PinnedChats
@@ -58,7 +57,7 @@ class AppContainer(
     val pq: PqCrypto = platformPq()
 
     val db: StadeDb
-    private val driver: SqlDriver
+    private val driver: dev.stade.db.SessionBoundDriver
     private val sessionGate = dev.stade.db.SessionGate()
 
     init {
@@ -71,10 +70,8 @@ class AppContainer(
             runCatching { createdDriver.close() }
             throw error
         }
-        val boundDriver = dev.stade.db.SessionBoundDriver(createdDriver, sessionGate)
-        driver = boundDriver
-        val database = StadeDb(boundDriver)
-        db = database
+        driver = dev.stade.db.SessionBoundDriver(createdDriver, sessionGate, ::retireFailedSession)
+        db = driver.database()
     }
 
     val identities = IdentityManager(db, crypto, pq)
@@ -155,6 +152,18 @@ class AppContainer(
     fun <T> sessionRead(whenClosed: T, block: () -> T): T =
         sessionGate.withOpenSession({ whenClosed }) { if (isClosed) whenClosed else block() }
 
+    internal fun stopUserAccess() = sessionGate.seal()
+
+    private fun retireFailedSession() {
+        if (!sessionGate.beginClose()) return
+        isClosed = true
+        sessionClosedState.value = true
+        CoroutineScope(Dispatchers.Default + backgroundFailures).launch {
+            quiesce()
+            releaseDatabase()
+        }
+    }
+
     suspend fun wipeAllData() {
         sessionGate.beginClose()
         isClosed = true
@@ -166,7 +175,7 @@ class AppContainer(
         pendingStickerImport.value = emptyList()
         activeContactId = null
         runCatching {
-            db.stadeDbQueries.transaction {
+            driver.wipeTransaction {
                 db.stadeDbQueries.wipeGroupMessages()
                 db.stadeDbQueries.wipeGroupMembers()
                 db.stadeDbQueries.wipeGroupDeliveries()

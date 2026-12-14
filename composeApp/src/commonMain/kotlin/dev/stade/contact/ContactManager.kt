@@ -64,7 +64,7 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
         val id = StadeId.derive(peerSigningKey, peerMlDsaKey, crypto::hash)
         val now = Clock.System.now().toEpochMilliseconds()
         val addrJoined = addresses.filter { it.isNotBlank() }.joinToString("\n")
-        db.stadeDbQueries.transactionWithResult {
+        db.transactionWithResult {
             val current = get(id)
             if (replacing == null) {
                 check(current == null)
@@ -156,7 +156,7 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
     }
 
     fun purge(contactId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)
@@ -166,7 +166,7 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
     }
 
     fun removeFromView(contactId: String) {
-        db.stadeDbQueries.transaction {
+        db.transaction {
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)

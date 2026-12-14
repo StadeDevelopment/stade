@@ -158,7 +158,7 @@ class MessageManager(private val db: StadeDb, private val crypto: CryptoApi) {
 
     fun deleteMessages(messageIds: Collection<String>) {
         if (messageIds.isEmpty()) return
-        db.stadeDbQueries.transaction {
+        db.transaction {
             messageIds.forEach { id ->
                 db.stadeDbQueries.deleteOutboxForMessage(id)
                 db.stadeDbQueries.deleteMessageById(id)

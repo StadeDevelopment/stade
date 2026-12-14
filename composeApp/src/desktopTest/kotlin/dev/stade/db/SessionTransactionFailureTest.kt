@@ -70,7 +70,7 @@ class SessionTransactionFailureTest {
         val raw = SyntheticDriver(fault)
         val gate = SessionGate()
         val driver = SessionBoundDriver(raw, gate)
-        val db = StadeDb(driver)
+        val db = driver.database()
     }
 
     private fun assertRetired(session: Session) {
@@ -177,6 +177,27 @@ class SessionTransactionFailureTest {
             session.driver.close()
         }
         assertTrue(observed)
+        assertRetired(session)
+    }
+
+    @Test
+    fun aGeneratedTransactionCannotAcquireAnUnscopedHolder() {
+        val session = Session(Fault.NONE)
+        assertFailsWith<IllegalStateException> { session.db.stadeDbQueries.transaction {} }
+        assertTrue(session.raw.ends.isEmpty())
+        session.driver.close()
+        assertFailsWith<DatabaseSessionClosedException> { session.db.stadeDbQueries.transaction {} }
+        assertRetired(session)
+    }
+
+    @Test
+    fun aCapturedTransactionReceiverCannotReopenTheRetiredDriver() {
+        val session = Session(Fault.NONE)
+        lateinit var receiver: app.cash.sqldelight.TransactionWithoutReturn
+        session.db.transaction { receiver = this }
+        session.driver.close()
+        assertFailsWith<DatabaseSessionClosedException> { receiver.transaction {} }
+        assertEquals(listOf(true), session.raw.ends)
         assertRetired(session)
     }
 }
