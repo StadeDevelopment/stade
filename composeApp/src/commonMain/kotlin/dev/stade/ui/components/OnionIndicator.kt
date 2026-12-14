@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,7 +33,7 @@ private val ONION_RED = Color(0xFFD6453D)
 private val ONION_GREY = Color(0xFF98A2B3)
 
 private const val PULSE_FAST_MS = 900
-private const val PULSE_SLOW_MS = 2200
+private const val CONNECTED_STATIC_GLOW = 0.5f
 
 fun onionStateOf(networkOnline: Boolean, info: TransportInfo?): OnionState = when {
     !networkOnline -> OnionState.Offline
@@ -71,16 +72,7 @@ fun OnionIndicator(
         label = "onionTint"
     )
     val pulsing = state == OnionState.Connecting
-    val breathe = rememberInfiniteTransition(label = "onionBreathe")
-    val glow by breathe.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (pulsing) PULSE_FAST_MS else PULSE_SLOW_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "onionGlow"
-    )
+    val pulseGlow = if (pulsing) rememberOnionPulseGlow() else null
 
     Canvas(
         modifier = modifier
@@ -94,6 +86,7 @@ fun OnionIndicator(
         val bulbTop = h * 0.24f
         val bottom = h * 0.96f
 
+        val glow = pulseGlow?.value ?: CONNECTED_STATIC_GLOW
         val bodyAlpha = when {
             pulsing -> 0.55f + 0.45f * glow
             state == OnionState.Offline -> 0.5f
@@ -135,6 +128,20 @@ fun OnionIndicator(
             )
         }
     }
+}
+
+@Composable
+private fun rememberOnionPulseGlow(): State<Float> {
+    val breathe = rememberInfiniteTransition(label = "onionBreathe")
+    return breathe.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(PULSE_FAST_MS, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "onionGlow"
+    )
 }
 
 private fun DrawScope.onionPath(cx: Float, top: Float, bottom: Float, halfWidth: Float): Path {
