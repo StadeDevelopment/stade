@@ -7,10 +7,11 @@ import java.util.Locale
 internal data class TorResourceEntry(
     val relativePath: String,
     val size: Long,
-    val executable: Boolean
+    val executable: Boolean,
+    val sha256: String
 )
 
-internal const val TOR_MARKER_FORMAT = "v3"
+internal const val TOR_MARKER_FORMAT = "v4"
 
 internal fun torExtractionMarker(
     platformKey: String,
@@ -19,7 +20,7 @@ internal fun torExtractionMarker(
 ): String {
     val manifest = entries
         .sortedBy { it.relativePath }
-        .joinToString("\n") { "${it.relativePath}:${it.size}" }
+        .joinToString("\n") { "${it.relativePath}:${it.size}:${it.sha256}" }
     val digest = MessageDigest.getInstance("SHA-256").digest(manifest.toByteArray(Charsets.UTF_8))
     val hex = digest.joinToString("") { byte -> "%02x".format(byte) }
     return "$TOR_MARKER_FORMAT-$platformKey-$bundleVersion-$hex"
@@ -29,8 +30,15 @@ internal object TorBinaryLoader {
 
     private const val UNKNOWN_BUNDLE_VERSION = "unknown"
     private const val BUNDLE_VERSION_RESOURCE = ".bundle-version"
+    private const val DIGEST_BUFFER = 64 * 1024
 
-    fun prepare(appRoot: File): TorLayout {
+    fun prepare(appRoot: File): TorLayout = prepare(appRoot, SystemMacCodeSigner, MacTorPins::forBundle)
+
+    internal fun prepare(
+        appRoot: File,
+        signer: MacCodeSigner,
+        pinsFor: (String, String) -> List<MacTorPin>?
+    ): TorLayout {
         val plat = detectPlatformKey()
         val resourcePath = "/tor/$plat"
         val targetRoot = File(appRoot, "tor/$plat")
@@ -42,15 +50,24 @@ internal object TorBinaryLoader {
             error("Embedded Tor binaries missing for platform '$plat' (expected resources at $resourcePath). Did the Gradle task downloadTorBinaries run?")
         }
 
+        val bundleVersion = readBundleVersion(resourcePath)
+        val verifier = macVerifier(plat, bundleVersion, resourcePath, signer, pinsFor)
         val markerVersionFile = File(targetRoot, ".extracted")
-        val expectedMarker = torExtractionMarker(plat, readBundleVersion(resourcePath), entries)
+        val expectedMarker = torExtractionMarker(plat, bundleVersion, entries)
         val markerMatches = markerVersionFile.exists() &&
             runCatching { markerVersionFile.readText().trim() }.getOrNull() == expectedMarker
-        val needsExtract = !markerMatches || locateTorExecutable(torRunDir) == null
+        val intact = markerMatches && locateTorExecutable(torRunDir) != null &&
+            extractionIntact(torRunDir, entries, verifier)
 
-        if (needsExtract) {
-            runCatching { markerVersionFile.delete() }
-            extractInto(targetRoot, torRunDir, resourcePath, entries)
+        if (!intact) {
+            if (markerVersionFile.exists() && !markerVersionFile.delete()) {
+                error("Cannot invalidate Tor extraction marker $markerVersionFile")
+            }
+            extractInto(targetRoot, torRunDir, resourcePath, entries, verifier)
+            if (!extractionIntact(torRunDir, entries, verifier)) {
+                torRunDir.deleteRecursively()
+                error("Freshly extracted Tor bundle failed its integrity check")
+            }
             markerVersionFile.writeText(expectedMarker)
         }
 
@@ -76,7 +93,8 @@ internal object TorBinaryLoader {
         targetRoot: File,
         torRunDir: File,
         resourcePath: String,
-        entries: List<TorResourceEntry>
+        entries: List<TorResourceEntry>,
+        verifier: MacTorBinaryVerifier?
     ) {
         val staging = File(targetRoot, "bin.staging")
         staging.deleteRecursively()
@@ -92,12 +110,23 @@ internal object TorBinaryLoader {
                 staging.deleteRecursively()
                 error("Truncated Tor resource ${entry.relativePath}: wrote $written of ${entry.size} bytes")
             }
+            if (fileSha256(out) != entry.sha256) {
+                staging.deleteRecursively()
+                error("Tor resource ${entry.relativePath} changed during extraction")
+            }
             if (entry.executable) {
                 runCatching { out.setExecutable(true, false) }
             }
         }
 
-        adhocSignMacBinaries(staging)
+        if (verifier != null) {
+            try {
+                verifier.signStaged(staging)
+            } catch (failure: MacTorSigningException) {
+                staging.deleteRecursively()
+                throw failure
+            }
+        }
         if (locateTorExecutable(staging) == null) {
             staging.deleteRecursively()
             error("Staged Tor bundle has no executable under $staging")
@@ -122,19 +151,68 @@ internal object TorBinaryLoader {
                 ?.takeIf { it.isNotEmpty() }
         }.getOrNull() ?: UNKNOWN_BUNDLE_VERSION
 
-    private fun adhocSignMacBinaries(dir: File) {
-        val os = System.getProperty("os.name").lowercase(Locale.ROOT)
-        if (!os.contains("mac") && !os.contains("darwin")) return
-        dir.walkTopDown()
-            .filter { it.isFile && (it.name == "tor" || it.name == "lyrebird" || it.extension == "dylib") }
-            .forEach { f ->
-                runCatching {
-                    ProcessBuilder("codesign", "-s", "-", "-f", f.absolutePath)
-                        .redirectErrorStream(true)
-                        .start()
-                        .waitFor()
-                }
+    private fun macVerifier(
+        platformKey: String,
+        bundleVersion: String,
+        resourcePath: String,
+        signer: MacCodeSigner,
+        pinsFor: (String, String) -> List<MacTorPin>?
+    ): MacTorBinaryVerifier? {
+        if (!platformKey.startsWith("macos-")) return null
+        val pins = pinsFor(platformKey, bundleVersion)
+            ?: throw MacTorSigningException("No verified signing pins for Tor $platformKey $bundleVersion")
+        return MacTorBinaryVerifier(pins, signer) { relativePath ->
+            javaClass.getResourceAsStream("$resourcePath/$relativePath")?.use { it.readBytes() }
+                ?: throw MacTorSigningException("Pinned Tor resource $relativePath is missing")
+        }
+    }
+
+    private fun extractionIntact(
+        torRunDir: File,
+        entries: List<TorResourceEntry>,
+        verifier: MacTorBinaryVerifier?
+    ): Boolean {
+        if (!torRunDir.isDirectory) return false
+        val present = torRunDir.walkTopDown()
+            .filter { it.isFile || (!it.isDirectory && it != torRunDir) }
+            .map { it.relativeTo(torRunDir).path.replace(File.separatorChar, '/') }
+            .toSet()
+        if (present != entries.map { it.relativePath }.toSet()) return false
+        val pinned = verifier?.pinnedPaths.orEmpty()
+        val unpinnedIntact = entries.filter { it.relativePath !in pinned }.all { entry ->
+            val file = File(torRunDir, entry.relativePath)
+            !java.nio.file.Files.isSymbolicLink(file.toPath()) && fileSha256(file) == entry.sha256
+        }
+        if (!unpinnedIntact) return false
+        if (pinned.any { java.nio.file.Files.isSymbolicLink(File(torRunDir, it).toPath()) }) return false
+        return verifier == null || runCatching { verifier.verifyExtracted(torRunDir) }.isSuccess
+    }
+
+    private fun fileSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DIGEST_BUFFER)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
             }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun streamSha256(open: () -> java.io.InputStream?): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val stream = open() ?: error("Tor resource stream unavailable")
+        stream.use { input ->
+            val buffer = ByteArray(DIGEST_BUFFER)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun locateObfs4Executable(dir: File): File? {
@@ -184,7 +262,7 @@ internal object TorBinaryLoader {
             val rootFile = java.nio.file.Paths.get(url.toURI()).toFile()
             rootFile.walkTopDown().filter { it.isFile }.forEach { f ->
                 val rel = f.relativeTo(rootFile).path.replace(File.separatorChar, '/')
-                collected += TorResourceEntry(rel, f.length(), isExecutableName(rel))
+                collected += TorResourceEntry(rel, f.length(), isExecutableName(rel), streamSha256 { f.inputStream() })
             }
         } else if (proto == "jar") {
             val spec = url.toString()
@@ -199,7 +277,7 @@ internal object TorBinaryLoader {
                     val name = e.name
                     if (!name.startsWith("$inside/")) continue
                     val rel = name.substring(inside.length + 1)
-                    collected += TorResourceEntry(rel, e.size, isExecutableName(rel))
+                    collected += TorResourceEntry(rel, e.size, isExecutableName(rel), streamSha256 { jar.getInputStream(e) })
                 }
             }
         }

@@ -6,7 +6,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 private fun bundle(vararg sizes: Pair<String, Long>): List<TorResourceEntry> =
-    sizes.map { (path, size) -> TorResourceEntry(path, size, path.endsWith("tor")) }
+    sizes.map { (path, size) -> TorResourceEntry(path, size, path.endsWith("tor"), "0".repeat(64)) }
 
 private val baseEntries = bundle(
     "tor/tor" to 6_120_000L,
@@ -44,8 +44,20 @@ class TorExtractionMarkerTest {
     }
 
     @Test
+    fun `marker changes when content changes at the same size`() {
+        val patched = baseEntries.map {
+            if (it.relativePath == "tor/tor") it.copy(sha256 = "f".repeat(64)) else it
+        }
+        assertNotEquals(
+            torExtractionMarker("macos-aarch64", "15.0.26", baseEntries),
+            torExtractionMarker("macos-aarch64", "15.0.26", patched),
+            "same-size content replacement must force re-extraction"
+        )
+    }
+
+    @Test
     fun `marker changes when an entry is added or removed`() {
-        val extra = baseEntries + TorResourceEntry("docs/README", 1_200L, false)
+        val extra = baseEntries + TorResourceEntry("docs/README", 1_200L, false, "1".repeat(64))
         assertNotEquals(
             torExtractionMarker("macos-aarch64", "15.0.26", baseEntries),
             torExtractionMarker("macos-aarch64", "15.0.26", extra)
