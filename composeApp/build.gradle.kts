@@ -208,7 +208,10 @@ kotlin {
                 runtimeOnly(libs.slf4j.nop)
                 implementation("net.java.dev.jna:jna:5.14.0")
                 implementation("net.java.dev.jna:jna-platform:5.14.0")
-                implementation("uk.co.caprica:vlcj:4.8.2")
+                implementation("uk.co.caprica:vlcj:4.8.2") {
+                    exclude(group = "net.java.dev.jna", module = "jna-jpms")
+                    exclude(group = "net.java.dev.jna", module = "jna-platform-jpms")
+                }
             }
             resources.srcDir(layout.buildDirectory.dir("torBinaries"))
             resources.srcDir(stageDesktopOpusNative)
