@@ -1,5 +1,6 @@
 package dev.stade.ui.components
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,8 +66,9 @@ private val PATTERN_WIDE_THRESHOLD = 600.dp
 
 @Composable
 fun chatWallpaperBytes(container: AppContainer, chatId: String): ByteArray? {
+    val bytesInitial = container.rememberSessionRead(chatId) { this.chatWallpapers.get(chatId) } ?: return null
     val bytes by remember(chatId) { container.chatWallpapers.observe(chatId) }
-        .collectAsState(initial = remember(chatId) { container.chatWallpapers.get(chatId) })
+        .collectAsState(initial = bytesInitial.value)
     return bytes
 }
 

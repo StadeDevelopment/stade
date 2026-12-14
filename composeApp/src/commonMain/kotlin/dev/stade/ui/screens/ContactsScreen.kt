@@ -134,7 +134,20 @@ import dev.stade.contact.deleteContact
 import dev.stade.identity.LocalIdentity
 import dev.stade.message.SearchResult
 import dev.stade.ui.directChatPreview
-import dev.stade.ui.groupChatPreview
+import dev.stade.ui.chatListArchived
+import dev.stade.ui.chatListAutoUnarchive
+import dev.stade.ui.chatListContacts
+import dev.stade.ui.chatListGroups
+import dev.stade.ui.chatListPinned
+import dev.stade.ui.chatListStadiums
+import dev.stade.ui.contactLastMessages
+import dev.stade.ui.contactRowLastMessage
+import dev.stade.ui.contactRowUnread
+import dev.stade.ui.groupLastMessages
+import dev.stade.ui.groupRowLastMessage
+import dev.stade.ui.groupRowPreview
+import dev.stade.ui.groupRowUnread
+import dev.stade.ui.stadiumLastMessages
 import dev.stade.ui.PlatformBackHandler
 import dev.stade.ui.components.formatChatTime
 import dev.stade.ui.i18n.LocalStrings
@@ -232,19 +245,19 @@ fun ContactsScreen(
 ) {
     val bar = homeBar ?: rememberHomeTopBarState()
     val allContacts by remember(owner.id) { container.contacts.observeContacts(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.contacts.contacts(owner.id) })
+        .collectAsState(initial = remember(container, owner.id) { container.chatListContacts(owner.id) })
     val contacts by remember(allContacts) { derivedStateOf { allContacts.filter { it.kind == 0 } } }
     val groups by remember(owner.id) { container.groups.observeGroups(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.groups.allGroups(owner.id) })
+        .collectAsState(initial = remember(container, owner.id) { container.chatListGroups(owner.id) })
     val stadiums by remember(owner.id) { container.stadiums.observeStadiums(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.stadiums.allStadiums(owner.id) })
+        .collectAsState(initial = remember(container, owner.id) { container.chatListStadiums(owner.id) })
     val connectedSet by container.sync.connectedContacts.collectAsState()
     val versionMismatch by container.sync.peerVersionMismatch.collectAsState()
     val typingSet by container.typing.typingContacts.collectAsState()
     val pinned by remember(owner.id) { container.pinnedChats.observePinned(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.pinnedChats.pinned(owner.id) })
+        .collectAsState(initial = remember(container, owner.id) { container.chatListPinned(owner.id) })
     val archivedKeys by remember(owner.id) { container.archivedChats.observeArchived(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.archivedChats.archived(owner.id) })
+        .collectAsState(initial = remember(container, owner.id) { container.chatListArchived(owner.id) })
     var archiveMenuOpen by remember { mutableStateOf(false) }
     val torInfo by remember {
         container.transports.get(TransportType.TOR)?.info ?: MutableStateFlow(null)
@@ -264,7 +277,7 @@ fun ContactsScreen(
         }
     }
     val autoUnarchive by remember { container.archivedChats.observeAutoUnarchive() }
-        .collectAsState(initial = remember { container.archivedChats.autoUnarchiveOnMessage() })
+        .collectAsState(initial = remember(container) { container.chatListAutoUnarchive() })
     val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
 
@@ -273,21 +286,21 @@ fun ContactsScreen(
             contacts.map { c -> container.messages.observeLastMessage(c.id) }
                 .ifEmpty { listOf(kotlinx.coroutines.flow.flowOf(null)) }
         ) { it.toList() }
-    }.collectAsState(initial = contacts.map { container.messages.lastMessage(it.id) }.ifEmpty { listOf(null) })
+    }.collectAsState(initial = container.contactLastMessages(contacts))
 
     val groupLastMessages by remember(groups) {
         combine(
             groups.map { g -> container.groups.observeLastMessage(g.id) }
                 .ifEmpty { listOf(kotlinx.coroutines.flow.flowOf(null)) }
         ) { it.toList() }
-    }.collectAsState(initial = groups.map { container.groups.lastMessage(it.id) }.ifEmpty { listOf(null) })
+    }.collectAsState(initial = container.groupLastMessages(groups))
 
     val stadiumLastMessages by remember(stadiums) {
         combine(
             stadiums.map { s -> container.stadiums.observeLastMessage(s.id) }
                 .ifEmpty { listOf(kotlinx.coroutines.flow.flowOf(null)) }
         ) { it.toList() }
-    }.collectAsState(initial = stadiums.map { container.stadiums.lastMessage(it.id) }.ifEmpty { listOf(null) })
+    }.collectAsState(initial = container.stadiumLastMessages(stadiums))
 
 
     var selectedKeys by remember(owner.id, showArchived) { mutableStateOf<Set<String>>(emptySet()) }
@@ -989,9 +1002,9 @@ fun ContactsScreen(
                                 is ChatListItem.ContactItem -> {
                                     val contact = item.contact
                                     val lastMsg by remember(contact.id) { container.messages.observeLastMessage(contact.id) }
-                                        .collectAsState(initial = remember(contact.id) { container.messages.lastMessage(contact.id) })
+                                        .collectAsState(initial = remember(container, contact.id) { container.contactRowLastMessage(contact.id) })
                                     val unread by remember(contact.id) { container.messages.observeUnreadCount(contact.id) }
-                                        .collectAsState(initial = remember(contact.id) { container.messages.unreadCount(contact.id) })
+                                        .collectAsState(initial = remember(container, contact.id) { container.contactRowUnread(contact.id) })
                                     val preview by remember(lastMsg?.id, strings) {
                                         derivedStateOf { directChatPreview(lastMsg, strings) }
                                     }
@@ -1017,11 +1030,11 @@ fun ContactsScreen(
                                 is ChatListItem.GroupItem -> {
                                     val group = item.group
                                     val lastMsg by remember(group.id) { container.groups.observeLastMessage(group.id) }
-                                        .collectAsState(initial = remember(group.id) { container.groups.lastMessage(group.id) })
+                                        .collectAsState(initial = remember(container, group.id) { container.groupRowLastMessage(group.id) })
                                     val unread by remember(group.id) { container.groups.observeUnreadCount(group.id) }
-                                        .collectAsState(initial = remember(group.id) { container.groups.unreadCount(group.id) })
+                                        .collectAsState(initial = remember(container, group.id) { container.groupRowUnread(group.id) })
                                     val preview by remember(lastMsg?.id, strings) {
-                                        derivedStateOf { container.groupChatPreview(group.id, lastMsg, owner, strings) }
+                                        derivedStateOf { container.groupRowPreview(group.id, lastMsg, owner, strings) }
                                     }
                                     GroupRow(
                                         group = group,

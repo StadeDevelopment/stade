@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -227,7 +228,7 @@ fun GroupChatScreen(
     val haptic = LocalHapticFeedback.current
     var stickerDetailsMsg by remember { mutableStateOf<GroupMessage?>(null) }
 
-    val group = remember(groupId) { container.groups.getGroup(groupId) }
+    val group = (container.rememberSessionRead(groupId) { this.groups.getGroup(groupId) } ?: return).value
     val memberIds by remember(groupId) { container.groups.observeMembers(groupId) }
         .collectAsState(initial = group?.memberIds ?: emptyList())
     val reactionsByMessage by remember(groupId) { container.messages.observeReactionsForGroup(groupId) }.collectAsState(initial = emptyMap())
@@ -239,7 +240,7 @@ fun GroupChatScreen(
     }
     val contacts by remember(owner.id) { container.contacts.observeContacts(owner.id) }.collectAsState(initial = emptyList())
     val listState = rememberLazyListState()
-    val linkPreviewsEnabled = remember { getLinkPreviewsEnabled(container.db) }
+    val linkPreviewsEnabled = (container.rememberSessionRead(Unit) { getLinkPreviewsEnabled(this.db) } ?: return).value
     var draft by remember(groupId) { mutableStateOf(TextFieldValue("")) }
     val draftRef = rememberUpdatedState(draft.text)
     LaunchedEffect(groupId) {
@@ -263,10 +264,12 @@ fun GroupChatScreen(
         group != null && (group.creatorStadeId == owner.stadeId || group.creatorStadeId.isEmpty())
     }
 
+    val rosterInitial = container.rememberSessionRead(groupId) { this.groups.roster(groupId) } ?: return
+    val deliveryInitial = container.rememberSessionRead(groupId) { this.groups.deliveryCounts(groupId) } ?: return
     val roster by remember(groupId) { container.groups.observeRoster(groupId) }
-        .collectAsState(initial = remember(groupId) { container.groups.roster(groupId) })
+        .collectAsState(initial = rosterInitial.value)
     val deliveryCounts by remember(groupId) { container.groups.observeDeliveryCounts(groupId) }
-        .collectAsState(initial = remember(groupId) { container.groups.deliveryCounts(groupId) })
+        .collectAsState(initial = deliveryInitial.value)
     val recipientCount = remember(memberIds) { memberIds.count { it != owner.stadeId } }
     val rosterNames = remember(roster) {
         roster.filter { it.nickname.isNotBlank() }.associate { it.memberId to it.nickname }
@@ -294,8 +297,9 @@ fun GroupChatScreen(
     var showEmojiDrawer by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val panelState = rememberPanelHeightState()
+    val starredInitial = container.rememberSessionRead(owner.id) { this.starredMessages.starredIds(owner.id) } ?: return
     val starredIds by remember(owner.id) { container.starredMessages.observeStarredIds(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.starredMessages.starredIds(owner.id) })
+        .collectAsState(initial = starredInitial.value)
     var showStickerMaker by remember { mutableStateOf(false) }
     var stickerImportResult by remember { mutableStateOf<ImportResult?>(null) }
     val stickers by remember(owner.id) { container.stickers.observeStickers(owner.id) }.collectAsState(initial = emptyList())
@@ -315,8 +319,9 @@ fun GroupChatScreen(
     }
 
     val wallpaperPicker = rememberChatWallpaperPicker(container, groupId)
+    val pinnedInitial = container.rememberSessionRead(groupId) { this.pinnedMessages.pinned(groupId) } ?: return
     val pinnedRefs by remember(groupId) { container.pinnedMessages.observePinned(groupId) }
-        .collectAsState(initial = remember(groupId) { container.pinnedMessages.pinned(groupId) })
+        .collectAsState(initial = pinnedInitial.value)
     val pinnedIds = remember(pinnedRefs) { pinnedRefs.mapTo(mutableSetOf()) { it.messageId } }
     var selectedMessageIds by remember(groupId) { mutableStateOf<Set<String>>(emptySet()) }
     val inSelectionMode by remember { derivedStateOf { selectedMessageIds.isNotEmpty() } }

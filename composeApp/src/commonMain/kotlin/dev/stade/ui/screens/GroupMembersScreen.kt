@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -62,9 +63,10 @@ fun GroupMembersScreen(
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
 
-    val group = remember(groupId) { container.groups.getGroup(groupId) }
+    val group = (container.rememberSessionRead(groupId) { this.groups.getGroup(groupId) } ?: return).value
+    val rosterInitial = container.rememberSessionRead(groupId) { this.groups.roster(groupId) } ?: return
     val roster by remember(groupId) { container.groups.observeRoster(groupId) }
-        .collectAsState(initial = remember(groupId) { container.groups.roster(groupId) })
+        .collectAsState(initial = rosterInitial.value)
     val memberIds = remember(roster) { roster.map { it.memberId } }
     val rosterById = remember(roster) { roster.associateBy { it.memberId } }
     val contacts by remember(owner.id) { container.contacts.observeContacts(owner.id) }.collectAsState(initial = emptyList())

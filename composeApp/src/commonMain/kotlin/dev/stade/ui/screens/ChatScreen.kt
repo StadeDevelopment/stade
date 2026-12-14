@@ -1,5 +1,6 @@
 ﻿package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -270,7 +271,7 @@ fun ChatScreen(
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     var stickerDetailsMsg by remember { mutableStateOf<Message?>(null) }
-    val contact = remember(contactId) { container.contacts.get(contactId) }
+    val contact = (container.rememberSessionRead(contactId) { this.contacts.get(contactId) } ?: return).value
     val reactionsByMessage by remember(contactId) { container.messages.observeReactionsForChat(contactId) }.collectAsState(initial = emptyMap())
     val rawMessages by remember(contactId) { container.messages.observeMessages(contactId) }.collectAsState(initial = null)
     val messages = rawMessages ?: emptyList()
@@ -282,7 +283,7 @@ fun ChatScreen(
     val isOnline by remember(contactId) { derivedStateOf { connected.contains(contactId) } }
     val diagnostics by container.connections.diagnostics.collectAsState()
     val listState = rememberLazyListState()
-    val linkPreviewsEnabled = remember { getLinkPreviewsEnabled(container.db) }
+    val linkPreviewsEnabled = (container.rememberSessionRead(Unit) { getLinkPreviewsEnabled(this.db) } ?: return).value
     var draft by remember(contactId) { mutableStateOf(TextFieldValue("")) }
     val draftRef = rememberUpdatedState(draft.text)
     LaunchedEffect(contactId) {
@@ -307,8 +308,9 @@ fun ChatScreen(
     var showEmojiDrawer by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val panelState = rememberPanelHeightState()
+    val starredInitial = container.rememberSessionRead(owner.id) { this.starredMessages.starredIds(owner.id) } ?: return
     val starredIds by remember(owner.id) { container.starredMessages.observeStarredIds(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.starredMessages.starredIds(owner.id) })
+        .collectAsState(initial = starredInitial.value)
     var showStickerMaker by remember { mutableStateOf(false) }
     var stickerImportResult by remember { mutableStateOf<ImportResult?>(null) }
     val stickers by remember(owner.id) { container.stickers.observeStickers(owner.id) }.collectAsState(initial = emptyList())
@@ -537,8 +539,9 @@ fun ChatScreen(
         listState.animateScrollToItem(0)
     }
 
+    val pinnedInitial = container.rememberSessionRead(contactId) { this.pinnedMessages.pinned(contactId) } ?: return
     val pinnedRefs by remember(contactId) { container.pinnedMessages.observePinned(contactId) }
-        .collectAsState(initial = remember(contactId) { container.pinnedMessages.pinned(contactId) })
+        .collectAsState(initial = pinnedInitial.value)
     val pinnedIds = remember(pinnedRefs) { pinnedRefs.mapTo(mutableSetOf()) { it.messageId } }
 
     var flashedMessageId by remember { mutableStateOf<String?>(null) }

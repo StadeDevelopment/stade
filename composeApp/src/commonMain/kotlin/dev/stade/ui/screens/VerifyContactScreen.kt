@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,9 +83,10 @@ fun VerifyContactScreen(
     onBack: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val contactInitial = container.rememberSessionRead(contactId) { this.contacts.get(contactId) } ?: return
     val contact by remember(contactId) {
         container.contacts.observeContact(contactId)
-    }.collectAsState(initial = remember(contactId) { container.contacts.get(contactId) })
+    }.collectAsState(initial = contactInitial.value)
     var showRenameDialog by remember(contactId) { mutableStateOf(false) }
     var renameText by remember(contactId) { mutableStateOf("") }
     val safety = remember(contact?.id) {

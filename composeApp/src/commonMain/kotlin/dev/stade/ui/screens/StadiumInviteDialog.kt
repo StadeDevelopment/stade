@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -149,7 +150,7 @@ private fun StadiumInviteContactPickerDialog(
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
     val allContacts by remember(owner.id) { container.contacts.observeContacts(owner.id) }.collectAsState(initial = emptyList())
-    val memberIds = remember(stadium.id) { container.stadiums.getMemberContactIds(stadium.id).toSet() }
+    val memberIds = (container.rememberSessionRead(stadium.id) { this.stadiums.getMemberContactIds(stadium.id).toSet() } ?: return).value
     val contacts = remember(allContacts, memberIds) { allContacts.filter { it.kind == 0 && it.id !in memberIds } }
     var selectedContactIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 

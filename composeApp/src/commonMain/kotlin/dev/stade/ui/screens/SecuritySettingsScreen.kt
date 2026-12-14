@@ -1,5 +1,6 @@
 ﻿package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -103,7 +104,7 @@ fun SecuritySettingsScreen(
     onOpenPinSetup: (requireCurrent: Boolean) -> Unit,
     onOpenDuressPinSetup: () -> Unit
 ) {
-    val lockEnabled = remember { container.secrets.isLockEnabled() }
+    val lockEnabled = (container.rememberSessionRead(Unit) { this.secrets.isLockEnabled() } ?: return).value
     var pinVerified by remember { mutableStateOf(!lockEnabled) }
 
     if (!pinVerified) {
@@ -133,12 +134,12 @@ private fun SecuritySettingsContent(
 ) {
     val strings = LocalStrings.current
     var refreshTick by remember { mutableStateOf(0) }
-    val scrambleEnabled = remember(refreshTick) { container.secrets.isScrambleKeypadEnabled() }
-    val sessionTimeout = remember(refreshTick) { container.secrets.sessionTimeoutSeconds() }
+    val scrambleEnabled = (container.rememberSessionRead(refreshTick) { this.secrets.isScrambleKeypadEnabled() } ?: return).value
+    val sessionTimeout = (container.rememberSessionRead(refreshTick) { this.secrets.sessionTimeoutSeconds() } ?: return).value
     val lockOnShutdown by getLockOnShutdownEnabled()
-    val screenshotBlockingEnabled = remember(refreshTick) { container.secrets.isScreenshotBlockingEnabled() }
-    val linkPreviewsEnabled = remember(refreshTick) { dev.stade.link.getLinkPreviewsEnabled(container.db) }
-    val typingSignalEnabled = remember(refreshTick) { dev.stade.message.getTypingSignalEnabled(container.db) }
+    val screenshotBlockingEnabled = (container.rememberSessionRead(refreshTick) { this.secrets.isScreenshotBlockingEnabled() } ?: return).value
+    val linkPreviewsEnabled = (container.rememberSessionRead(refreshTick) { dev.stade.link.getLinkPreviewsEnabled(this.db) } ?: return).value
+    val typingSignalEnabled = (container.rememberSessionRead(refreshTick) { dev.stade.message.getTypingSignalEnabled(this.db) } ?: return).value
     var timeoutMenuOpen by remember { mutableStateOf(false) }
     var showNeverInfoDialog by remember { mutableStateOf(false) }
     val biometrics = rememberBiometricGate()
@@ -231,7 +232,7 @@ private fun SecuritySettingsContent(
 
                 item {
                     val duressSet = remember(refreshTick) { container.vault.hasDuressPin() }
-                    val transportsLockEnabled = remember(refreshTick) { container.secrets.isTransportsLockEnabled() }
+                    val transportsLockEnabled = (container.rememberSessionRead(refreshTick) { this.secrets.isTransportsLockEnabled() } ?: return@item).value
                     val conversationShortcutsEnabled by dev.stade.notification.getConversationShortcutsEnabled()
                     SecuritySectionLabel(strings.privacySection)
                     SettingsGroup {

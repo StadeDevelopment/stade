@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -46,11 +47,13 @@ fun ArchiveSettingsScreen(
     onBack: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val autoUnarchiveInitial = container.rememberSessionRead(owner.id) { this.archivedChats.autoUnarchiveOnMessage() } ?: return
+    val archivedInitial = container.rememberSessionRead(owner.id) { this.archivedChats.archived(owner.id) } ?: return
     var keepArchived by remember {
-        mutableStateOf(!container.archivedChats.autoUnarchiveOnMessage())
+        mutableStateOf(!autoUnarchiveInitial.value)
     }
     val archivedKeys by remember(owner.id) { container.archivedChats.observeArchived(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.archivedChats.archived(owner.id) })
+        .collectAsState(initial = archivedInitial.value)
     var showUnarchiveAll by remember { mutableStateOf(false) }
 
     Scaffold(

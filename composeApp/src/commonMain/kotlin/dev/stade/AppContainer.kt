@@ -59,6 +59,7 @@ class AppContainer(
 
     val db: StadeDb
     private val driver: SqlDriver
+    private val sessionGate = dev.stade.db.SessionGate()
 
     init {
         val databaseKey = vault.databaseKey()
@@ -70,8 +71,9 @@ class AppContainer(
             runCatching { createdDriver.close() }
             throw error
         }
-        driver = createdDriver
-        val database = StadeDb(createdDriver)
+        val boundDriver = dev.stade.db.SessionBoundDriver(createdDriver, sessionGate)
+        driver = boundDriver
+        val database = StadeDb(boundDriver)
         db = database
     }
 
@@ -137,8 +139,26 @@ class AppContainer(
     @Volatile var isClosed = false
         private set
 
+    private val sessionClosedState = MutableStateFlow(false)
+
+    val sessionClosed: kotlinx.coroutines.flow.StateFlow<Boolean> = sessionClosedState
+
+    val databaseReleaseOutcome: dev.stade.db.SessionReleaseOutcome get() = sessionGate.releaseOutcome
+
+    private fun releaseDatabase() {
+        runCatching { driver.close() }
+    }
+
+    fun <T> openSessionRead(block: () -> T): dev.stade.db.SessionValue<T>? =
+        sessionGate.withOpenSession({ null }) { if (isClosed) null else dev.stade.db.SessionValue(block()) }
+
+    fun <T> sessionRead(whenClosed: T, block: () -> T): T =
+        sessionGate.withOpenSession({ whenClosed }) { if (isClosed) whenClosed else block() }
+
     suspend fun wipeAllData() {
+        sessionGate.beginClose()
         isClosed = true
+        sessionClosedState.value = true
         quiesce()
         pendingInvite.value = null
         pendingOpenChat.value = null
@@ -170,17 +190,18 @@ class AppContainer(
                 db.stadeDbQueries.wipeScheduledMessages()
             }
         }
-        runCatching { driver.close() }
+        releaseDatabase()
         runCatching { dev.stade.media.clearMediaCaches() }
         runCatching { dev.stade.security.clearBiometricUnlock() }
         runCatching { vault.wipe() }
     }
 
     suspend fun close() {
-        if (isClosed) return
+        if (!sessionGate.beginClose()) return
         isClosed = true
+        sessionClosedState.value = true
         quiesce()
-        runCatching { driver.close() }
+        releaseDatabase()
     }
 
     private suspend fun quiesce() {

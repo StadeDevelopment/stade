@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -227,8 +228,9 @@ fun StadiumScreen(
     var showEmojiDrawer by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val panelState = rememberPanelHeightState()
+    val starredInitial = container.rememberSessionRead(owner.id) { this.starredMessages.starredIds(owner.id) } ?: return
     val starredIds by remember(owner.id) { container.starredMessages.observeStarredIds(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.starredMessages.starredIds(owner.id) })
+        .collectAsState(initial = starredInitial.value)
     var showStickerMaker by remember { mutableStateOf(false) }
     var stickerImportResult by remember { mutableStateOf<ImportResult?>(null) }
     val stickers by remember(owner.id) { container.stickers.observeStickers(owner.id) }.collectAsState(initial = emptyList())
@@ -248,8 +250,9 @@ fun StadiumScreen(
     }
     var leaving by remember { mutableStateOf(false) }
 
+    val pinnedInitial = container.rememberSessionRead(stadiumId) { this.pinnedMessages.pinned(stadiumId) } ?: return
     val pinnedRefs by remember(stadiumId) { container.pinnedMessages.observePinned(stadiumId) }
-        .collectAsState(initial = remember(stadiumId) { container.pinnedMessages.pinned(stadiumId) })
+        .collectAsState(initial = pinnedInitial.value)
     val pinnedIds = remember(pinnedRefs) { pinnedRefs.mapTo(mutableSetOf()) { it.messageId } }
     var selectedMessageIds by remember(stadiumId) { mutableStateOf<Set<String>>(emptySet()) }
     val inSelectionMode by remember { derivedStateOf { selectedMessageIds.isNotEmpty() } }

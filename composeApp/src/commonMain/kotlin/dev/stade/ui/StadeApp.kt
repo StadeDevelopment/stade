@@ -333,6 +333,14 @@ fun StadeApp(boot: BootContext) {
                                 }
                             }
                         )
+                    } else if (active.sessionClosed.collectAsState().value) {
+                        LaunchedEffect(active) {
+                            if (container === active) {
+                                container = null
+                                boot.markLocked()
+                                unlocked = false
+                            }
+                        }
                     } else UnlockedApp(
                         container = active,
                         boot = boot,

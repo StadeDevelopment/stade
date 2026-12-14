@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -156,9 +157,10 @@ fun StadeRadarScreen(
         torPlugin?.info ?: kotlinx.coroutines.flow.MutableStateFlow(null)
     }.collectAsState(initial = null)
 
-    var inviteBytes by remember {
-        mutableStateOf(container.handshake.createInvite(owner, container.connections.selfAddresses()).raw)
-    }
+    val inviteInitial = container.rememberSessionRead(owner.id) {
+        this.handshake.createInvite(owner, this.connections.selfAddresses()).raw
+    } ?: return
+    var inviteBytes by remember { mutableStateOf(inviteInitial.value) }
     LaunchedEffect(torInfo?.running) {
         val refreshed = withContext(Dispatchers.Default) {
             container.handshake.createInvite(owner, container.connections.selfAddresses()).raw
@@ -180,8 +182,9 @@ fun StadeRadarScreen(
         }
     }
 
+    val contactsInitial = container.rememberSessionRead(owner.id) { this.contacts.contacts(owner.id) } ?: return
     val contacts by remember(owner.id) { container.contacts.observeContacts(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.contacts.contacts(owner.id) })
+        .collectAsState(initial = contactsInitial.value)
     val ownFingerprint = remember(owner.publicSigningKey) {
         radarFingerprint(container.crypto::hash, owner.publicSigningKey)
     }

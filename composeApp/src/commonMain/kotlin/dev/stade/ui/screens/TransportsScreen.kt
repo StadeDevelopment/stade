@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -70,7 +71,7 @@ import stade.composeapp.generated.resources.stadey_onion
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransportsScreen(container: AppContainer, onBack: () -> Unit) {
-    val lockEnabled = remember { container.secrets.isTransportsLockEnabled() }
+    val lockEnabled = (container.rememberSessionRead(Unit) { this.secrets.isTransportsLockEnabled() } ?: return).value
     var pinVerified by remember { mutableStateOf(!lockEnabled) }
 
     if (!pinVerified) {
@@ -83,7 +84,8 @@ fun TransportsScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     val strings = LocalStrings.current
-    var configs by remember { mutableStateOf(container.transportSettings.all()) }
+    val configsInitial = container.rememberSessionRead(Unit) { this.transportSettings.all() } ?: return
+    var configs by remember { mutableStateOf(configsInitial.value) }
     val scope = rememberCoroutineScope()
 
     Scaffold(

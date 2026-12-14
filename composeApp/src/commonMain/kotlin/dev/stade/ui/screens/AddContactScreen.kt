@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,8 +89,12 @@ fun AddContactScreen(
         torPlugin?.info ?: kotlinx.coroutines.flow.MutableStateFlow(null)
     }.collectAsState(initial = null)
 
-    var selfAddrs by remember { mutableStateOf(container.connections.selfAddresses()) }
-    var invite by remember { mutableStateOf(container.handshake.createInvite(owner, selfAddrs)) }
+    val inviteInitial = container.rememberSessionRead(owner.id) {
+        val addresses = this.connections.selfAddresses()
+        addresses to this.handshake.createInvite(owner, addresses)
+    } ?: return
+    var selfAddrs by remember { mutableStateOf(inviteInitial.value.first) }
+    var invite by remember { mutableStateOf(inviteInitial.value.second) }
     LaunchedEffect(torInfo?.running) {
         selfAddrs = container.connections.selfAddresses()
         invite = container.handshake.createInvite(owner, selfAddrs)

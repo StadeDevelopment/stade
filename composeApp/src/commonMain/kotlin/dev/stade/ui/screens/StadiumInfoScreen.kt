@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,8 +69,9 @@ fun StadiumInfoScreen(
     onBack: () -> Unit
 ) {
     val strings = LocalStrings.current
+    val stadiumsInitial = container.rememberSessionRead(owner.id) { this.stadiums.allStadiums(owner.id) } ?: return
     val stadiums by remember(owner.id) { container.stadiums.observeStadiums(owner.id) }
-        .collectAsState(initial = remember(owner.id) { container.stadiums.allStadiums(owner.id) })
+        .collectAsState(initial = stadiumsInitial.value)
     val stadium = stadiums.find { it.id == stadiumId }
     var about by remember(stadium?.id, stadium?.about) { mutableStateOf(stadium?.about ?: "") }
     var saved by remember(stadium?.id) { mutableStateOf(false) }
