@@ -106,4 +106,37 @@ class EmbeddedTorOnionKeyLifecycleTest {
             }
         }
     }
+
+    @Test
+    fun lockedRuntimeWithdrawsAndOnlyItsNewOwnerCanStopIt() = withFakeTor { root, layout ->
+        runBlocking {
+            withTimeout(60_000) {
+                val runtime = EmbeddedTorManager(root, layoutProvider = layout,
+                    onionKeyProtection = SyntheticReversibleProtection(), pidProvider = { 0L })
+                val first = TorLease()
+                val next = TorLease()
+                try {
+                    val original = runtime.claim(first, 31323, TorBridgeConfig())
+                    first.retire()
+                    runtime.release(first, runtime.lockDeadline())
+                    assertTrue(runtime.isAlive())
+                    assertFalse(assertIs<TorStatus.Ready>(runtime.statusFlow.value).published)
+                    assertFalse(runtime.republishOnion())
+                    val resumed = runtime.claim(next, 31324, TorBridgeConfig())
+                    assertEquals(original.onionHostname, resumed.onionHostname)
+                    assertEquals(31324, resumed.onionLocalPort)
+                    assertTrue(resumed.onionPublished)
+                    runtime.release(first, null)
+                    assertTrue(runtime.isAlive())
+                    File(root, "tor/reject-withdrawal").createNewFile()
+                    next.retire()
+                    runtime.release(next, runtime.lockDeadline())
+                    assertFalse(runtime.isAlive())
+                    assertIs<TorStatus.Idle>(runtime.statusFlow.value)
+                } finally {
+                    runtime.shutdown()
+                }
+            }
+        }
+    }
 }

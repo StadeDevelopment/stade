@@ -56,7 +56,8 @@ object FakeTorProcess {
                         runCatching { reply("650 HS_DESC UPLOADED $serviceId UNKNOWN synthetic") }
                     }.apply { isDaemon = true }.start()
                 }
-                command.startsWith("DEL_ONION ") -> reply("250 OK")
+                command.startsWith("DEL_ONION ") ->
+                    if (File("reject-withdrawal").exists()) reply("552 Synthetic refusal") else reply("250 OK")
                 command == "QUIT" -> {
                     reply("250 closing connection")
                     return
