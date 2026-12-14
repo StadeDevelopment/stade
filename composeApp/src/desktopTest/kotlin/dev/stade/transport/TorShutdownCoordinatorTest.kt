@@ -32,9 +32,11 @@ class TorShutdownCoordinatorTest {
         var duringStop: () -> Unit = {}
         var runtimeJob: Job? = null
 
+        var sleepMillis = 0L
         val coordinator = TorShutdownCoordinator(
             mutex = mutex,
             scope = scope.backgroundScope,
+            nowMillis = { scope.testScheduler.currentTime + sleepMillis },
             stopRuntimeLocked = ::stopRuntime,
             publishStopped = ::publishStopped,
             onTransition = { name -> events += name }
@@ -59,8 +61,8 @@ class TorShutdownCoordinatorTest {
         }
 
         suspend fun unlock() {
-            coordinator.cancel()
             mutex.withLock {
+                coordinator.onResumeLocked()
                 if (!alive) {
                     alive = true
                     starts++
@@ -74,6 +76,36 @@ class TorShutdownCoordinatorTest {
         fun assertStatusMatchesProcess() {
             assertEquals(if (alive) "Ready" else "Idle", status)
         }
+    }
+
+    @Test
+    fun overdueUnlockAfterSleepCannotReuseTheWarmProcess() = runTest {
+        val tor = FakeTor(this)
+        tor.coordinator.schedule(GRACE_MS)
+        tor.sleepMillis = GRACE_MS + 1
+        tor.unlock()
+        advanceTimeBy(GRACE_MS + 1)
+        assertEquals(1, tor.stops)
+        assertEquals(1, tor.starts)
+        tor.assertStatusMatchesProcess()
+    }
+
+    @Test
+    fun wakeCallbackAndDelayedTimerStopAtMostOnce() = runTest {
+        val tor = FakeTor(this)
+        tor.coordinator.schedule(GRACE_MS)
+        tor.sleepMillis = GRACE_MS - 1
+        tor.coordinator.checkDeadline()
+        runCurrent()
+        assertEquals(0, tor.stops)
+        tor.sleepMillis++
+        repeat(2) { tor.coordinator.checkDeadline() }
+        runCurrent()
+        assertEquals(1, tor.stops)
+        tor.unlock()
+        advanceTimeBy(GRACE_MS + 1)
+        assertEquals(1, tor.stops)
+        tor.assertStatusMatchesProcess()
     }
 
     @Test
@@ -91,14 +123,15 @@ class TorShutdownCoordinatorTest {
     }
 
     @Test
-    fun unlockAtGraceBoundaryBeforeTimerRunsPreventsShutdown() = runTest {
+    fun unlockAtGraceBoundaryBeforeTimerRunsForcesRestart() = runTest {
         val tor = FakeTor(this)
         tor.coordinator.schedule(GRACE_MS)
         advanceTimeBy(GRACE_MS)
         tor.unlock()
         runCurrent()
         settle()
-        assertEquals(0, tor.stops)
+        assertEquals(1, tor.stops)
+        assertEquals(1, tor.starts)
         assertEquals(1, tor.count("TOR_SHUTDOWN_CANCELLED"))
         tor.assertStatusMatchesProcess()
     }

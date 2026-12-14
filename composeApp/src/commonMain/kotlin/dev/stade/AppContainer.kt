@@ -152,10 +152,14 @@ class AppContainer(
     fun <T> sessionRead(whenClosed: T, block: () -> T): T =
         sessionGate.withOpenSession({ whenClosed }) { if (isClosed) whenClosed else block() }
 
-    internal fun stopUserAccess() = sessionGate.seal()
+    internal fun stopUserAccess() {
+        sessionGate.seal()
+        connections.retire()
+    }
 
     private fun retireFailedSession() {
         if (!sessionGate.beginClose()) return
+        stopUserAccess()
         isClosed = true
         sessionClosedState.value = true
         CoroutineScope(Dispatchers.Default + backgroundFailures).launch {
@@ -166,6 +170,7 @@ class AppContainer(
 
     suspend fun wipeAllData() {
         sessionGate.beginClose()
+        stopUserAccess()
         isClosed = true
         sessionClosedState.value = true
         quiesce()
@@ -207,14 +212,20 @@ class AppContainer(
 
     suspend fun close() {
         if (!sessionGate.beginClose()) return
+        stopUserAccess()
         isClosed = true
         sessionClosedState.value = true
-        quiesce()
-        releaseDatabase()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            try {
+                quiesce(forLock = true)
+            } finally {
+                releaseDatabase()
+            }
+        }
     }
 
-    private suspend fun quiesce() {
-        runCatching { connections.stop() }
+    private suspend fun quiesce(forLock: Boolean = false) {
+        if (forLock) connections.stopForLock() else connections.stop()
         val job = appScope.coroutineContext[Job]
         job?.cancel()
         runCatching { withTimeoutOrNull(SHUTDOWN_GRACE_MS) { job?.join() } }

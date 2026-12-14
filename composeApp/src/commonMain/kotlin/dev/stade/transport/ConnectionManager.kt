@@ -44,6 +44,7 @@ class ConnectionManager(
 ) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
     private val mutex = Mutex()
+    @Volatile private var retired = false
     private var ownerRef: LocalIdentity? = null
     private val tasks = mutableListOf<Job>()
     private val backoff = mutableMapOf<String, Long>()
@@ -200,6 +201,7 @@ class ConnectionManager(
     }
 
     suspend fun start(owner: LocalIdentity) = mutex.withLock {
+        if (retired) return@withLock
         if (ownerRef?.id == owner.id) return@withLock
         if (ownerRef != null) stopInternal()
         ownerRef = owner
@@ -250,9 +252,19 @@ class ConnectionManager(
         pendingWake.trySend(Unit)
     }
 
+    internal fun retire() {
+        retired = true
+        sync.retire()
+        registry.all().forEach { it.noteLock() }
+        scope.cancel()
+    }
+
     suspend fun stop() = mutex.withLock { stopInternal() }
 
+    internal suspend fun stopForLock() = mutex.withLock { stopInternal(true) }
+
     suspend fun restart(type: TransportType) = mutex.withLock {
+        if (retired) return@withLock
         val owner = ownerRef ?: return@withLock
         val plugin = registry.get(type) ?: return@withLock
         runCatching { plugin.stop() }
@@ -266,6 +278,7 @@ class ConnectionManager(
     }
 
     suspend fun setTransportEnabled(type: TransportType, enabled: Boolean) = mutex.withLock {
+        if (retired) return@withLock
         transportSettings.setEnabled(type, enabled)
         val plugin = registry.get(type) ?: return@withLock
         if (enabled) {
@@ -288,11 +301,13 @@ class ConnectionManager(
     private fun isEnabled(type: TransportType): Boolean =
         runCatching { transportSettings.get(type).enabled }.getOrDefault(true)
 
-    private suspend fun stopInternal() {
+    private suspend fun stopInternal(forLock: Boolean = false) {
         ownerRef = null
-        runCatching { sync.stopAccepting() }
+        sync.stopAccepting()
         tasks.forEach { it.cancel() }
-        for (plugin in registry.all()) runCatching { plugin.stop() }
+        for (plugin in registry.all()) runCatching {
+            if (forLock) plugin.stopForLock() else plugin.stop()
+        }.onFailure { dev.stade.reportBackgroundFailure(IllegalStateException("Transport stop failed")) }
         val running = tasks.toList()
         tasks.clear()
         runCatching { withTimeoutOrNull(SHUTDOWN_GRACE_MS) { running.joinAll() } }

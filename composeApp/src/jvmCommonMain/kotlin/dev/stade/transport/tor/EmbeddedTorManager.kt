@@ -15,13 +15,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal const val LOCK_GRACE_MS = 300_000L
+
 class EmbeddedTorManager(
     private val appRoot: File,
     private val virtualPort: Int = 5901,
     private val layoutProvider: () -> TorLayout,
     private val onionKeyProtection: OnionKeyProtection? = null,
     private val pidProvider: () -> Long = { currentPid() },
-    private val onionKeyPublication: OnionKeyPublication = OnionKeyPublication.forRuntime()
+    private val onionKeyPublication: OnionKeyPublication = OnionKeyPublication.forRuntime(),
+    private val elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val scheduleDeadlineCheck: (Long) -> Unit = {}
 ) : EmbeddedTorRuntime {
 
     private val mutex = Mutex()
@@ -37,22 +41,46 @@ class EmbeddedTorManager(
     @Volatile private var controlClient: TorControlClient? = null
     @Volatile private var cookieHexCached: String? = null
 
+    private var owner: TorLease? = null
+    private var onionWithdrawn = false
     private val shutdownCoordinator = TorShutdownCoordinator(
         mutex = mutex,
+        nowMillis = elapsedMillis,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         stopRuntimeLocked = ::stopRuntime,
         publishStopped = { status.value = TorStatus.Idle },
         publishStopFailed = { failure -> status.value = TorStatus.Failed("Tor runtime did not stop: ${failure.message ?: failure::class.java.simpleName}") }
     )
 
-    override suspend fun ensureReady(localPort: Int, bridges: TorBridgeConfig): TorReady = mutex.withLock {
+    override suspend fun ensureReady(localPort: Int, bridges: TorBridgeConfig): TorReady =
+        claim(TorLease(), localPort, bridges)
+
+    override suspend fun claim(lease: TorLease, localPort: Int, bridges: TorBridgeConfig): TorReady = mutex.withLock {
+        check(!lease.retired) { "Session closed" }
+        owner = lease
+        shutdownCoordinator.onResumeLocked()
+        if (ready == null && process != null) shutdownCoordinator.invalidateLocked()
         ready?.let { cur ->
-            if (localPort <= 0 || cur.onionLocalPort == localPort) return@withLock cur
-            val remapped = runCatching {
-                withContext(Dispatchers.IO) { remapOnion(cur, localPort) }
-            }.onFailure { if (it is MissingOnionKey) throw it }.getOrNull()
-            if (remapped != null) return@withLock remapped
-            shutdownCoordinator.invalidateLocked()
+            if (!isAlive()) {
+                shutdownCoordinator.invalidateLocked()
+            } else {
+                if (!onionWithdrawn && (localPort <= 0 || cur.onionLocalPort == localPort)) return@withLock cur
+                if (localPort <= 0 && onionWithdrawn) {
+                    shutdownCoordinator.invalidateLocked()
+                    error("Onion listener unavailable")
+                }
+                val remapped = try {
+                    withContext(Dispatchers.IO) { remapOnion(cur, localPort) }
+                } catch (failure: Throwable) {
+                    shutdownCoordinator.invalidateLocked()
+                    throw failure
+                }
+                if (remapped != null) {
+                    onionWithdrawn = false
+                    return@withLock remapped
+                }
+                shutdownCoordinator.invalidateLocked()
+            }
         }
         try {
             withContext(Dispatchers.IO) { bootInternal(localPort, bridges) }
@@ -188,6 +216,7 @@ class EmbeddedTorManager(
     }
 
     override suspend fun republishOnion(): Boolean = mutex.withLock {
+        if (onionWithdrawn || owner?.retired != false) return@withLock false
         val cur = ready ?: return@withLock false
         val result = runCatching {
             withContext(Dispatchers.IO) { remapOnion(cur, cur.onionLocalPort) }
@@ -227,6 +256,47 @@ class EmbeddedTorManager(
         }
     }
 
+    override fun lockDeadline(): Long = elapsedMillis() + LOCK_GRACE_MS
+
+    fun checkLockDeadline() = shutdownCoordinator.checkDeadline()
+
+    override suspend fun release(lease: TorLease, deadline: Long?): Unit = mutex.withLock {
+        if (owner !== lease) return@withLock
+        owner = null
+        if (deadline == null) return@withLock shutdownCoordinator.shutdownLocked()
+        val limit = minOf(deadline, lockDeadline())
+        if (limit <= elapsedMillis()) return@withLock shutdownCoordinator.shutdownLocked()
+        val cur = ready
+        val proc = process
+        val hostname = cur?.onionHostname
+        val cookie = cookieHexCached
+        val ctrl = controlPort
+        val withdrawn = cur != null && proc != null && proc.isAlive && hostname != null && cookie != null && ctrl > 0 && runCatching {
+            withContext(Dispatchers.IO) {
+                TorControlClient("127.0.0.1", ctrl, connectTimeoutMillis = 2_000).use { client ->
+                    client.authenticate(cookie)
+                    client.delOnion(hostname.removeSuffix(".onion"))
+                }
+            }
+        }.isSuccess
+        if (withdrawn) {
+            onionWithdrawn = true
+            ready = cur!!.copy(onionPublished = false)
+            status.value = TorStatus.Ready(hostname, published = false)
+        }
+        if (!withdrawn || limit <= elapsedMillis()) {
+            shutdownCoordinator.shutdownLocked()
+        } else {
+            shutdownCoordinator.scheduleUntil(limit)
+            try {
+                scheduleDeadlineCheck(limit)
+            } catch (failure: RuntimeException) {
+                shutdownCoordinator.shutdownLocked()
+                throw failure
+            }
+        }
+    }
+
     override suspend fun shutdown() = mutex.withLock { shutdownCoordinator.shutdownLocked() }
 
     override fun isAlive(): Boolean = process?.isAlive == true
@@ -237,6 +307,7 @@ class EmbeddedTorManager(
 
     private fun stopRuntime(): Job? {
         ready = null
+        onionWithdrawn = false
         val job = runtimeJob
         runtimeJob = null
         job?.cancel()

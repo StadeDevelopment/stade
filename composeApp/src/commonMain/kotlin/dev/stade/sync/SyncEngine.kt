@@ -111,7 +111,25 @@ class SyncEngine(
     val events: SharedFlow<SyncEvent> = _events
     private val sessions = mutableMapOf<String, ContactSession>()
     private val sessionsLock = Mutex()
+    @Volatile private var retired = false
     @Volatile private var accepting = true
+
+    internal fun retire() {
+        retired = true
+        accepting = false
+        if (sessionsLock.tryLock()) {
+            try {
+                sessions.keys.toList().forEach { retireLocked(it) }
+            } finally {
+                sessionsLock.unlock()
+            }
+        }
+    }
+
+    private suspend fun sendActive(connection: Connection, frame: ByteArray) {
+        if (retired) throw kotlinx.coroutines.CancellationException("Session closed")
+        connection.send(frame)
+    }
     private val _connected = MutableStateFlow<Set<String>>(emptySet())
     val connectedContacts: StateFlow<Set<String>> = _connected.asStateFlow()
     private val _versionMismatch = MutableStateFlow<VersionMismatch?>(null)
@@ -157,6 +175,7 @@ class SyncEngine(
         body: String,
         timestamp: Long
     ): Boolean {
+        if (retired) return false
         var encoded: ByteArray? = null
         val sealed = try {
             ratchet.sealIfFits(owner, contact, body.encodeToByteArray(), messageId, timestamp) { candidate ->
@@ -182,6 +201,10 @@ class SyncEngine(
     }
 
     suspend fun handleConnection(owner: LocalIdentity, connection: Connection, outbound: Boolean = false): Boolean {
+        if (retired) {
+            connection.close()
+            return false
+        }
         var sessionStarted = false
         coroutineScope {
             val handshakeOutcome = try {
@@ -204,7 +227,7 @@ class SyncEngine(
             val preferOutbound = owner.stadeId < contact.id
             val session = ContactSession(this@coroutineScope, owner, contact, connection, peerWireProtocol)
             val replaced = sessionsLock.withLock {
-                if (!accepting) return@withLock null
+                if (retired || !accepting) return@withLock null
                 val existing = sessions[contact.id]
                 val existingHealthy = existing != null && existing.isAlive() && !existing.isStale()
                 if (outbound != preferOutbound && existingHealthy) return@withLock null
@@ -217,7 +240,7 @@ class SyncEngine(
                 return@coroutineScope
             }
             replaced.forEach { runCatching { it.cancelAndJoin() } }
-            val stillOwner = sessionsLock.withLock { accepting && sessions[contact.id] === session }
+            val stillOwner = sessionsLock.withLock { !retired && accepting && sessions[contact.id] === session }
             if (!stillOwner) {
                 session.cancel()
                 runCancellable { connection.close() }
@@ -273,7 +296,7 @@ class SyncEngine(
         val ourHello = helloDraft.copy(transcriptCommitment = ourTc)
         val helloSent = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
             runCancellable {
-                connection.send(FrameCodec.encode(SyncRecord(RecordType.HELLO, json.encodeToString(HelloPayload.serializer(), ourHello).encodeToByteArray())))
+                sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.HELLO, json.encodeToString(HelloPayload.serializer(), ourHello).encodeToByteArray())))
             }.onFailure { if (it is LinkNegotiationFailed) throw it }.isSuccess
         }
         if (helloSent != true) return null
@@ -368,7 +391,7 @@ class SyncEngine(
         )
         val authSent = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
             runCatching {
-                connection.send(FrameCodec.encode(SyncRecord(RecordType.AUTH, json.encodeToString(AuthPayload.serializer(), ourAuth).encodeToByteArray())))
+                sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.AUTH, json.encodeToString(AuthPayload.serializer(), ourAuth).encodeToByteArray())))
             }.isSuccess
         }
         if (authSent != true) return null
@@ -531,7 +554,7 @@ class SyncEngine(
             val rec = SyncRecord(RecordType.KEM_OFFER,
                 json.encodeToString(KemOfferPayload.serializer(), KemOfferPayload(kemCt)).encodeToByteArray())
             val offerSent = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
-                runCancellable { connection.send(FrameCodec.encode(rec)) }.isSuccess
+                runCancellable { sendActive(connection, FrameCodec.encode(rec)) }.isSuccess
             }
             if (offerSent != true) return null
         } else {
@@ -633,7 +656,7 @@ class SyncEngine(
 
         suspend fun run() = coroutineScope {
             rootJob = coroutineContext[Job]
-            if (cancelRequested) {
+            if (retired || cancelRequested) {
                 runCancellable { connection.close() }
                 return@coroutineScope
             }
@@ -688,7 +711,7 @@ class SyncEngine(
                     continue
                 }
                 val ok = runCatching {
-                    connection.send(FrameCodec.encode(record))
+                    sendActive(connection, FrameCodec.encode(record))
                 }.isSuccess
                 if (!ok) {
                     scope.cancel()
@@ -702,6 +725,7 @@ class SyncEngine(
         private suspend fun runReceiver(scope: CoroutineScope) {
             while (scope.isActive) {
                 val frame = runCancellable { connection.receive() }.getOrNull() ?: return
+                if (retired) return
                 val record = FrameCodec.decode(frame) ?: continue
                 liveness.authenticatedRecordReceived()
                 try {
@@ -718,7 +742,7 @@ class SyncEngine(
                 while (true) {
                     delay(PING_INTERVAL_MS)
                     runCatching {
-                        connection.send(FrameCodec.encode(SyncRecord(RecordType.PING, ByteArray(0))))
+                        sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.PING, ByteArray(0))))
                     }.getOrElse {
                         runCancellable { connection.close() }
                         return
@@ -873,7 +897,7 @@ class SyncEngine(
                     if (messages.isEnvelopeProcessed(payload.messageId, contact.id)) {
                         val ack = AckPayload(payload.messageId)
                         runCatching {
-                            connection.send(FrameCodec.encode(SyncRecord(RecordType.ACK, json.encodeToString(AckPayload.serializer(), ack).encodeToByteArray())))
+                            sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.ACK, json.encodeToString(AckPayload.serializer(), ack).encodeToByteArray())))
                         }
                         return
                     }
@@ -1176,7 +1200,7 @@ class SyncEngine(
 
                     val ack = AckPayload(payload.messageId)
                     runCatching {
-                        connection.send(FrameCodec.encode(SyncRecord(RecordType.ACK, json.encodeToString(AckPayload.serializer(), ack).encodeToByteArray())))
+                        sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.ACK, json.encodeToString(AckPayload.serializer(), ack).encodeToByteArray())))
                     }
                 }
                 RecordType.ACK -> {
@@ -1254,7 +1278,7 @@ class SyncEngine(
     }
 
     suspend fun resumeAccepting() {
-        sessionsLock.withLock { accepting = true }
+        sessionsLock.withLock { accepting = !retired }
     }
 
     suspend fun disconnectContact(contactId: String) {

@@ -22,6 +22,17 @@ class TorLifecycleTest {
         val entered = CompletableDeferred<Unit>()
         var suspendStart = true
         var stops = 0
+        var deadline = 300_000L
+        var releasedUntil: Long? = null
+
+        override fun lockDeadline(): Long = deadline
+
+        override suspend fun release(lease: dev.stade.transport.tor.TorLease, deadline: Long?) {
+            if (deadline == null) shutdown() else {
+                assertTrue(lease.retired)
+                releasedUntil = deadline
+            }
+        }
 
         override suspend fun ensureReady(localPort: Int, bridges: TorBridgeConfig): TorReady {
             entered.complete(Unit)
@@ -37,6 +48,27 @@ class TorLifecycleTest {
         override suspend fun republishOnion() = true
         override fun isAlive() = true
         override suspend fun invalidate() = Unit
+    }
+
+    @Test
+    fun onlyLockUsesGraceAndRepeatedRequestsCannotExtendIt() = runBlocking {
+        withTimeout(5_000) {
+            val runtime = FakeRuntime()
+            runtime.suspendStart = false
+            val transport = TorTransport(embedded = runtime)
+            transport.start {}
+            transport.noteLock()
+            runtime.deadline += 60_000
+            transport.noteLock()
+            transport.stopForLock()
+            assertEquals(300_000L, runtime.releasedUntil)
+            assertFalse(transport.info.value.running)
+            assertNull(transport.selfAddress())
+            assertNull(transport.socksProxyAddress())
+            transport.start {}
+            assertFalse(transport.info.value.running)
+            assertEquals(0, runtime.stops)
+        }
     }
 
     @Test

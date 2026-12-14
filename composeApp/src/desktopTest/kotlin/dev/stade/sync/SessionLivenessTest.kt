@@ -481,6 +481,21 @@ class SessionLivenessTest {
     }
 
     @Test
+    fun retiringAnEngineCannotBeUndoneByALateStart() = runTest {
+        val a = node("alpha")
+        val b = node("bravo")
+        linked(a, b)
+        a.engine.retire()
+        assertFalse(a.isConnectedTo(b))
+        a.engine.resumeAccepting()
+        val mark = a.events.size
+        attach(b, a)
+        settle()
+        assertEquals(0, a.connectsAfter(mark))
+        assertFalse(a.isConnectedTo(b))
+    }
+
+    @Test
     fun noAuthenticatedSessionIsAcceptedWhileLocked() = runTest {
         val a = node("alpha")
         val b = node("bravo")

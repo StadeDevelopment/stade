@@ -35,6 +35,7 @@ class TorTransport(
     private val embedded: EmbeddedTorRuntime? = null
 ) : BaseTransport(TransportType.TOR, "Tor") {
 
+    private val lease = dev.stade.transport.tor.TorLease()
     private val lifecycle = Mutex()
     @Volatile private var activeWorker: CoroutineScope? = null
     private val selector = SelectorManager(Dispatchers.IO)
@@ -49,7 +50,7 @@ class TorTransport(
 
     override suspend fun start(handler: suspend (Connection) -> Unit) {
         val task = lifecycle.withLock {
-            if (activeWorker != null) return
+            if (lockDeadline != null || activeWorker != null) return
             val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
             activeWorker = worker
             worker.async {
@@ -113,7 +114,7 @@ class TorTransport(
 
         try {
             val bridgeConfig = parseBridgeConfig(configProvider())
-            val ready = runCatching { embedded!!.ensureReady(boundPort, bridgeConfig) }.getOrElse { err ->
+            val ready = runCatching { embedded!!.claim(lease, boundPort, bridgeConfig) }.getOrElse { err ->
                 runCatching { preBoundServer?.close() }
                 state.value = TransportInfo(type, "Tor", available = false, running = false, message = "failed to start: ${err.message ?: err::class.simpleName}", failed = true)
                 return
@@ -243,7 +244,18 @@ class TorTransport(
         )
     }
 
-    override suspend fun stop(): Unit = withContext(NonCancellable) {
+    @Volatile private var lockDeadline: Long? = null
+
+    override fun noteLock() {
+        lease.retire()
+        if (lockDeadline == null) lockDeadline = embedded?.lockDeadline()
+    }
+
+    override suspend fun stop() = stopWorker(null)
+
+    override suspend fun stopForLock() = stopWorker(lockDeadline)
+
+    private suspend fun stopWorker(deadline: Long?): Unit = withContext(NonCancellable) {
         lifecycle.withLock {
             val worker = activeWorker ?: return@withLock
             activeWorker = null
@@ -258,7 +270,8 @@ class TorTransport(
                     onionPublished = false
                     lastRepublishAt = 0L
                     state.value = state.value.copy(running = false, available = false)
-                    embedded?.shutdown()
+                    socksPort = 0
+                    embedded?.release(lease, deadline)
                 }
             }
         }
@@ -270,6 +283,7 @@ class TorTransport(
 
     override suspend fun refreshReachability(): Boolean {
         val emb = embedded ?: return false
+        if (lease.retired) return false
         val worker = activeWorker ?: return false
         val now = System.currentTimeMillis()
         if (now - lastRepublishAt < 300_000) return false
@@ -294,6 +308,7 @@ class TorTransport(
     }
 
     override suspend fun connect(address: String): Connection? {
+        if (lockDeadline != null) return null
         var lastError: Throwable? = null
         repeat(3) { attempt ->
             try {
@@ -309,6 +324,7 @@ class TorTransport(
     }
 
     private suspend fun connectOnce(address: String): Connection? {
+        if (lockDeadline != null) return null
         val onion = address.removePrefix("tor://")
         val parts = onion.split(":", limit = 2)
         val host = parts[0]

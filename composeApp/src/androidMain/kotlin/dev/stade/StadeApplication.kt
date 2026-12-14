@@ -74,13 +74,21 @@ class StadeApplication : Application() {
         vault = VaultFactory(this).create()
         val driver = DriverFactory(this)
         val torAppRoot = java.io.File(filesDir, "stade")
+        val alarms = getSystemService(android.app.AlarmManager::class.java)
+        lateinit var deadlineCheck: android.app.AlarmManager.OnAlarmListener
         val embeddedTor = runCatching {
             EmbeddedTorManager(
                 torAppRoot,
                 layoutProvider = { AndroidTorBinaryLoader.prepare(this, torAppRoot) },
-                onionKeyProtection = AndroidOnionKeyProtection()
+                onionKeyProtection = AndroidOnionKeyProtection(),
+                elapsedMillis = android.os.SystemClock::elapsedRealtime,
+                scheduleDeadlineCheck = { deadline ->
+                    checkNotNull(alarms).set(android.app.AlarmManager.ELAPSED_REALTIME, deadline,
+                        "StadeTorShutdown", deadlineCheck, android.os.Handler(mainLooper))
+                }
             )
         }.getOrNull()
+        deadlineCheck = android.app.AlarmManager.OnAlarmListener { embeddedTor?.checkLockDeadline() }
         boot = BootContext(
             vault = vault,
             driverFactory = driver,
@@ -119,6 +127,7 @@ class StadeApplication : Application() {
         var startedCount = 0
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
+                embeddedTor?.checkLockDeadline()
                 startedCount++
                 activeContainer?.isAppInForeground?.value = true
             }

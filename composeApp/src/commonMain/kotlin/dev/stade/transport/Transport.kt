@@ -54,6 +54,8 @@ interface TransportPlugin {
     val type: TransportType
     val info: StateFlow<TransportInfo>
     suspend fun start(handler: suspend (Connection) -> Unit)
+    fun noteLock() {}
+    suspend fun stopForLock() = stop()
     suspend fun stop()
     suspend fun connect(address: String): Connection?
     fun selfAddress(): String?

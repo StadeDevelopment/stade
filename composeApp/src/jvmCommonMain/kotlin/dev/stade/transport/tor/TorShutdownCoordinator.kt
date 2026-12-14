@@ -17,9 +17,10 @@ class TorShutdownCoordinator(
     private val stopRuntimeLocked: () -> Job?,
     private val publishStopped: () -> Unit,
     private val publishStopFailed: (Throwable) -> Unit = {},
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val onTransition: (String) -> Unit = {}
 ) {
-    internal class ArmedShutdown(val generation: Long) {
+    internal class ArmedShutdown(val generation: Long, val deadline: Long) {
         val state = AtomicInteger(ARMED)
         lateinit var timer: Job
     }
@@ -28,14 +29,16 @@ class TorShutdownCoordinator(
     private val pending = AtomicReference<ArmedShutdown?>(null)
     private val publication = Any()
 
-    fun schedule(delayMillis: Long) {
+    fun schedule(delayMillis: Long) = scheduleUntil(nowMillis() + delayMillis)
+
+    internal fun scheduleUntil(deadline: Long) {
         val armed: ArmedShutdown
         val superseded: ArmedShutdown?
         synchronized(publication) {
-            armed = ArmedShutdown(generation.incrementAndGet())
+            armed = ArmedShutdown(generation.incrementAndGet(), deadline)
             armed.timer = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    delay(delayMillis)
+                    delay((deadline - nowMillis()).coerceAtLeast(0L))
                     onTransition("TOR_SHUTDOWN_GRACE_EXPIRED")
                     mutex.withLock { fireLocked(armed) }
                 } finally {
@@ -47,6 +50,25 @@ class TorShutdownCoordinator(
         if (superseded != null && superseded.state.compareAndSet(ARMED, CANCELLED)) superseded.timer.cancel()
         armed.timer.start()
         onTransition("TOR_SHUTDOWN_SCHEDULED")
+    }
+
+    internal suspend fun onResumeLocked() {
+        val armed = pending.get() ?: return
+        if (nowMillis() >= armed.deadline) shutdownLocked() else cancel()
+    }
+
+    internal fun checkDeadline() {
+        val armed = pending.get() ?: return
+        if (nowMillis() < armed.deadline) return
+        scope.launch {
+            mutex.withLock {
+                if (pending.get() === armed && nowMillis() >= armed.deadline) {
+                    fireLocked(armed)
+                    pending.compareAndSet(armed, null)
+                    armed.timer.cancel()
+                }
+            }
+        }
     }
 
     fun cancel() {
