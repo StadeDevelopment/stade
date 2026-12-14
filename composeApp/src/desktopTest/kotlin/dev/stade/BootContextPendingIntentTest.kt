@@ -30,6 +30,23 @@ private fun bootOnFreshVault(): BootContext {
 class BootContextPendingIntentTest {
 
     @Test
+    fun clearingSessionKeysLeavesRecoveryFilesUntouched() {
+        val boot = bootOnFreshVault()
+        val vault = boot.vault
+        val files = listOf("-wal", "-shm", "-journal").map { File(vault.databasePath() + it) }
+        try {
+            files.forEach { it.writeBytes(byteArrayOf(9, 5)) }
+            vault.clearSessionKeys()
+            assertFalse(vault.isUnlocked())
+            assertNull(vault.databaseKey())
+            assertTrue(files.all { it.readBytes().contentEquals(byteArrayOf(9, 5)) })
+        } finally {
+            files.forEach { it.delete() }
+            vault.wipe()
+        }
+    }
+
+    @Test
     fun anInviteSurvivesTheSessionLockingAndUnlocking() {
         val boot = bootOnFreshVault()
         val locked = boot.buildContainer()

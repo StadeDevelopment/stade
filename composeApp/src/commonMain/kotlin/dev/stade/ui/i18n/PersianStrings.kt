@@ -26,7 +26,7 @@ object PersianStrings : AppStrings() {
     override val resetAndWipe = "بازنشانی و پاک‌سازی"
     override val vaultNotInitialized = "گاوصندوق راه‌اندازی نشده است"
     override val vaultLockFailedTitle = "قفل ایمن انجام نشد"
-    override val vaultLockFailedBody = "Stade قفل نشد، چون نتوانست پایگاه دادهٔ محلی را به‌طور ایمن حذف کند. پس از رفع خطای ذخیره‌سازی دوباره تلاش کنید."
+    override val vaultLockFailedBody = "چون پایگاه داده به‌طور ایمن بسته نشد، Stade دسترسی را مسدود کرد. فضای ذخیره‌سازی را بررسی و دوباره تلاش کنید."
     override val databaseSchemaFailedTitle = "پایگاه دادهٔ محلی باز نشد"
     override val databaseSchemaFailedBody = "Stade برای جلوگیری از از دست رفتن داده‌ها به این پایگاه داده دست نزد. برنامه را به‌روزرسانی کنید و دوباره تلاش کنید؛ اگر مشکل ادامه داشت، بدون حذف پایگاه دادهٔ موجود با پشتیبانی تماس بگیرید."
     override val databaseDowngradeBody = "این پایگاه داده با نسخه‌ای جدیدتر از Stade نوشته شده است. داده‌های شما دست‌نخورده است — برای باز کردن آن، نسخه جدیدتر را دوباره نصب کنید."

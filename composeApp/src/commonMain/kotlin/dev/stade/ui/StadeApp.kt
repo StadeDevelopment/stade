@@ -259,14 +259,13 @@ fun StadeApp(boot: BootContext) {
                         val target = lockTarget
                         val failure = runCatching {
                             withContext(Dispatchers.Default) {
-                                target?.close()
-                                vault.flushAndClose()
+                                boot.finishLock(target)
                             }
                         }.exceptionOrNull()
                         lockTarget = null
                         if (failure != null) {
-                            boot.markUnlocked()
-                            unlocked = true
+                            boot.markLocked()
+                            unlocked = false
                             lockFailure = true
                         }
                         locking = false
@@ -304,12 +303,18 @@ fun StadeApp(boot: BootContext) {
                 else -> {
                     val active = container ?: try {
                         boot.buildContainer().also { container = it }
+                    } catch (_: dev.stade.db.DatabaseSessionClosedException) {
+                        unlocked = false
+                        lockFailure = true
+                        null
                     } catch (error: DatabaseSchemaException) {
                         databaseSchemaFailed = true
                         databaseDowngrade = error.downgrade
                         null
                     }
-                    if (databaseSchemaFailed || active == null) {
+                    if (active == null && lockFailure) {
+                        Box(Modifier.fillMaxSize())
+                    } else if (databaseSchemaFailed || active == null) {
                         AlertDialog(
                             onDismissRequest = {
                                 databaseSchemaFailed = false

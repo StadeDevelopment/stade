@@ -26,7 +26,7 @@ object ArabicStrings : AppStrings() {
     override val resetAndWipe = "إعادة التعيين والمحو"
     override val vaultNotInitialized = "لم تتم تهيئة الخزنة"
     override val vaultLockFailedTitle = "تعذّر القفل بأمان"
-    override val vaultLockFailedBody = "بقي Stade مفتوحًا لأنه لم يتمكن من إزالة قاعدة البيانات المحلية بأمان. أعد المحاولة بعد حل خطأ التخزين."
+    override val vaultLockFailedBody = "حظر Stade الوصول لتعذر إغلاق قاعدة البيانات بأمان. تحقق من التخزين ثم أعد المحاولة."
     override val databaseSchemaFailedTitle = "تعذّر فتح قاعدة البيانات المحلية"
     override val databaseSchemaFailedBody = "ترك Stade قاعدة البيانات هذه دون مساس تفاديًا لفقدان البيانات. حدّث التطبيق وأعد المحاولة؛ وإن استمرت المشكلة، تواصل مع الدعم مع الإبقاء على قاعدة البيانات الحالية."
     override val databaseDowngradeBody = "كُتبت قاعدة البيانات هذه بإصدار أحدث من Stade. بياناتك لم تُمس — ثبّت الإصدار الأحدث مجددًا لفتحها."

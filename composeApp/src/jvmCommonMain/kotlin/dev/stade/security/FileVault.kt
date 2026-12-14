@@ -390,15 +390,21 @@ class FileVault(
         }
     }
 
-    override fun flushAndClose() {
+    override fun clearSessionKeys() {
         synchronized(flushLock) {
-            deleteDbSidecars()
             val current = dek
             if (current != null) {
                 zero(current)
                 dek = null
             }
             unlocked = false
+        }
+    }
+
+    override fun flushAndClose() {
+        synchronized(flushLock) {
+            clearSessionKeys()
+            deleteDbSidecars()
             markCleanShutdown()
         }
     }

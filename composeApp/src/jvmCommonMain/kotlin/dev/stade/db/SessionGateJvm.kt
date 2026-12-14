@@ -96,7 +96,15 @@ actual class SessionGate actual constructor() {
             return
         }
         val write = lock.writeLock()
-        if (!write.tryLock(RELEASE_WAIT_SECONDS, TimeUnit.SECONDS)) {
+        val acquired = try {
+            write.tryLock(RELEASE_WAIT_SECONDS, TimeUnit.SECONDS)
+        } catch (failure: InterruptedException) {
+            markPending()
+            releaseIfIdle()
+            Thread.currentThread().interrupt()
+            throw failure
+        }
+        if (!acquired) {
             markPending()
             return
         }

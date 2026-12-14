@@ -27,7 +27,7 @@ object TurkishStrings : AppStrings() {
     override val resetAndWipe = "Sıfırla ve sil"
     override val vaultNotInitialized = "Kasa başlatılmamış"
     override val vaultLockFailedTitle = "Güvenli şekilde kilitlenemedi"
-    override val vaultLockFailedBody = "Stade, yerel veritabanını güvenle kaldıramadığı için kilit açık kaldı. Depolama hatasını çözdükten sonra tekrar deneyin."
+    override val vaultLockFailedBody = "Veritabanı güvenle kapatılamadığı için Stade erişimi engelledi. Depolamayı kontrol edip yeniden deneyin."
     override val databaseSchemaFailedTitle = "Yerel veritabanı açılamadı"
     override val databaseSchemaFailedBody = "Stade, verileri silmemek için bu veritabanını açmadı. Uygulamayı güncelleyip tekrar deneyin; sorun sürerse mevcut veritabanını koruyarak destek alın."
     override val databaseDowngradeBody = "Bu veritabanı Stade'in daha yeni bir sürümü tarafından yazılmış. Verilerine dokunulmadı — açmak için yeni sürümü tekrar kur."

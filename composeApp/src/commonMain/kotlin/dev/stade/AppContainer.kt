@@ -143,7 +143,9 @@ class AppContainer(
     val databaseReleaseOutcome: dev.stade.db.SessionReleaseOutcome get() = sessionGate.releaseOutcome
 
     private fun releaseDatabase() {
-        runCatching { driver.close() }
+        runCatching { driver.close() }.onFailure {
+            reportBackgroundFailure(IllegalStateException("Database release failed"))
+        }
     }
 
     fun <T> openSessionRead(block: () -> T): dev.stade.db.SessionValue<T>? =
@@ -160,6 +162,7 @@ class AppContainer(
     private fun retireFailedSession() {
         if (!sessionGate.beginClose()) return
         stopUserAccess()
+        vault.clearSessionKeys()
         isClosed = true
         sessionClosedState.value = true
         CoroutineScope(Dispatchers.Default + backgroundFailures).launch {

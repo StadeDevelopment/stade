@@ -47,7 +47,10 @@ class ChatListSessionCloseTest {
         override fun clearDuressPin() {}
         override fun flushAndKeep() {}
         override fun <T> withFlushLock(block: () -> T): T = block()
-        override fun flushAndClose() {}
+        var keyClears = 0
+        var cleanFlushes = 0
+        override fun clearSessionKeys() { keyClears++ }
+        override fun flushAndClose() { cleanFlushes++ }
         override fun wipe() {}
         override fun metaPath(): String = File(directory, "vault.meta").absolutePath
         override fun databasePath(): String = File(directory, "stade.db").absolutePath
@@ -251,6 +254,24 @@ class ChatListSessionCloseTest {
         assertTrue(container.chatListArchived(seeded.owner.id).isEmpty())
         val reopened = open()
         assertEquals(setOf(seeded.contact.id), reopened.chatListArchived(seeded.owner.id))
+    }
+
+    @Test
+    fun pendingTransactionPreventsCleanupAndReplacementUntilTheRealRelease() {
+        val boot = BootContext(vault, DriverFactory(), { emptyList() })
+        val first = boot.buildContainer().also { opened += it }
+        first.db.transaction {
+            runBlocking { boot.lockDown() }
+            assertEquals(dev.stade.db.SessionReleaseOutcome.PENDING_ACTIVE_HOLDERS, first.databaseReleaseOutcome)
+            assertEquals(1, vault.keyClears)
+            assertEquals(0, vault.cleanFlushes)
+            kotlin.test.assertFailsWith<dev.stade.db.DatabaseSessionClosedException> { boot.buildContainer() }
+        }
+        assertEquals(dev.stade.db.SessionReleaseOutcome.RELEASED, first.databaseReleaseOutcome)
+        val next = boot.buildContainer().also { opened += it }
+        runBlocking { boot.finishLock(first) }
+        assertTrue(boot.activeContainer() === next)
+        assertEquals(0, vault.cleanFlushes)
     }
 
     @Test

@@ -54,11 +54,30 @@ class BootContext(
     }
 
     suspend fun lockDown() {
-        val container = synchronized(lock) { active }
-        if (container != null) runCatching { container.close() }
-        markLocked()
-        runCatching { dev.stade.media.clearMediaCaches() }
-        runCatching { vault.flushAndClose() }
+        val target = synchronized(lock) { active }
+        finishLock(target)
+    }
+
+    internal suspend fun finishLock(target: AppContainer?) {
+        synchronized(lock) {
+            if (active !== target) return
+            markLocked()
+            target?.stopUserAccess()
+        }
+        try {
+            target?.close()
+        } finally {
+            synchronized(lock) {
+                if (active === target) {
+                    runCatching { dev.stade.media.clearMediaCaches() }
+                    if (target == null || target.databaseReleaseOutcome == dev.stade.db.SessionReleaseOutcome.RELEASED) {
+                        vault.flushAndClose()
+                    } else {
+                        vault.clearSessionKeys()
+                    }
+                }
+            }
+        }
     }
 
     fun lockDownBlocking() {
@@ -71,6 +90,11 @@ class BootContext(
     fun buildContainer(): AppContainer = synchronized(lock) {
         active?.takeIf { !it.isClosed }?.let { return it }
         val retired = active
+        if (retired != null && retired.databaseReleaseOutcome != dev.stade.db.SessionReleaseOutcome.RELEASED) {
+            vault.clearSessionKeys()
+            markLocked()
+            throw dev.stade.db.DatabaseSessionClosedException()
+        }
         val container = AppContainer(driverFactory, vault, transportFactory)
         if (retired != null) carryPendingIntents(retired, container)
         active = container

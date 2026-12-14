@@ -15,6 +15,7 @@ interface Vault {
     fun clearDuressPin()
     fun flushAndKeep()
     fun <T> withFlushLock(block: () -> T): T
+    fun clearSessionKeys()
     fun flushAndClose()
     fun wipe()
     fun preparePortableBackup(pin: String): PortableVaultBackup? = null

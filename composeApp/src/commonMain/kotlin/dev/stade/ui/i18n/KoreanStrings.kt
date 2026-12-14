@@ -26,7 +26,7 @@ object KoreanStrings : AppStrings() {
     override val resetAndWipe = "초기화하고 모두 삭제"
     override val vaultNotInitialized = "금고가 초기화되지 않았습니다"
     override val vaultLockFailedTitle = "안전하게 잠그지 못했습니다"
-    override val vaultLockFailedBody = "로컬 데이터베이스를 안전하게 제거하지 못해 Stade가 잠기지 않은 상태로 남아 있습니다. 저장소 오류를 해결한 뒤 다시 시도하세요."
+    override val vaultLockFailedBody = "데이터베이스를 안전하게 닫을 수 없어 Stade가 접근을 차단했습니다. 저장 공간을 확인한 후 다시 시도하세요."
     override val databaseSchemaFailedTitle = "로컬 데이터베이스를 열지 못했습니다"
     override val databaseSchemaFailedBody = "Stade는 데이터를 잃지 않도록 이 데이터베이스를 그대로 두었습니다. 앱을 업데이트한 뒤 다시 시도하세요. 문제가 계속되면 기존 데이터베이스를 그대로 유지한 채 지원에 문의하세요."
     override val databaseDowngradeBody = "이 데이터베이스는 더 새로운 버전의 Stade에서 작성되었습니다. 데이터는 그대로이며, 열려면 최신 버전을 다시 설치하세요."
