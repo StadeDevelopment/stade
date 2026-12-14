@@ -31,6 +31,8 @@ interface Connection {
     suspend fun receive(): ByteArray?
     suspend fun close()
     val lastProgressAtMs: Long get() = 0L
+    val inboundFrameStartedAtMs: Long get() = 0L
+    val inboundFrameProgressAtMs: Long get() = 0L
 }
 
 internal interface LinkBoundConnection : Connection {

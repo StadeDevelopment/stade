@@ -90,6 +90,7 @@ private const val HANDSHAKE_STEP_MS = 45_000L
 private const val PING_INTERVAL_MS = 20_000L
 private const val WATCHDOG_TICK_MS = 10_000L
 private const val SILENCE_LIMIT_MS = 60_000L
+internal const val STALE_SESSION_MS = 40_000L
 
 class SyncEngine(
     private val crypto: CryptoApi,
@@ -101,7 +102,8 @@ class SyncEngine(
     private val handshakeService: HandshakeService,
     private val vanish: VanishManager,
     val groupManager: GroupManager? = null,
-    val stadiumManager: StadiumManager? = null
+    val stadiumManager: StadiumManager? = null,
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) {
     private val protocolVersion = 5
     private val json = Json { ignoreUnknownKeys = true }
@@ -109,6 +111,7 @@ class SyncEngine(
     val events: SharedFlow<SyncEvent> = _events
     private val sessions = mutableMapOf<String, ContactSession>()
     private val sessionsLock = Mutex()
+    @Volatile private var accepting = true
     private val _connected = MutableStateFlow<Set<String>>(emptySet())
     val connectedContacts: StateFlow<Set<String>> = _connected.asStateFlow()
     private val _versionMismatch = MutableStateFlow<VersionMismatch?>(null)
@@ -199,34 +202,43 @@ class SyncEngine(
             clearVersionMismatchFor(contact.id)
             contacts.markSeen(contact.id, Clock.System.now().toEpochMilliseconds())
             val preferOutbound = owner.stadeId < contact.id
-            if (outbound != preferOutbound) {
-                val existing = sessionsLock.withLock { sessions[contact.id]?.takeIf { it.isAlive() } }
-                if (existing != null) {
-                    runCancellable { connection.close() }
-                    return@coroutineScope
-                }
+            val session = ContactSession(this@coroutineScope, owner, contact, connection, peerWireProtocol)
+            val replaced = sessionsLock.withLock {
+                if (!accepting) return@withLock null
+                val existing = sessions[contact.id]
+                val existingHealthy = existing != null && existing.isAlive() && !existing.isStale()
+                if (outbound != preferOutbound && existingHealthy) return@withLock null
+                sessions[contact.id] = session
+                _connected.value = sessions.keys.toSet()
+                listOfNotNull(existing)
             }
-            val stale = sessionsLock.withLock { sessions[contact.id] }
-            stale?.let { runCatching { it.cancelAndJoin() } }
-            val session = sessionsLock.withLock {
-                sessions[contact.id]?.let { runCatching { it.cancel() } }
-                ContactSession(this@coroutineScope, owner, contact, connection, peerWireProtocol).also {
-                    sessions[contact.id] = it
-                    _connected.value = sessions.keys.toSet()
-                }
+            if (replaced == null) {
+                runCancellable { connection.close() }
+                return@coroutineScope
+            }
+            replaced.forEach { runCatching { it.cancelAndJoin() } }
+            val stillOwner = sessionsLock.withLock { accepting && sessions[contact.id] === session }
+            if (!stillOwner) {
+                session.cancel()
+                runCancellable { connection.close() }
+                return@coroutineScope
             }
             _events.tryEmit(SyncEvent.ContactConnected(contact.id, isNew))
             sessionStarted = true
             try {
                 session.run()
             } finally {
-                withContext(NonCancellable) {
+                val endedAsOwner = withContext(NonCancellable) {
                     sessionsLock.withLock {
-                        if (sessions[contact.id] === session) sessions.remove(contact.id)
-                        _connected.value = sessions.keys.toSet()
+                        val owner = sessions[contact.id] === session
+                        if (owner) {
+                            sessions.remove(contact.id)
+                            _connected.value = sessions.keys.toSet()
+                        }
+                        owner
                     }
                 }
-                _events.tryEmit(SyncEvent.ContactDisconnected(contact.id))
+                if (endedAsOwner) _events.tryEmit(SyncEvent.ContactDisconnected(contact.id))
             }
         }
         return sessionStarted
@@ -593,18 +605,25 @@ class SyncEngine(
         private val peerWireProtocol: Int
     ) {
         private val outboxSignal = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 8)
-        private var rootJob: Job? = null
-        @Volatile private var lastRxAt = Clock.System.now().toEpochMilliseconds()
+        @Volatile private var rootJob: Job? = null
+        @Volatile private var cancelRequested = false
+        private val liveness = RemoteLiveness(nowMs)
 
         fun notifyOutbox() { outboxSignal.tryEmit(Unit) }
 
-        fun isAlive(): Boolean = rootJob?.isActive != false
+        fun isAlive(): Boolean = !cancelRequested && rootJob?.isActive != false
+
+        fun isStale(): Boolean = liveness.quietForMs(connection) > STALE_SESSION_MS
 
         fun remoteAddress(): String = connection.remoteAddress
 
-        fun cancel() { rootJob?.cancel() }
+        fun cancel() {
+            cancelRequested = true
+            rootJob?.cancel()
+        }
 
         suspend fun cancelAndJoin() {
+            cancelRequested = true
             val job = rootJob
             if (job != null) {
                 job.cancel()
@@ -614,6 +633,10 @@ class SyncEngine(
 
         suspend fun run() = coroutineScope {
             rootJob = coroutineContext[Job]
+            if (cancelRequested) {
+                runCancellable { connection.close() }
+                return@coroutineScope
+            }
             val sender = launch { runSender(this@coroutineScope) }
             val receiver = launch { runReceiver(this@coroutineScope) }
             val pinger = launch { runPinger() }
@@ -679,8 +702,8 @@ class SyncEngine(
         private suspend fun runReceiver(scope: CoroutineScope) {
             while (scope.isActive) {
                 val frame = runCancellable { connection.receive() }.getOrNull() ?: return
-                lastRxAt = Clock.System.now().toEpochMilliseconds()
                 val record = FrameCodec.decode(frame) ?: continue
+                liveness.authenticatedRecordReceived()
                 try {
                     handleRecord(record)
                 } catch (e: CancellationException) {
@@ -709,8 +732,7 @@ class SyncEngine(
             try {
                 while (true) {
                     delay(WATCHDOG_TICK_MS)
-                    val active = maxOf(lastRxAt, connection.lastProgressAtMs)
-                    if (Clock.System.now().toEpochMilliseconds() - active > SILENCE_LIMIT_MS) {
+                    if (liveness.quietForMs(connection) > SILENCE_LIMIT_MS) {
                         runCancellable { connection.close() }
                         return
                     }
@@ -1198,8 +1220,7 @@ class SyncEngine(
         sessionsLock.withLock {
             forgottenIds = forgotten() + contactId
             runCatching { contacts.setForgottenIds(forgottenIds) }
-            sessions.remove(contactId)?.let { runCatching { it.cancel() } }
-            _connected.value = sessions.keys.toSet()
+            retireLocked(contactId)
         }
         runCatching { ratchet.forget(contactId) }
     }
@@ -1218,19 +1239,31 @@ class SyncEngine(
         pendingReAdds = pendingReAdds - stadeId
     }
 
-    suspend fun disconnectContact(contactId: String) {
+    suspend fun stopAccepting() {
         sessionsLock.withLock {
-            sessions.remove(contactId)?.let { runCatching { it.cancel() } }
-            _connected.value = sessions.keys.toSet()
+            accepting = false
+            sessions.keys.toList().forEach { retireLocked(it) }
         }
     }
 
+    private fun retireLocked(contactId: String) {
+        val retired = sessions.remove(contactId) ?: return
+        runCatching { retired.cancel() }
+        _connected.value = sessions.keys.toSet()
+        _events.tryEmit(SyncEvent.ContactDisconnected(contactId))
+    }
+
+    suspend fun resumeAccepting() {
+        sessionsLock.withLock { accepting = true }
+    }
+
+    suspend fun disconnectContact(contactId: String) {
+        sessionsLock.withLock { retireLocked(contactId) }
+    }
+
     suspend fun disconnectSessionsOn(addressPrefix: String): Int = sessionsLock.withLock {
-        val doomed = sessions.filterValues { it.remoteAddress().startsWith(addressPrefix) }
-        doomed.forEach { (contactId, session) ->
-            runCatching { session.cancel() }
-            sessions.remove(contactId)
-        }
+        val doomed = sessions.filterValues { it.remoteAddress().startsWith(addressPrefix) }.keys.toList()
+        doomed.forEach { retireLocked(it) }
         _connected.value = sessions.keys.toSet()
         doomed.size
     }

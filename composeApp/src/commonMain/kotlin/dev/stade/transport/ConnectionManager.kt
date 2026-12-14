@@ -203,6 +203,7 @@ class ConnectionManager(
         if (ownerRef?.id == owner.id) return@withLock
         if (ownerRef != null) stopInternal()
         ownerRef = owner
+        sync.resumeAccepting()
         if (!scope.isActive) scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
         for (plugin in registry.all()) {
             if (!isEnabled(plugin.type)) continue
@@ -289,6 +290,7 @@ class ConnectionManager(
 
     private suspend fun stopInternal() {
         ownerRef = null
+        runCatching { sync.stopAccepting() }
         tasks.forEach { it.cancel() }
         for (plugin in registry.all()) runCatching { plugin.stop() }
         val running = tasks.toList()

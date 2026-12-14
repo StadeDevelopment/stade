@@ -190,14 +190,21 @@ internal class TcpConnection : Connection {
     }
 
     @Volatile private var progressAt = System.currentTimeMillis()
+    @Volatile private var frameStartedAt = 0L
+    @Volatile private var frameProgressAt = 0L
 
     override val lastProgressAtMs: Long get() = progressAt
+    override val inboundFrameStartedAtMs: Long get() = frameStartedAt
+    override val inboundFrameProgressAtMs: Long get() = frameProgressAt
 
     override suspend fun receive(): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
             val header = ByteArray(4)
             reader.readFully(header)
-            progressAt = System.currentTimeMillis()
+            val headerAt = System.currentTimeMillis()
+            progressAt = headerAt
+            frameProgressAt = headerAt
+            frameStartedAt = headerAt
             val len = ((header[0].toInt() and 0xff) shl 24) or
                 ((header[1].toInt() and 0xff) shl 16) or
                 ((header[2].toInt() and 0xff) shl 8) or
@@ -209,10 +216,15 @@ internal class TcpConnection : Connection {
                 val until = minOf(filled + READ_CHUNK_BYTES, len)
                 reader.readFully(payload, filled, until)
                 filled = until
-                progressAt = System.currentTimeMillis()
+                val chunkAt = System.currentTimeMillis()
+                progressAt = chunkAt
+                frameProgressAt = chunkAt
             }
             payload
-        }.getOrNull()
+        }.getOrNull().also {
+            frameStartedAt = 0L
+            frameProgressAt = 0L
+        }
     }
 
     override suspend fun close() {

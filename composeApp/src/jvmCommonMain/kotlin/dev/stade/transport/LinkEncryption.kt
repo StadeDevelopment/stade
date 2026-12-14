@@ -105,6 +105,8 @@ internal class EncryptedLinkConnection(
     override val remoteAddress: String get() = inner.remoteAddress
 
     override val lastProgressAtMs: Long get() = inner.lastProgressAtMs
+    override val inboundFrameStartedAtMs: Long get() = inner.inboundFrameStartedAtMs
+    override val inboundFrameProgressAtMs: Long get() = inner.inboundFrameProgressAtMs
 
     private val negotiateLock = Mutex()
     private val sendLock = Mutex()
