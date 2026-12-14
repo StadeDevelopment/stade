@@ -113,7 +113,9 @@ class PermissionRegressionInstrumentation : Instrumentation() {
             val owner = root?.packageName?.toString()
             if (owner != null && owner in PERMISSION_CONTROLLERS) {
                 val button = identifiers.firstNotNullOfOrNull { id ->
-                    root.findAccessibilityNodeInfosByViewId("$owner:id/$id").firstOrNull { it.isEnabled && it.isVisibleToUser }
+                    RESOURCE_PREFIXES.plus(owner).distinct().firstNotNullOfOrNull { prefix ->
+                        root.findAccessibilityNodeInfosByViewId("$prefix:id/$id").firstOrNull { it.isEnabled && it.isVisibleToUser }
+                    }
                 }
                 if (button != null) {
                     check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { "permission dialog click failed" }
@@ -143,6 +145,7 @@ class PermissionRegressionInstrumentation : Instrumentation() {
 
     private companion object {
         val PERMISSION_CONTROLLERS = setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
+        val RESOURCE_PREFIXES = listOf("com.android.permissioncontroller")
         val ALLOW_BUTTONS = listOf("permission_allow_foreground_only_button", "permission_allow_button")
         val DENY_BUTTONS = listOf("permission_deny_button", "permission_deny_and_dont_ask_again_button")
         const val DIALOG_TIMEOUT_MILLIS = 15_000L
