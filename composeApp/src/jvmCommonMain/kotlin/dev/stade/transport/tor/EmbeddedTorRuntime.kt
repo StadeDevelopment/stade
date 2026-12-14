@@ -5,7 +5,12 @@ interface EmbeddedTorRuntime {
     suspend fun shutdown()
     suspend fun republishOnion(): Boolean
     fun isAlive(): Boolean
-    fun invalidate()
+    suspend fun invalidate()
+    suspend fun invalidateIfDead(): Boolean {
+        if (isAlive()) return false
+        invalidate()
+        return true
+    }
     val statusFlow: kotlinx.coroutines.flow.StateFlow<TorStatus>
 }
 

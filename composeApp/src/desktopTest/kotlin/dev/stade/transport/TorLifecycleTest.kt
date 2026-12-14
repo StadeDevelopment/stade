@@ -36,7 +36,7 @@ class TorLifecycleTest {
 
         override suspend fun republishOnion() = true
         override fun isAlive() = true
-        override fun invalidate() = Unit
+        override suspend fun invalidate() = Unit
     }
 
     @Test

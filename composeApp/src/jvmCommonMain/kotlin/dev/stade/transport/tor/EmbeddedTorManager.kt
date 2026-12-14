@@ -6,7 +6,6 @@ import dev.stade.backgroundFailures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +37,14 @@ class EmbeddedTorManager(
     @Volatile private var controlClient: TorControlClient? = null
     @Volatile private var cookieHexCached: String? = null
 
+    private val shutdownCoordinator = TorShutdownCoordinator(
+        mutex = mutex,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        stopRuntimeLocked = ::stopRuntime,
+        publishStopped = { status.value = TorStatus.Idle },
+        publishStopFailed = { failure -> status.value = TorStatus.Failed("Tor runtime did not stop: ${failure.message ?: failure::class.java.simpleName}") }
+    )
+
     override suspend fun ensureReady(localPort: Int, bridges: TorBridgeConfig): TorReady = mutex.withLock {
         ready?.let { cur ->
             if (localPort <= 0 || cur.onionLocalPort == localPort) return@withLock cur
@@ -45,7 +52,7 @@ class EmbeddedTorManager(
                 withContext(Dispatchers.IO) { remapOnion(cur, localPort) }
             }.onFailure { if (it is MissingOnionKey) throw it }.getOrNull()
             if (remapped != null) return@withLock remapped
-            invalidate()
+            shutdownCoordinator.invalidateLocked()
         }
         try {
             withContext(Dispatchers.IO) { bootInternal(localPort, bridges) }
@@ -220,18 +227,13 @@ class EmbeddedTorManager(
         }
     }
 
-    override suspend fun shutdown() = mutex.withLock {
-        val job = stopRuntime()
-        job?.cancelAndJoin()
-        status.value = TorStatus.Idle
-    }
+    override suspend fun shutdown() = mutex.withLock { shutdownCoordinator.shutdownLocked() }
 
     override fun isAlive(): Boolean = process?.isAlive == true
 
-    override fun invalidate() {
-        stopRuntime()
-        status.value = TorStatus.Idle
-    }
+    override suspend fun invalidate() = shutdownCoordinator.invalidate()
+
+    override suspend fun invalidateIfDead(): Boolean = shutdownCoordinator.invalidateIfDead { isAlive() }
 
     private fun stopRuntime(): Job? {
         ready = null

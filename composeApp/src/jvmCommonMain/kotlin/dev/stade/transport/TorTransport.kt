@@ -159,11 +159,11 @@ class TorTransport(
             if (emb.isAlive()) continue
             val now = System.currentTimeMillis()
             if (now - lastRestartAt < 30_000) continue
+            if (!runCatching { emb.invalidateIfDead() }.getOrDefault(false)) continue
             lastRestartAt = now
             state.value = state.value.copy(running = false, available = false, message = "Tor process exited — restarting…")
             runCatching { inboundServer?.close() }
             inboundServer = null
-            runCatching { emb.invalidate() }
             runCatching { bringUpEmbedded(worker, handler) }
         }
     }
