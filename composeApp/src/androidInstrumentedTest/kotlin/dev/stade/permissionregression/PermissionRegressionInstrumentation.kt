@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.stade.MainActivity
+import dev.stade.transport.tor.OnionKeyAndroidProbe
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -36,6 +37,11 @@ class PermissionRegressionInstrumentation : Instrumentation() {
     }
 
     private fun runScenario(results: Bundle): Boolean {
+        if (arguments.getString("probe") == "onion_key") {
+            results.putString("probe", "onion_key")
+            results.putString("sdk", Build.VERSION.SDK_INT.toString())
+            return OnionKeyAndroidProbe(targetContext.cacheDir).run(results)
+        }
         val scenario = PermissionScenario.valueOf(requireNotNull(arguments.getString("scenario")).uppercase())
         val grant = when (arguments.getString("decision")) {
             "allow" -> true

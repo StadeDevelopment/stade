@@ -1,6 +1,8 @@
 package dev.stade.transport.tor
 
 import java.nio.ByteBuffer
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -19,7 +21,21 @@ interface OnionKeyProtection {
     fun open(record: ByteArray): ByteArray
 }
 
-internal class OnionKeyFile(private val file: Path, private val protection: OnionKeyProtection? = null) {
+enum class OnionKeyPublication {
+    HARD_LINK_NO_REPLACE,
+    LOCKED_RENAME_NO_REPLACE;
+
+    companion object {
+        fun forRuntime(vmName: String? = System.getProperty("java.vm.name")): OnionKeyPublication =
+            if (vmName == "Dalvik") LOCKED_RENAME_NO_REPLACE else HARD_LINK_NO_REPLACE
+    }
+}
+
+internal class OnionKeyFile(
+    private val file: Path,
+    private val protection: OnionKeyProtection? = null,
+    private val publication: OnionKeyPublication = OnionKeyPublication.forRuntime()
+) {
     fun read(): String? = locked {
         val bytes = readRecord() ?: return@locked null
         try {
@@ -46,7 +62,7 @@ internal class OnionKeyFile(private val file: Path, private val protection: Onio
 
     private fun readRecord(): ByteArray? {
         val attributes = try {
-            Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            Files.readAttributes(file, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
         } catch (_: NoSuchFileException) {
             return null
         }
@@ -103,12 +119,14 @@ internal class OnionKeyFile(private val file: Path, private val protection: Onio
     }
 
     private fun writeRecord(bytes: ByteArray, replace: Boolean) {
-        val parent = Files.createDirectories(file.parent)
+        val parent = file.parent
+        requireRealDirectory(parent)
+        if (!replace) requireAbsent()
         val posix = Files.getFileAttributeView(parent, PosixFileAttributeView::class.java) != null
         val temporary = if (posix) {
-            Files.createTempFile(parent, ".onion-", ".tmp", PosixFilePermissions.asFileAttribute(OWNER_ONLY))
+            Files.createTempFile(parent, TEMPORARY_PREFIX, TEMPORARY_SUFFIX, PosixFilePermissions.asFileAttribute(OWNER_ONLY))
         } else {
-            Files.createTempFile(parent, ".onion-", ".tmp")
+            Files.createTempFile(parent, TEMPORARY_PREFIX, TEMPORARY_SUFFIX)
         }
         try {
             FileChannel.open(temporary, WRITE).use { channel ->
@@ -116,21 +134,51 @@ internal class OnionKeyFile(private val file: Path, private val protection: Onio
                 while (buffer.hasRemaining()) channel.write(buffer)
                 channel.force(true)
             }
-            if (replace) Files.move(temporary, file, ATOMIC_MOVE, REPLACE_EXISTING)
-            else Files.createLink(file, temporary)
+            when {
+                replace -> Files.move(temporary, file, ATOMIC_MOVE, REPLACE_EXISTING)
+                publication == OnionKeyPublication.HARD_LINK_NO_REPLACE -> Files.createLink(file, temporary)
+                else -> {
+                    requireAbsent()
+                    Files.move(temporary, file, ATOMIC_MOVE)
+                }
+            }
             if (posix) FileChannel.open(parent, READ).use { it.force(true) }
         } finally {
             Files.deleteIfExists(temporary)
         }
     }
 
-    private fun <T> locked(action: () -> T): T {
-        if (protection == null) return action()
-        return synchronized(LOCK) {
-            Files.createDirectories(file.parent)
-            val lock = file.resolveSibling("onion-key.lock")
-            FileChannel.open(lock, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
-                channel.lock().use { action() }
+    private fun <T> locked(action: () -> T): T = synchronized(LOCK) {
+        Files.createDirectories(file.parent)
+        requireRealDirectory(file.parent)
+        val lock = file.resolveSibling(LOCK_NAME)
+        FileChannel.open(lock, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+            channel.lock().use {
+                discardUnpublishedTemporaries()
+                action()
+            }
+        }
+    }
+
+    private fun requireRealDirectory(directory: Path) {
+        val attributes = Files.readAttributes(directory, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        check(attributes.isDirectory && !attributes.isSymbolicLink) { "Invalid Tor onion key directory" }
+    }
+
+    private fun requireAbsent() {
+        try {
+            Files.readAttributes(file, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            return
+        }
+        throw FileAlreadyExistsException(file.fileName.toString())
+    }
+
+    private fun discardUnpublishedTemporaries() {
+        Files.newDirectoryStream(file.parent, "$TEMPORARY_PREFIX*$TEMPORARY_SUFFIX").use { entries ->
+            entries.forEach { entry ->
+                val attributes = Files.readAttributes(entry, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                if (attributes.isRegularFile || attributes.isSymbolicLink) Files.deleteIfExists(entry)
             }
         }
     }
@@ -144,6 +192,9 @@ internal class OnionKeyFile(private val file: Path, private val protection: Onio
 
     private companion object {
         val LOCK = Any()
+        const val LOCK_NAME = "onion-key.lock"
+        const val TEMPORARY_PREFIX = ".onion-"
+        const val TEMPORARY_SUFFIX = ".tmp"
         val MAGIC = "SOK1".toByteArray(Charsets.US_ASCII)
         val OWNER_ONLY = PosixFilePermissions.fromString("rw-------")
         val KEY = Regex("ED25519-V3:[A-Za-z0-9+/]+={0,2}")
