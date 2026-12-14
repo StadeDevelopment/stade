@@ -631,6 +631,14 @@
         <sha256 value="a140981a3e65f3cab354652682061d23d19b01e00ee712bc38a5e9b0f69eedcf" origin="PUBLISHER_DIGEST_PINNED debug-only" />
       </artifact>
     </component>
+    <component group="androidx.fragment" name="fragment" version="1.8.5">
+      <artifact name="fragment-1.8.5.aar">
+        <sha256 value="1dcb3a05d1b4815951eb492d80e883add888d5f24429d6423a8ad7fae14f48cd" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+      <artifact name="fragment-1.8.5.module">
+        <sha256 value="604b5e65496d8c88d5e6767e82db42dc79b74874b2ae426e4cab624867f101f3" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
+      </artifact>
+    </component>
     <component group="androidx.graphics" name="graphics-path" version="1.0.1">
       <artifact name="graphics-path-1.0.1.aar">
         <sha256 value="8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03" origin="PUBLISHER_SIGNATURE_LIMITED debug-only" />
