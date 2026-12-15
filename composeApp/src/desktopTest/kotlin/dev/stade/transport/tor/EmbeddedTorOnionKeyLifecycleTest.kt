@@ -108,7 +108,7 @@ class EmbeddedTorOnionKeyLifecycleTest {
     }
 
     @Test
-    fun lockedRuntimeWithdrawsAndOnlyItsNewOwnerCanStopIt() = withFakeTor { root, layout ->
+    fun lockedRuntimeWithdrawsAndOnlyItsNewOwnerCanStopIt(): Unit = withFakeTor { root, layout ->
         runBlocking {
             withTimeout(60_000) {
                 val runtime = EmbeddedTorManager(root, layoutProvider = layout,
