@@ -1,0 +1,4193 @@
+{
+ "components": 286,
+ "entries": [
+  {
+   "coordinate": "aead@0.6.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "aead",
+   "source": "https://crates.io/crates/aead/0.6.1",
+   "texts": [
+    "b1cf9a3333ca78152b859012cd4a804156e5243e9ca20ad1df7327ba5ea7405c",
+    "33b32a251d445c5c03a634e64c53314c55540fc367fabdd45d9b6c8f260c028c"
+   ]
+  },
+  {
+   "coordinate": "androidx.activity:activity:1.9.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.activity:activity",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.activity:activity-compose:1.9.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.activity:activity-compose",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.activity:activity-ktx:1.9.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.activity:activity-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.annotation:annotation:1.8.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.annotation:annotation",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.annotation:annotation-experimental:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.annotation:annotation-experimental",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.annotation:annotation-jvm:1.8.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.annotation:annotation-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.appcompat:appcompat:1.2.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.appcompat:appcompat",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.appcompat:appcompat-resources:1.2.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.appcompat:appcompat-resources",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.arch.core:core-common:2.2.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.arch.core:core-common",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.arch.core:core-runtime:2.2.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.arch.core:core-runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.autofill:autofill:1.3.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0",
+   "name": "androidx.autofill:autofill",
+   "texts": [
+    "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+   ]
+  },
+  {
+   "coordinate": "androidx.biometric:biometric:1.1.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.biometric:biometric",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.collection:collection:1.4.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.collection:collection",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.collection:collection-jvm:1.4.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.collection:collection-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.collection:collection-ktx:1.4.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.collection:collection-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.animation:animation:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.animation:animation",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.animation:animation-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.animation:animation-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.animation:animation-core:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.animation:animation-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.animation:animation-core-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.animation:animation-core-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.foundation:foundation:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.foundation:foundation",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.foundation:foundation-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.foundation:foundation-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.foundation:foundation-layout:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.foundation:foundation-layout",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.foundation:foundation-layout-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.foundation:foundation-layout-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material3:material3:1.3.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material3:material3",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material3:material3-android:1.3.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material3:material3-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-icons-core:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material:material-icons-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-icons-core-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material:material-icons-core-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-icons-extended:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material:material-icons-extended",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-icons-extended-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material:material-icons-extended-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-ripple:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material:material-ripple",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-ripple-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.material:material-ripple-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.runtime:runtime:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.runtime:runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.runtime:runtime-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.runtime:runtime-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.runtime:runtime-saveable:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.runtime:runtime-saveable",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.runtime:runtime-saveable-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.runtime:runtime-saveable-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-geometry:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-geometry",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-geometry-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-geometry-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-graphics:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-graphics",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-graphics-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-graphics-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-text:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-text",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-text-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-text-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-unit:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-unit",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-unit-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-unit-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-util:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-util",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.ui:ui-util-android:1.7.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.compose.ui:ui-util-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.concurrent:concurrent-futures:1.1.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.concurrent:concurrent-futures",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.core:core:1.13.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.core:core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.core:core-ktx:1.13.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.core:core-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.cursoradapter:cursoradapter:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.cursoradapter:cursoradapter",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.customview:customview:1.2.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0",
+   "name": "androidx.customview:customview",
+   "texts": [
+    "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+   ]
+  },
+  {
+   "coordinate": "androidx.customview:customview-poolingcontainer:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.customview:customview-poolingcontainer",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.drawerlayout:drawerlayout:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.drawerlayout:drawerlayout",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.emoji2:emoji2:1.3.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.emoji2:emoji2",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.exifinterface:exifinterface:1.3.6",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.exifinterface:exifinterface",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.fragment:fragment:1.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.fragment:fragment",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.graphics:graphics-path:1.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.graphics:graphics-path",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.interpolator:interpolator:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.interpolator:interpolator",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-common:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-common",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-common-java8:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-common-java8",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-common-jvm:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-common-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-livedata:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-livedata",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-livedata-core:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-livedata-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-livedata-core-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-process:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-process",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-runtime:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-runtime-android:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-runtime-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-runtime-compose:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-runtime-compose",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-runtime-compose-android:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-runtime-compose-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-runtime-ktx:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-runtime-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-runtime-ktx-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-viewmodel:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-viewmodel",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-viewmodel-android:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.5",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.loader:loader:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.loader:loader",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-common:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-common",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-container:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-container",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-database:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-database",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-datasource:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-datasource",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-decoder:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-decoder",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-exoplayer:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-exoplayer",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-extractor:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-extractor",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media3:media3-ui:1.4.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media3:media3-ui",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.media:media:1.7.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.media:media",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.profileinstaller:profileinstaller:1.3.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.profileinstaller:profileinstaller",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.recyclerview:recyclerview:1.3.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.recyclerview:recyclerview",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.savedstate:savedstate:1.2.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.savedstate:savedstate",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.savedstate:savedstate-ktx:1.2.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.savedstate:savedstate-ktx",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.sqlite:sqlite:2.4.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.sqlite:sqlite",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.sqlite:sqlite-framework:2.4.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.sqlite:sqlite-framework",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.startup:startup-runtime:1.1.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.startup:startup-runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.tracing:tracing:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "androidx.tracing:tracing",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.vectordrawable:vectordrawable:1.1.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.vectordrawable:vectordrawable",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.vectordrawable:vectordrawable-animated:1.1.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.vectordrawable:vectordrawable-animated",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.versionedparcelable:versionedparcelable:1.1.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.versionedparcelable:versionedparcelable",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.viewpager:viewpager:1.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "androidx.viewpager:viewpager",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "anyhow@1.0.105",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "anyhow",
+   "source": "https://crates.io/crates/anyhow/1.0.105",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:android-driver:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:android-driver",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:async-extensions:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:async-extensions",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:async-extensions-jvm:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:async-extensions-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:coroutines-extensions:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:coroutines-extensions",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:coroutines-extensions-jvm:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:coroutines-extensions-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:runtime:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "app.cash.sqldelight:runtime-jvm:2.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "app.cash.sqldelight:runtime-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "argon2@0.6.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "argon2",
+   "source": "https://crates.io/crates/argon2/0.6.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "57a4d75c1d095bb94754a478f3cd15e60ac66a5c5627d844be01a918eea5fe88"
+   ]
+  },
+  {
+   "coordinate": "base64ct@1.8.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "base64ct",
+   "source": "https://crates.io/crates/base64ct/1.8.3",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "2d1c57bff28344b9e698f51063bc8509799cc4c99a4e0cf2aa3f7e7c3e1f9a9d"
+   ]
+  },
+  {
+   "coordinate": "bitflags@2.13.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "bitflags",
+   "source": "https://crates.io/crates/bitflags/2.13.2",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+   ]
+  },
+  {
+   "coordinate": "blake2@0.11.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "blake2",
+   "source": "https://crates.io/crates/blake2/0.11.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "3721e5764ca384059a3521d84c0fb40373894a099d8246fe76bf0d7418041846"
+   ]
+  },
+  {
+   "coordinate": "block-buffer@0.12.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "block-buffer",
+   "source": "https://crates.io/crates/block-buffer/0.12.1",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "98181e7249d0c01737645ec982499ce99a0f07eb8f7d625b8840d799d10dbc01"
+   ]
+  },
+  {
+   "coordinate": "bytes@1.12.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT",
+   "name": "bytes",
+   "source": "https://crates.io/crates/bytes/1.12.2",
+   "texts": [
+    "45f522cacecb1023856e46df79ca625dfc550c94910078bd8aec6e02880b3d42"
+   ]
+  },
+  {
+   "coordinate": "camino@1.2.6",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "camino",
+   "source": "https://crates.io/crates/camino/1.2.6",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "cargo-platform@0.1.9",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "cargo-platform",
+   "source": "https://crates.io/crates/cargo-platform/0.1.9",
+   "texts": [
+    "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "cargo_metadata@0.19.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT",
+   "name": "cargo_metadata",
+   "source": "https://crates.io/crates/cargo_metadata/0.19.2",
+   "texts": [
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "cfg-if@1.0.5",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "cfg-if",
+   "source": "https://crates.io/crates/cfg-if/1.0.5",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+   ]
+  },
+  {
+   "coordinate": "chacha20@0.10.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "chacha20",
+   "source": "https://crates.io/crates/chacha20/0.10.2",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0"
+   ]
+  },
+  {
+   "coordinate": "chacha20poly1305@0.11.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "chacha20poly1305",
+   "source": "https://crates.io/crates/chacha20poly1305/0.11.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "b8c6939380a400f53e11923d50fcc4dd2fa1ba8339fd9d04cda38a0251b6c9b0"
+   ]
+  },
+  {
+   "coordinate": "cipher@0.5.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "cipher",
+   "source": "https://crates.io/crates/cipher/0.5.2",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "950d712c518a02fcb7cff96950aee304a1cc5283361712c980ea21e8d6d669a5"
+   ]
+  },
+  {
+   "coordinate": "cmov@0.5.4",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "cmov",
+   "source": "https://crates.io/crates/cmov/0.5.4",
+   "texts": [
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9"
+   ]
+  },
+  {
+   "coordinate": "com.google.guava:failureaccess:1.0.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "com.google.guava:failureaccess",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "com.google.guava:guava:33.0.0-android",
+   "declared": [
+    "Apache License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0",
+   "name": "com.google.guava:guava",
+   "texts": [
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+   ]
+  },
+  {
+   "coordinate": "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "com.google.guava:listenablefuture",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "com.google.zxing:core:3.5.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "com.google.zxing:core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "const-oid@0.10.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "const-oid",
+   "source": "https://crates.io/crates/const-oid/0.10.3",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+   ]
+  },
+  {
+   "coordinate": "cpufeatures@0.3.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "cpufeatures",
+   "source": "https://crates.io/crates/cpufeatures/0.3.1",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+   ]
+  },
+  {
+   "coordinate": "crypto-common@0.2.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "crypto-common",
+   "source": "https://crates.io/crates/crypto-common/0.2.2",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963"
+   ]
+  },
+  {
+   "coordinate": "ctutils@0.4.8",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "ctutils",
+   "source": "https://crates.io/crates/ctutils/0.4.8",
+   "texts": [
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "91585c36e4fb9ab4ca0d3dfac5d66d3c0c62cc51f640a0e1196542daf2267eae"
+   ]
+  },
+  {
+   "coordinate": "curve25519-dalek@5.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "curve25519-dalek",
+   "source": "https://crates.io/crates/curve25519-dalek/5.1.0",
+   "texts": [
+    "9a4eec2812a40c48df5d728f1829c7ca081178ff4baad9ba2c5ff424bf656077"
+   ]
+  },
+  {
+   "coordinate": "curve25519-dalek-derive@0.1.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT/Apache-2.0",
+   "name": "curve25519-dalek-derive",
+   "source": "https://crates.io/crates/curve25519-dalek-derive/0.1.1",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "der@0.8.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "der",
+   "source": "https://crates.io/crates/der/0.8.3",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+   ]
+  },
+  {
+   "coordinate": "digest@0.11.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "digest",
+   "source": "https://crates.io/crates/digest/0.11.3",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "af59cea35d7f5e2777a713b8d155d65efa2c339eb43f3c14e868c6ac8506edad"
+   ]
+  },
+  {
+   "coordinate": "ed25519@3.0.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "ed25519",
+   "source": "https://crates.io/crates/ed25519/3.0.0",
+   "texts": [
+    "78779d420019e6b4630376af8e86b6b335ee8a2f89ede6e0411e0469a326aaa4",
+    "9aa4f92bfcde293ebeca9e2379fa18d1d61f000977da144c7b74c2986c9b6466"
+   ]
+  },
+  {
+   "coordinate": "ed25519-dalek@3.0.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "ed25519-dalek",
+   "source": "https://crates.io/crates/ed25519-dalek/3.0.0",
+   "texts": [
+    "7a313964a6e050794d2ad57f4863c11f6bbe055c0ae6ce2cf3b9fc45150bada3"
+   ]
+  },
+  {
+   "coordinate": "equivalent@1.0.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "equivalent",
+   "source": "https://crates.io/crates/equivalent/1.0.3",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349"
+   ]
+  },
+  {
+   "coordinate": "errno@0.3.15",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "errno",
+   "source": "https://crates.io/crates/errno/0.3.15",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "8764a597675778ddfd4e25f81b08a05dbcf089ac05662df7613fe67f150e3aa2"
+   ]
+  },
+  {
+   "coordinate": "fastrand@2.5.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "fastrand",
+   "source": "https://crates.io/crates/fastrand/2.5.0",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "fs-err@2.11.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT/Apache-2.0",
+   "name": "fs-err",
+   "source": "https://crates.io/crates/fs-err/2.11.0",
+   "texts": [
+    "7cfd738c53d61c79f07e348f622bf7707c9084237054d37fbe07788a75f5881c",
+    "36516aefdc84c5d5a1e7485425913a22dbda69eb1930c5e84d6ae4972b5194b9"
+   ]
+  },
+  {
+   "coordinate": "getrandom@0.4.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "getrandom",
+   "source": "https://crates.io/crates/getrandom/0.4.3",
+   "texts": [
+    "aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf",
+    "523a42c25d245dde9c015f882cec7f4555aad883382a6cf19b4b7d9b2cd5419b"
+   ]
+  },
+  {
+   "coordinate": "hashbrown@0.17.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "hashbrown",
+   "source": "https://crates.io/crates/hashbrown/0.17.2",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+   ]
+  },
+  {
+   "coordinate": "heck@0.5.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "heck",
+   "source": "https://crates.io/crates/heck/0.5.0",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+   ]
+  },
+  {
+   "coordinate": "hkdf@0.13.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "hkdf",
+   "source": "https://crates.io/crates/hkdf/0.13.0",
+   "texts": [
+    "59013a5c8d3a19c26a457579105915a5d51bb0c09d579f8cdedf12e4203c3018",
+    "d288f9c9b4590446ec18c22ead8f8b5a12a3d4025b68f62dc9015063eb9cca69"
+   ]
+  },
+  {
+   "coordinate": "hmac@0.13.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "hmac",
+   "source": "https://crates.io/crates/hmac/0.13.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "9e0dfd2dd4173a530e238cb6adb37aa78c34c6bc7444e0e10c1ab5d8881f63ba"
+   ]
+  },
+  {
+   "coordinate": "hybrid-array@0.4.15",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "hybrid-array",
+   "source": "https://crates.io/crates/hybrid-array/0.4.15",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9"
+   ]
+  },
+  {
+   "coordinate": "indexmap@2.14.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "indexmap",
+   "source": "https://crates.io/crates/indexmap/2.14.2",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055"
+   ]
+  },
+  {
+   "coordinate": "inout@0.2.6",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "inout",
+   "source": "https://crates.io/crates/inout/0.2.6",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "a07fcacc3c60de4dc0fab10ac9d6aaba7379974e28451c99da7f7df09c25b28c"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-client-cio:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-client-cio",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-client-cio-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-client-cio-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-client-core:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-client-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-client-core-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-client-core-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-events:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-events",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-events-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-events-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-http:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-http",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-http-cio:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-http-cio",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-http-cio-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-http-cio-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-http-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-http-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-io:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-io",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-io-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-io-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-network:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-network",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-network-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-network-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-network-tls:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-network-tls",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-network-tls-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-network-tls-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-serialization:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-serialization",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-serialization-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-serialization-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-sse:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-sse",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-sse-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-sse-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-utils:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-utils",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-utils-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-utils-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-websocket-serialization:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-websocket-serialization",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-websocket-serialization-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-websocket-serialization-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-websockets:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-websockets",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "io.ktor:ktor-websockets-jvm:3.0.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "io.ktor:ktor-websockets-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "itoa@1.0.19",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "itoa",
+   "source": "https://crates.io/crates/itoa/1.0.19",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "keccak@0.2.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "keccak",
+   "source": "https://crates.io/crates/keccak/0.2.2",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "8c7516d4b27b1e495be5e38b612298b63de48d05f49cdac94f70f3cd70f8864b"
+   ]
+  },
+  {
+   "coordinate": "kem@0.3.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "kem",
+   "source": "https://crates.io/crates/kem/0.3.0",
+   "texts": [
+    "f25e815326bb6e7efb7baf7eeca7f096cd05bc1af9bb7c408984db61bd69e304",
+    "d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963"
+   ]
+  },
+  {
+   "coordinate": "libc@0.2.191",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "libc",
+   "source": "https://crates.io/crates/libc/0.2.191",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e"
+   ]
+  },
+  {
+   "coordinate": "libevent from tor-expert-bundle 15.0.26",
+   "distributed_in": [
+    "lib/*/libtor.so",
+    "lib/*/liblyrebird.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "libevent",
+   "source": "https://archive.torproject.org/tor-package-archive/torbrowser/15.0.26/",
+   "texts": [
+    "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670"
+   ]
+  },
+  {
+   "coordinate": "libopus 1.6.1",
+   "distributed_in": [
+    "lib/*/libstade_opus.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "libopus 1.6.1",
+   "source": "https://opus-codec.org/",
+   "texts": [
+    "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+    "7efb4989e0cd1b256229bdf2f09300c5d14e35db0e7476bfb87fac243498273d"
+   ]
+  },
+  {
+   "coordinate": "linux-raw-sys@0.12.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+   "name": "linux-raw-sys",
+   "source": "https://crates.io/crates/linux-raw-sys/0.12.1",
+   "texts": [
+    "3290ae0fbc9ddb77d2239121d710f0bb9d31b3b4744e6d97fe01e652b4c1870b",
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "lyrebird from tor-expert-bundle 15.0.26",
+   "distributed_in": [
+    "lib/*/libtor.so",
+    "lib/*/liblyrebird.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "lyrebird",
+   "source": "https://archive.torproject.org/tor-package-archive/torbrowser/15.0.26/",
+   "texts": [
+    "2331e6517a15ce87e2a1d2838c314ca1b8f3c7a347ac28d370a7fccdb5964f40"
+   ]
+  },
+  {
+   "coordinate": "memchr@2.8.4",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Unlicense OR MIT",
+   "name": "memchr",
+   "source": "https://crates.io/crates/memchr/2.8.4",
+   "texts": [
+    "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f",
+    "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+   ]
+  },
+  {
+   "coordinate": "ml-dsa@0.1.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "ml-dsa",
+   "source": "https://crates.io/crates/ml-dsa/0.1.2",
+   "texts": [
+    "391a7404ef6f0ad2b21e5270dd0b95c69ed09dc03be45252442542c010c9a9f6",
+    "4621bda86773a67b5645bbd25cf1bf8b6820d4fcec3885b23b9ceec612007f63"
+   ]
+  },
+  {
+   "coordinate": "ml-kem@0.3.4",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "ml-kem",
+   "source": "https://crates.io/crates/ml-kem/0.3.4",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "d0fb27c23e807f1fc6f506d161984b294a1f05c9888ae31f056d1712685948ad"
+   ]
+  },
+  {
+   "coordinate": "module-lattice@0.2.4",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "module-lattice",
+   "source": "https://crates.io/crates/module-lattice/0.2.4",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "d0fb27c23e807f1fc6f506d161984b294a1f05c9888ae31f056d1712685948ad"
+   ]
+  },
+  {
+   "coordinate": "net.java.dev.jna:jna:5.18.1",
+   "declared": [
+    "LGPL-2.1-or-later",
+    "Apache-2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 (chosen from LGPL-2.1-or-later OR Apache-2.0)",
+   "name": "net.java.dev.jna:jna",
+   "texts": [
+    "07c938b23950ab7d47a24ef35f9f5da3a05ae164278dc959ad6994135ed59ff1",
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "net.zetetic:sqlcipher-android:4.9.0",
+   "declared": [
+    ""
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "BSD-3-Clause (Zetetic); bundled OpenSSL 3.0.16 under Apache-2.0; SQLite public domain",
+   "name": "net.zetetic:sqlcipher-android",
+   "texts": [
+    "09e4af560ce2e3c9c2aa6b564e35947b03db7d1ae345f22a32793ed46542cc14",
+    "2a2826f6acf46fa650730cf42cbb22a642be33a7ef119c9c4f4bf6daf3bef48e",
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "num-traits@0.2.19",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "num-traits",
+   "source": "https://crates.io/crates/num-traits/0.2.19",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+   ]
+  },
+  {
+   "coordinate": "once_cell@1.21.4",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "once_cell",
+   "source": "https://crates.io/crates/once_cell/1.21.4",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "OpenSSL (Tor) from tor-expert-bundle 15.0.26",
+   "distributed_in": [
+    "lib/*/libtor.so",
+    "lib/*/liblyrebird.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0",
+   "name": "OpenSSL (Tor)",
+   "source": "https://archive.torproject.org/tor-package-archive/torbrowser/15.0.26/",
+   "texts": [
+    "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+   ]
+  },
+  {
+   "coordinate": "org.bouncycastle:bcprov-jdk18on:1.84",
+   "declared": [
+    "Bouncy Castle Licence"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "verified-file",
+   "license": "Bouncy Castle Licence (MIT)",
+   "name": "org.bouncycastle:bcprov-jdk18on",
+   "texts": [
+    "b0503b35a90bc0bbeb76fa25283df7e3679b26a77fa1a8e0176ff0117ce39dc2"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-common:2.8.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.androidx.lifecycle:lifecycle-common",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-runtime:2.8.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.androidx.lifecycle:lifecycle-runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel:2.8.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.animation:animation:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.animation:animation",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.animation:animation-core:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.animation:animation-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.annotation-internal:annotation:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.annotation-internal:annotation",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.collection-internal:collection:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.collection-internal:collection",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.components:components-resources:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.components:components-resources",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.components:components-resources-android:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.components:components-resources-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.foundation:foundation:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.foundation:foundation",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.foundation:foundation-layout:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.foundation:foundation-layout",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.material3:material3:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.material3:material3",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.material:material-icons-core:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.material:material-icons-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.material:material-icons-extended:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.material:material-icons-extended",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.material:material-ripple:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.material:material-ripple",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.runtime:runtime:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.runtime:runtime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.runtime:runtime-saveable:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.runtime:runtime-saveable",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.ui:ui:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.ui:ui",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.ui:ui-geometry:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.ui:ui-geometry",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.ui:ui-graphics:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.ui:ui-graphics",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.ui:ui-text:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.ui:ui-text",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.ui:ui-unit:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.ui:ui-unit",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.compose.ui:ui-util:1.7.1",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.compose.ui:ui-util",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.0.21",
+   "declared": [
+    "The Apache License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlin:kotlin-stdlib",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:atomicfu:0.23.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:atomicfu",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:atomicfu-jvm:0.23.2",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:atomicfu-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-bom",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j:1.9.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-datetime:0.6.1",
+   "declared": [
+    "The Apache License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-datetime",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.6.1",
+   "declared": [
+    "The Apache License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-datetime-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-io-bytestring:0.5.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-io-bytestring",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm:0.5.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-io-bytestring-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-io-core:0.5.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-io-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-io-core-jvm:0.5.4",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-io-core-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-serialization-bom:1.7.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-bom",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-serialization-core:1.7.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-core",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.7.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-json",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.7.3",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (gradle-cache-sha1-addressed)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jetbrains:annotations:23.0.0",
+   "declared": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "org.jetbrains:annotations",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.jspecify:jspecify:1.0.0",
+   "declared": [
+    "The Apache License, Version 2.0"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "pom-declaration (allowlist)",
+   "license": "Apache-2.0",
+   "name": "org.jspecify:jspecify",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "org.slf4j:slf4j-api:2.0.16",
+   "declared": [
+    "MIT License"
+   ],
+   "distributed_in": [
+    "classes.dex"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT License",
+   "name": "org.slf4j:slf4j-api",
+   "texts": [
+    "4e7f90c86ab51278228bce153122f1d8df30149d13ce9ef524c8444a84c32dcc"
+   ]
+  },
+  {
+   "coordinate": "pkcs8@0.11.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "pkcs8",
+   "source": "https://crates.io/crates/pkcs8/0.11.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+   ]
+  },
+  {
+   "coordinate": "poly1305@0.9.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "poly1305",
+   "source": "https://crates.io/crates/poly1305/0.9.1",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "b67acfaaf787b346e1d3bf7654b4fabfd20360fdeb4351cc5e9d624147824527"
+   ]
+  },
+  {
+   "coordinate": "proc-macro2@1.0.107",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "proc-macro2",
+   "source": "https://crates.io/crates/proc-macro2/1.0.107",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "quote@1.0.47",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "quote",
+   "source": "https://crates.io/crates/quote/1.0.47",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "rand_core@0.10.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "rand_core",
+   "source": "https://crates.io/crates/rand_core/0.10.1",
+   "texts": [
+    "92b81db30f7ab6d693e0af5661a40d273ca1947e891123ed823924192c10cbc7",
+    "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51",
+    "8b6e9feec03e7c9a5facb26855cecd31662bf989b636bcfe79521bdf8ac863f0"
+   ]
+  },
+  {
+   "coordinate": "rustix@1.1.6",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+   "name": "rustix",
+   "source": "https://crates.io/crates/rustix/1.1.6",
+   "texts": [
+    "377c2e7c53250cc5905c0b0532d35973392af16ffb9596a41d99d202cf3617c9",
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "semver@1.0.28",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "semver",
+   "source": "https://crates.io/crates/semver/1.0.28",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "serde@1.0.229",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "serde",
+   "source": "https://crates.io/crates/serde/1.0.229",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "serde_core@1.0.229",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "serde_core",
+   "source": "https://crates.io/crates/serde_core/1.0.229",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "serde_derive@1.0.229",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "serde_derive",
+   "source": "https://crates.io/crates/serde_derive/1.0.229",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "serde_json@1.0.157",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "serde_json",
+   "source": "https://crates.io/crates/serde_json/1.0.157",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "serde_spanned@1.1.3",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "serde_spanned",
+   "source": "https://crates.io/crates/serde_spanned/1.1.3",
+   "texts": [
+    "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
+    "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+   ]
+  },
+  {
+   "coordinate": "sha2@0.11.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "sha2",
+   "source": "https://crates.io/crates/sha2/0.11.1",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25"
+   ]
+  },
+  {
+   "coordinate": "sha3@0.12.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "sha3",
+   "source": "https://crates.io/crates/sha3/0.12.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "6462612d92b861384dcd378168a7a0ef3ef28876d3d380d382cb5a3091e360b8"
+   ]
+  },
+  {
+   "coordinate": "shake@0.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "shake",
+   "source": "https://crates.io/crates/shake/0.1.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "083cb05a34eb9c78faf69aa49674ec30d1eadbdc2042473644992786e6c8249b"
+   ]
+  },
+  {
+   "coordinate": "signature@3.0.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "signature",
+   "source": "https://crates.io/crates/signature/3.0.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "9aa4f92bfcde293ebeca9e2379fa18d1d61f000977da144c7b74c2986c9b6466"
+   ]
+  },
+  {
+   "coordinate": "siphasher@1.0.4",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "siphasher",
+   "source": "https://crates.io/crates/siphasher/1.0.4",
+   "texts": [
+    "c962ee4d1d05ddc138b202b2540219ebc57893fcf97b364852094a9a94ce1365",
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
+   ]
+  },
+  {
+   "coordinate": "spki@0.8.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "spki",
+   "source": "https://crates.io/crates/spki/0.8.1",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "57a4d75c1d095bb94754a478f3cd15e60ac66a5c5627d844be01a918eea5fe88"
+   ]
+  },
+  {
+   "coordinate": "sponge-cursor@0.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "sponge-cursor",
+   "source": "https://crates.io/crates/sponge-cursor/0.1.0",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "083cb05a34eb9c78faf69aa49674ec30d1eadbdc2042473644992786e6c8249b"
+   ]
+  },
+  {
+   "attribution": "Copyright Stade Development",
+   "coordinate": "stade 27.0.0",
+   "distributed_in": [
+    "application"
+   ],
+   "evidence": "verified-file",
+   "license": "GPL-3.0",
+   "name": "Stade",
+   "source": "https://github.com/StadeDevelopment/stade",
+   "texts": [
+    "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+   ]
+  },
+  {
+   "attribution": "Copyright Stade Development",
+   "coordinate": "stade-core 824034e47f7a1c3993df8bed11c21a822aa5b980",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "GPL-3.0",
+   "name": "Stade Core",
+   "source": "PENDING_USER_DECISION",
+   "texts": [
+    "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+   ]
+  },
+  {
+   "coordinate": "static_assertions@1.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "static_assertions",
+   "source": "https://crates.io/crates/static_assertions/1.1.0",
+   "texts": [
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "ea084a2373ebc1f0902c09266e7bf25a05ab3814c1805bb017ffa7308f90c061"
+   ]
+  },
+  {
+   "coordinate": "subtle@2.6.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "subtle",
+   "source": "https://crates.io/crates/subtle/2.6.1",
+   "texts": [
+    "d1fc1bc0d155df60b2e7705b6b2ae02a05c96f948e1cec6e2fb86360b09f346b"
+   ]
+  },
+  {
+   "coordinate": "syn@2.0.119",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "syn",
+   "source": "https://crates.io/crates/syn/2.0.119",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "syn@3.0.10",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "syn",
+   "source": "https://crates.io/crates/syn/3.0.10",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "tempfile@3.27.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "tempfile",
+   "source": "https://crates.io/crates/tempfile/3.27.0",
+   "texts": [
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "8b427f5bc501764575e52ba4f9d95673cf8f6d80a86d0d06599852e1a9a20a36"
+   ]
+  },
+  {
+   "coordinate": "thiserror@2.0.21",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "thiserror",
+   "source": "https://crates.io/crates/thiserror/2.0.21",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "thiserror-impl@2.0.21",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "thiserror-impl",
+   "source": "https://crates.io/crates/thiserror-impl/2.0.21",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "toml@0.9.12+spec-1.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "toml",
+   "source": "https://crates.io/crates/toml/0.9.12+spec-1.1.0",
+   "texts": [
+    "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+    "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+   ]
+  },
+  {
+   "coordinate": "toml_datetime@0.7.5+spec-1.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "toml_datetime",
+   "source": "https://crates.io/crates/toml_datetime/0.7.5+spec-1.1.0",
+   "texts": [
+    "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+    "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+   ]
+  },
+  {
+   "coordinate": "toml_parser@1.1.7+spec-1.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "toml_parser",
+   "source": "https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0",
+   "texts": [
+    "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
+    "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+   ]
+  },
+  {
+   "coordinate": "toml_writer@1.2.0+spec-1.1.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "toml_writer",
+   "source": "https://crates.io/crates/toml_writer/1.2.0+spec-1.1.0",
+   "texts": [
+    "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
+    "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+   ]
+  },
+  {
+   "coordinate": "Tor 15.0.26 from tor-expert-bundle 15.0.26",
+   "distributed_in": [
+    "lib/*/libtor.so",
+    "lib/*/liblyrebird.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "Tor 15.0.26",
+   "source": "https://archive.torproject.org/tor-package-archive/torbrowser/15.0.26/",
+   "texts": [
+    "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766"
+   ]
+  },
+  {
+   "coordinate": "typenum@1.20.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "typenum",
+   "source": "https://crates.io/crates/typenum/1.20.1",
+   "texts": [
+    "db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a",
+    "516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406",
+    "a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f"
+   ]
+  },
+  {
+   "coordinate": "unicode-ident@1.0.27",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+   "name": "unicode-ident",
+   "source": "https://crates.io/crates/unicode-ident/1.0.27",
+   "texts": [
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+    "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+   ]
+  },
+  {
+   "coordinate": "uniffi@0.31.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "declared-with-reference-text",
+   "license": "MPL-2.0",
+   "name": "uniffi",
+   "source": "https://crates.io/crates/uniffi/0.31.0 (source archive sha256 b8c6dec3fc6645f71a16a3fa9ff57991028153bd194ca97f4b55e610c73ce66a); https://github.com/mozilla/uniffi-rs/tree/v0.31.0",
+   "texts": [
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+   ]
+  },
+  {
+   "coordinate": "uniffi_core@0.31.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "declared-with-reference-text",
+   "license": "MPL-2.0",
+   "name": "uniffi_core",
+   "source": "https://crates.io/crates/uniffi_core/0.31.0 (source archive sha256 b0ef62e69762fbb9386dcb6c87cd3dd05d525fa8a3a579a290892e60ddbda47e); https://github.com/mozilla/uniffi-rs/tree/v0.31.0",
+   "texts": [
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+   ]
+  },
+  {
+   "coordinate": "uniffi_internal_macros@0.31.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "declared-with-reference-text",
+   "license": "MPL-2.0",
+   "name": "uniffi_internal_macros",
+   "source": "https://crates.io/crates/uniffi_internal_macros/0.31.0 (source archive sha256 98f51ebca0d9a4b2aa6c644d5ede45c56f73906b96403c08a1985e75ccb64a01); https://github.com/mozilla/uniffi-rs/tree/v0.31.0",
+   "texts": [
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+   ]
+  },
+  {
+   "coordinate": "uniffi_macros@0.31.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "declared-with-reference-text",
+   "license": "MPL-2.0",
+   "name": "uniffi_macros",
+   "source": "https://crates.io/crates/uniffi_macros/0.31.0 (source archive sha256 db9d12529f1223d014fd501e5f29ca0884d15d6ed5ddddd9f506e55350327dc3); https://github.com/mozilla/uniffi-rs/tree/v0.31.0",
+   "texts": [
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+   ]
+  },
+  {
+   "coordinate": "uniffi_meta@0.31.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "declared-with-reference-text",
+   "license": "MPL-2.0",
+   "name": "uniffi_meta",
+   "source": "https://crates.io/crates/uniffi_meta/0.31.0 (source archive sha256 9df6d413db2827c68588f8149d30d49b71d540d46539e435b23a7f7dbd4d4f86); https://github.com/mozilla/uniffi-rs/tree/v0.31.0",
+   "texts": [
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+   ]
+  },
+  {
+   "coordinate": "uniffi_pipeline@0.31.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "declared-with-reference-text",
+   "license": "MPL-2.0",
+   "name": "uniffi_pipeline",
+   "source": "https://crates.io/crates/uniffi_pipeline/0.31.0 (source archive sha256 a806dddc8208f22efd7e95a5cdf88ed43d0f3271e8f63b47e757a8bbdb43b63a); https://github.com/mozilla/uniffi-rs/tree/v0.31.0",
+   "texts": [
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+   ]
+  },
+  {
+   "coordinate": "universal-hash@0.6.1",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT OR Apache-2.0",
+   "name": "universal-hash",
+   "source": "https://crates.io/crates/universal-hash/0.6.1",
+   "texts": [
+    "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+    "efa52eb70a774b62c50cf50f5e57e2625c29d375d09b91132f4f020e47b9944e"
+   ]
+  },
+  {
+   "coordinate": "winnow@0.7.15",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT",
+   "name": "winnow",
+   "source": "https://crates.io/crates/winnow/0.7.15",
+   "texts": [
+    "cb5aedb296c5246d1f22e9099f925a65146f9f0d6b4eebba97fd27a6cdbbab2d"
+   ]
+  },
+  {
+   "coordinate": "winnow@1.0.5",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT",
+   "name": "winnow",
+   "source": "https://crates.io/crates/winnow/1.0.5",
+   "texts": [
+    "cb5aedb296c5246d1f22e9099f925a65146f9f0d6b4eebba97fd27a6cdbbab2d"
+   ]
+  },
+  {
+   "coordinate": "x25519-dalek@3.0.0",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause",
+   "name": "x25519-dalek",
+   "source": "https://crates.io/crates/x25519-dalek/3.0.0",
+   "texts": [
+    "bebc725b8cb1ba1ed1798cb505cf31bf9bce4cbe942baf358b642666ba8186bd"
+   ]
+  },
+  {
+   "coordinate": "zeroize@1.9.2",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Apache-2.0 OR MIT",
+   "name": "zeroize",
+   "source": "https://crates.io/crates/zeroize/1.9.2",
+   "texts": [
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "8c7516d4b27b1e495be5e38b612298b63de48d05f49cdac94f70f3cd70f8864b"
+   ]
+  },
+  {
+   "coordinate": "zlib from tor-expert-bundle 15.0.26",
+   "distributed_in": [
+    "lib/*/libtor.so",
+    "lib/*/liblyrebird.so"
+   ],
+   "evidence": "verified-file",
+   "license": "Zlib",
+   "name": "zlib",
+   "source": "https://archive.torproject.org/tor-package-archive/torbrowser/15.0.26/",
+   "texts": [
+    "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+   ]
+  },
+  {
+   "coordinate": "zmij@1.0.23",
+   "distributed_in": [
+    "lib/*/libstade_core_ffi.so"
+   ],
+   "evidence": "verified-file",
+   "license": "MIT",
+   "name": "zmij",
+   "source": "https://crates.io/crates/zmij/1.0.23",
+   "texts": [
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "zstd from tor-expert-bundle 15.0.26",
+   "distributed_in": [
+    "lib/*/libtor.so",
+    "lib/*/liblyrebird.so"
+   ],
+   "evidence": "verified-file",
+   "license": "BSD-3-Clause OR GPL-2.0",
+   "name": "zstd",
+   "source": "https://archive.torproject.org/tor-package-archive/torbrowser/15.0.26/",
+   "texts": [
+    "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+    "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505"
+   ]
+  }
+ ],
+ "product": "stade",
+ "schema": 1
+}

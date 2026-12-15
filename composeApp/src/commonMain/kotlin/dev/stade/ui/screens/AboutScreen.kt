@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Public
@@ -31,6 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +48,7 @@ import dev.stade.ui.components.BrandIcons
 import dev.stade.ui.components.BrandMark
 import dev.stade.ui.components.PlatformVerticalScrollbar
 import dev.stade.APP_VERSION
+import dev.stade.ui.PlatformBackHandler
 import dev.stade.ui.i18n.LocalStrings
 
 
@@ -65,6 +71,12 @@ private val socialLinks = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    PlatformBackHandler(enabled = showLicenses) { showLicenses = false }
+    if (showLicenses) {
+        OpenSourceLicensesScreen(onBack = { showLicenses = false })
+        return
+    }
     val strings = LocalStrings.current
     val listState = rememberLazyListState()
     val uriHandler = LocalUriHandler.current
@@ -124,6 +136,32 @@ fun AboutScreen(onBack: () -> Unit) {
                                     .padding(bottom = if (isLast) 0.dp else 2.dp)
                                     .background(color = bgColor, shape = shape)
                                     .clip(shape)
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    AboutSectionLabel(strings.openSourceLicenses)
+                    val shape = RoundedCornerShape(16.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(shape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
+                            .clickable { showLicenses = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SocialIconBox(icon = Icons.Default.Description, tint = MaterialTheme.colorScheme.primary, enabled = true)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(strings.openSourceLicenses, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                strings.openSourceLicensesSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

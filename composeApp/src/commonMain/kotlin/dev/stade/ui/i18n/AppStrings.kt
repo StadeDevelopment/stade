@@ -309,6 +309,14 @@ abstract class AppStrings {
     abstract val aboutFollowUs: String
     abstract val aboutLinkComingSoon: String
     abstract val aboutVersionLabel: String
+    abstract val openSourceLicenses: String
+    abstract val openSourceLicensesSubtitle: String
+    abstract val openSourceLicensesIntro: String
+    abstract val openSourceLicensesUnavailable: String
+    abstract val openSourceLicensesSource: String
+    abstract val openSourceLicensesText: String
+    abstract val openSourceLicensesExpanded: String
+    abstract val openSourceLicensesCollapsed: String
     abstract val accountSection: String
     abstract val logoutTitle: String
     abstract val logoutSubtitle: String
