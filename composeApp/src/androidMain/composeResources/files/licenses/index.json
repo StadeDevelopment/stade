@@ -2808,7 +2808,7 @@
    "distributed_in": [
     "classes.dex"
    ],
-   "evidence": "verified-file",
+   "evidence": "verified-file (text extracted from org/bouncycastle/LICENSE.class in the pinned jar)",
    "license": "Bouncy Castle Licence (MIT)",
    "name": "org.bouncycastle:bcprov-jdk18on",
    "texts": [
