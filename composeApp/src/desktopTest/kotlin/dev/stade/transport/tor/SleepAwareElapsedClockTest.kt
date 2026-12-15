@@ -34,7 +34,7 @@ class SleepAwareElapsedClockTest {
         advance(1_000, 1_000)
         val before = clock()
         advance(2_000, -3_600_000)
-        assertEquals(before + 2_000, clock())
+        assertTrue(clock() >= before + 2_000 + LOCK_GRACE_MS, "an unverifiable interval must exhaust the grace")
     }
 
     @Test

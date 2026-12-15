@@ -6,7 +6,7 @@ class SleepAwareElapsedClock(
 ) : () -> Long {
     private var lastMonotonic = monotonicNanos() / 1_000_000L
     private var lastWall = wallMillis()
-    private var unobservedSleep = 0L
+    private var unobservedTime = 0L
 
     @Synchronized
     override fun invoke(): Long {
@@ -14,9 +14,21 @@ class SleepAwareElapsedClock(
         val wall = wallMillis()
         val awake = monotonic - lastMonotonic
         val passed = wall - lastWall
-        if (passed > awake) unobservedSleep += passed - awake
+        if (passed > awake) {
+            unobservedTime += passed - awake
+        } else if (awake - passed > rewindTolerance(awake)) {
+            unobservedTime += UNVERIFIABLE_INTERVAL_MILLIS
+        }
         lastMonotonic = monotonic
         lastWall = wall
-        return monotonic + unobservedSleep
+        return monotonic + unobservedTime
+    }
+
+    private fun rewindTolerance(awake: Long): Long = maxOf(MIN_REWIND_TOLERANCE_MILLIS, awake / DRIFT_DIVISOR)
+
+    companion object {
+        const val UNVERIFIABLE_INTERVAL_MILLIS = 24L * 60L * 60L * 1_000L
+        private const val MIN_REWIND_TOLERANCE_MILLIS = 1_000L
+        private const val DRIFT_DIVISOR = 1_000L
     }
 }
