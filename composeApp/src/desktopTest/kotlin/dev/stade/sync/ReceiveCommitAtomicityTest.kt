@@ -12,7 +12,14 @@ import dev.stade.crypto.platformPq
 import dev.stade.db.StadeDb
 import dev.stade.identity.LocalIdentity
 import dev.stade.identity.StadeId
+import dev.stade.group.GRP_MSG_PREFIX
+import dev.stade.group.GroupManager
 import dev.stade.message.MessageManager
+import dev.stade.message.encodeProfileBody
+import dev.stade.message.encodeReactionBody
+import dev.stade.message.encodeVanishStartBody
+import dev.stade.stadium.STD_MSG_PREFIX
+import dev.stade.stadium.StadiumManager
 import dev.stade.vanish.VanishManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +108,8 @@ private class ReceiveNode(val name: String) {
     lateinit var contacts: ContactManager
     lateinit var messages: MessageManager
     lateinit var outbox: Outbox
+    lateinit var groups: GroupManager
+    lateinit var stadiums: StadiumManager
     lateinit var engine: SyncEngine
 
     init {
@@ -132,9 +141,11 @@ private class ReceiveNode(val name: String) {
         contacts = ContactManager(db, receiveCrypto)
         messages = MessageManager(db, receiveCrypto)
         outbox = Outbox(db, receiveCrypto)
+        groups = GroupManager(db, receiveCrypto, receivePq)
+        stadiums = StadiumManager(db, receiveCrypto)
         engine = SyncEngine(
             receiveCrypto, receivePq, contacts, messages, RatchetSessions(receiveCrypto, receivePq, contacts), outbox,
-            HandshakeService(receiveCrypto, receivePq), VanishManager(db, messages)
+            HandshakeService(receiveCrypto, receivePq), VanishManager(db, messages), groups, stadiums
         )
         engine.invitesOpenProvider = { true }
     }
@@ -192,9 +203,86 @@ class ReceiveCommitAtomicityTest {
         return alice.outbox.pendingIds(contact.id)
     }
 
-    private suspend fun send(body: String) {
+    private suspend fun send(body: String): String {
         val contact = assertNotNull(alice.contacts.findByStadeId(bob.identity.id))
-        assertTrue(alice.engine.queueOutgoing(alice.identity, contact, alice.messages.newId(), body, Clock.System.now().toEpochMilliseconds()))
+        val id = alice.messages.newId()
+        assertTrue(alice.engine.queueOutgoing(alice.identity, contact, id, body, Clock.System.now().toEpochMilliseconds()))
+        return id
+    }
+
+    private fun interruptedEffect(
+        statementStart: String,
+        failure: () -> Throwable,
+        prepare: suspend () -> String,
+        applied: () -> Boolean
+    ) = runBlocking {
+        val first = connect()
+        val body = prepare()
+        assertTrue(waitUntil { aliceOutboxForBob().isEmpty() }, "the preparation must be delivered")
+        bob.driver.interruptAt(statementStart, failure)
+        send(body)
+        assertTrue(waitUntil { bob.driver.interrupted }, "the receiver must reach the interruption point")
+        delay(300)
+        assertEquals(1, aliceOutboxForBob().size, "no ACK may confirm an effect the receiver has not stored")
+        assertTrue(!applied(), "a sealed session must not apply the effect")
+        disconnect(first)
+
+        bob.lockAndUnlock()
+        val second = connect()
+        assertTrue(waitUntil { aliceOutboxForBob().isEmpty() }, "the sender must get an ACK after the retry")
+        assertTrue(applied(), "the retried effect must be stored")
+        disconnect(second)
+    }
+
+    private val sealedSession: () -> Throwable = { IllegalStateException("session sealed") }
+    private val cancelledReceiver: () -> Throwable = { CancellationException("receiver cancelled") }
+
+    private fun reactionScenario(failure: () -> Throwable) {
+        var target = ""
+        interruptedEffect("INSERT OR REPLACE INTO MessageReaction", failure, {
+            target = send("synthetic message")
+            encodeReactionBody(target, true, "+")
+        }) { bob.db.stadeDbQueries.selectReactionsForMessage(target).executeAsList().size == 1 }
+    }
+
+    @Test
+    fun lockBeforeAReactionIsStoredKeepsTheReaction() = reactionScenario(sealedSession)
+
+    @Test
+    fun cancellationBeforeAReactionIsStoredKeepsTheReaction() = reactionScenario(cancelledReceiver)
+
+    @Test
+    fun lockBeforeAProfileUpdateIsStoredKeepsTheUpdate() =
+        interruptedEffect("UPDATE Contact SET bio", sealedSession, { encodeProfileBody("synthetic bio", "busy") }) {
+            bob.contacts.get(alice.identity.id)?.bio == "synthetic bio"
+        }
+
+    @Test
+    fun lockBeforeAVanishSessionIsStoredKeepsTheSession() {
+        val now = Clock.System.now().toEpochMilliseconds()
+        interruptedEffect("INSERT INTO VanishSession", sealedSession, { encodeVanishStartBody("synthetic-session", now, 60_000) }) {
+            bob.db.stadeDbQueries.selectVanishSessionsForContact(alice.identity.id).executeAsList().size == 1
+        }
+    }
+
+    @Test
+    fun lockBeforeAGroupMessageIsStoredKeepsTheMessage() {
+        var groupId = ""
+        interruptedEffect("INSERT INTO GroupMessage", sealedSession, {
+            val group = bob.groups.createGroup(bob.identity.id, bob.identity.id, "synthetic group")
+            bob.groups.addMember(group.id, alice.identity.id)
+            groupId = group.id
+            GRP_MSG_PREFIX + group.id + ":" + alice.identity.id + "\nsynthetic group message"
+        }) { bob.db.stadeDbQueries.selectGroupMessages(groupId).executeAsList().size == 1 }
+    }
+
+    @Test
+    fun lockBeforeAStadiumBroadcastIsStoredKeepsTheBroadcast() {
+        val stadiumId = "5ad1a0000000000000000000000000aa"
+        interruptedEffect("INSERT INTO StadiumMessage", sealedSession, {
+            bob.db.stadeDbQueries.insertStadium(stadiumId, bob.identity.id, "synthetic stadium", alice.identity.id, 0L, "token", 2L, 0L)
+            STD_MSG_PREFIX + stadiumId + ":2\nsynthetic broadcast"
+        }) { bob.db.stadeDbQueries.selectStadiumMessages(stadiumId).executeAsList().size == 1 }
     }
 
     private fun interruptedDelivery(statementStart: String, failure: () -> Throwable) = runBlocking {
