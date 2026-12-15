@@ -29,7 +29,7 @@ actual fun AnimatedImage(
     contentScale: ContentScale
 ) {
     val key = AnimationFrames(bytes)
-    val animated = remember(key) { isAnimatedBytes(bytes) }
+    val animated = remember<Boolean>(key) { isAnimatedBytes(bytes) }
     if (!animated || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
         StaticImageBytes(bytes, contentDescription, modifier, contentScale)
         return
