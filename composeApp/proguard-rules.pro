@@ -176,7 +176,19 @@
 -keep class com.sun.jna.IntegerType { *; }
 -keep class com.sun.jna.JNIEnv { *; }
 -keep class com.sun.jna.LastErrorException { *; }
--keep class com.sun.jna.Native { *; }
+-keep class com.sun.jna.Native {
+    <fields>;
+    static void dispose();
+    static java.lang.String toString(...);
+    static com.sun.jna.Library load(...);
+    static byte[] getBytes(...);
+    static char[] toCharArray(java.lang.String);
+    static *** fromNative(...);
+    static java.lang.Class nativeType(java.lang.Class);
+    static java.lang.Object toNative(...);
+    static long open(java.lang.String);
+    static void detach(boolean);
+}
 -keep class com.sun.jna.Native$ffi_callback { *; }
 -keep class com.sun.jna.NativeMapped { *; }
 -keep class com.sun.jna.Pointer { *; }
