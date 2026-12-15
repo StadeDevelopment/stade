@@ -4406,6 +4406,9 @@
       </artifact>
     </component>
     <component group="org.junit" name="junit-bom" version="5.12.2">
+      <artifact name="junit-bom-5.12.2.module">
+        <sha256 value="de70ac5d91a52656d8890a6d23b9e04d99b99b1a0402530decad71bf31b2735e" origin="D5 metadata policy; PGP FF6E2C001948C5F2F38B0CC385911F425EC61B51" />
+      </artifact>
       <artifact name="junit-bom-5.12.2.pom">
         <sha256 value="cef80fec86454f6806bfb0df24669b5c6f32e2cb728539ea859f47dfdc9bbc17" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
@@ -4693,6 +4696,17 @@
     <component group="com.google.guava" name="guava-parent" version="33.3.1-jre">
       <artifact name="guava-parent-33.3.1-jre.pom">
         <sha256 value="55441db27e8869dfefe053059bdf478bdc7e95585642bf391f0023345fd56287" origin="D4-B metadata; PGP BDB5FA4FE719D787FB3D3197F6D4A1D411E9D1AE" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose" name="gradle-plugin-internal-jdk-version-probe" version="1.7.1">
+      <artifact name="gradle-plugin-internal-jdk-version-probe-1.7.1.pom">
+        <sha256 value="db9e79cdc4b018669267baafd5bee179c1bd8a7f7cd93a0fcfe59c8965aae0cb" origin="D5-A desktop packaging build tool; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+      <artifact name="gradle-plugin-internal-jdk-version-probe-1.7.1.module">
+        <sha256 value="d8cbc87eb1023a3048d66f67d750487d01384215c9990c7ba2e356da36e53cbd" origin="D5-A desktop packaging build tool; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+      <artifact name="gradle-plugin-internal-jdk-version-probe-1.7.1.jar">
+        <sha256 value="2e22dc514a068cbdc15900fee87fe7f444fe3b5f008ab0442718518a4fcfda93" origin="D5-A desktop packaging build tool; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
       </artifact>
     </component>
   </components>
