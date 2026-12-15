@@ -98,6 +98,8 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
         db.stadeDbQueries.setContactAddresses(joined, contactId)
     }
 
+    fun <T> inTransaction(body: () -> T): T = db.transactionWithResult { body() }
+
     fun saveRatchet(contactId: String, snapshot: ByteArray) {
         db.stadeDbQueries.setContactRatchet(snapshot, contactId)
     }

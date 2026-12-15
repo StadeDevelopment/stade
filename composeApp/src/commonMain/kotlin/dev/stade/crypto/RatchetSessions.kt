@@ -136,16 +136,30 @@ class RatchetSessions(
         frame: ByteArray,
         messageId: String,
         timestamp: Long
-    ): ByteArray? =
+    ): ByteArray? = open(owner, contact, frame, messageId, timestamp) { it }
+
+    suspend fun <T> open(
+        owner: LocalIdentity,
+        contact: Contact,
+        frame: ByteArray,
+        messageId: String,
+        timestamp: Long,
+        commit: (ByteArray) -> T
+    ): T? =
         lockFor(contact.id).withLock {
             val fresh = contacts.get(contact.id) ?: contact
             val state = loadOrInit(owner, fresh)
             val ad = symmetricAd(owner.publicSigningKey, fresh.publicSigningKey, messageId, timestamp)
-            val out = ratchet.decrypt(state, frame, ad)
-            if (out != null) {
-                persist(contact.id, state)
+            val out = ratchet.decrypt(state, frame, ad) ?: return@withLock null
+            try {
+                contacts.inTransaction {
+                    persist(contact.id, state)
+                    commit(out)
+                }
+            } catch (failure: Throwable) {
+                states.remove(contact.id)
+                throw failure
             }
-            out
         }
 
     private fun symmetricAd(

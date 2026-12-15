@@ -92,6 +92,20 @@ private const val WATCHDOG_TICK_MS = 10_000L
 private const val SILENCE_LIMIT_MS = 60_000L
 internal const val STALE_SESSION_MS = 40_000L
 
+private val DIRECT_CONTROL_PREFIXES = listOf(
+    REACTION_BODY_PREFIX, AVATAR_BODY_PREFIX, PROFILE_BODY_PREFIX, TYPING_BODY_PREFIX, VANISH_START_PREFIX, VANISH_CANCEL_PREFIX
+)
+
+private val GROUP_CONTROL_PREFIXES = listOf(
+    GRP_FRAME_PREFIX, GRP_ROSTER_PREFIX, GRP_RXN_PREFIX, GRP_MSG_PREFIX, GRP_JOIN_PREFIX, GRP_WELCOME_PREFIX,
+    GRP_INV_PREFIX, GRP_KICK_PREFIX, GRP_LEAVE_PREFIX
+)
+
+private val STADIUM_CONTROL_PREFIXES = listOf(
+    STD_JOIN_PREFIX, STD_WELCOME_PREFIX, STD_LEAVE_PREFIX, STD_DELETE_PREFIX, STD_INV_PREFIX, STD_COUNT_REQUEST_PREFIX,
+    STD_COUNT_PREFIX, STD_ABOUT_PREFIX, STD_MSG_DELETE_PREFIX, STD_MSG_PREFIX
+)
+
 class SyncEngine(
     private val crypto: CryptoApi,
     private val pq: PqCrypto,
@@ -885,6 +899,21 @@ class SyncEngine(
             }
         }
 
+        private fun isDirectChatBody(bodyStr: String): Boolean =
+            bodyStr != PROMOTE_TO_CONTACT_PREFIX &&
+                DIRECT_CONTROL_PREFIXES.none(bodyStr::startsWith) &&
+                (groupManager == null || GROUP_CONTROL_PREFIXES.none(bodyStr::startsWith)) &&
+                (stadiumManager == null || STADIUM_CONTROL_PREFIXES.none(bodyStr::startsWith))
+
+        private fun storeDirectChatLocked(payload: MessagePayload, bodyStr: String): dev.stade.message.Message? {
+            if ((contacts.get(contact.id)?.kind ?: 0) != 0) return null
+            val tag = parseVanishTag(bodyStr)
+            val now = Clock.System.now().toEpochMilliseconds()
+            val sweepable = tag == null || vanish.ensureSweepableSessionLocked(contact.id, tag.sessionId, tag.deadlineAtMs, now)
+            if (!sweepable) return null
+            return messages.saveIncoming(payload.messageId, contact.id, tag?.innerBody ?: bodyStr, payload.timestamp, tag?.sessionId)
+        }
+
         private suspend fun handleRecord(record: SyncRecord) {
             when (record.type) {
                 RecordType.MESSAGE, RecordType.MESSAGE_BIN -> {
@@ -901,13 +930,18 @@ class SyncEngine(
                         }
                         return
                     }
-                    val plain = ratchet.open(owner, contact, payload.ratchetFrame, payload.messageId, payload.timestamp)
-                    if (plain == null) {
+                    val accepted = vanish.withLock(contact.id) {
+                        ratchet.open(owner, contact, payload.ratchetFrame, payload.messageId, payload.timestamp) { plain ->
+                            messages.markEnvelopeProcessed(payload.messageId, contact.id, Clock.System.now().toEpochMilliseconds())
+                            val body = plain.decodeToString()
+                            body to (if (isDirectChatBody(body)) storeDirectChatLocked(payload, body) else null)
+                        }
+                    }
+                    if (accepted == null) {
                         _events.tryEmit(SyncEvent.DecryptFailed(contact.id))
                         return
                     }
-                    messages.markEnvelopeProcessed(payload.messageId, contact.id, Clock.System.now().toEpochMilliseconds())
-                    val bodyStr = plain.decodeToString()
+                    val (bodyStr, storedDirectChat) = accepted
 
                     when {
                         bodyStr == PROMOTE_TO_CONTACT_PREFIX -> {
@@ -1177,23 +1211,9 @@ class SyncEngine(
                             }
                         }
                         else -> {
-                            if ((contacts.get(contact.id)?.kind ?: 0) == 0) {
-                                val tag = parseVanishTag(bodyStr)
-                                val now = Clock.System.now().toEpochMilliseconds()
-                                val sweepable = tag == null || vanish.withLock(contact.id) {
-                                    vanish.ensureSweepableSessionLocked(
-                                        contact.id, tag.sessionId, tag.deadlineAtMs, now
-                                    )
-                                }
-                                if (sweepable) {
-                                    val saved = messages.saveIncoming(
-                                        payload.messageId, contact.id, tag?.innerBody ?: bodyStr, payload.timestamp, tag?.sessionId
-                                    )
-                                    if (saved != null) {
-                                        _events.tryEmit(SyncEvent.MessageReceived(contact.id, payload.messageId))
-                                        contacts.markSeen(contact.id, payload.timestamp)
-                                    }
-                                }
+                            if (storedDirectChat != null) {
+                                _events.tryEmit(SyncEvent.MessageReceived(contact.id, payload.messageId))
+                                contacts.markSeen(contact.id, payload.timestamp)
                             }
                         }
                     }
