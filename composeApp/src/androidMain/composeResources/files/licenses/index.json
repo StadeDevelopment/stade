@@ -3792,13 +3792,18 @@
   {
    "attribution": "Copyright Stade Development",
    "coordinate": "stade-core 824034e47f7a1c3993df8bed11c21a822aa5b980",
+   "corresponding_source": {
+    "core_tree": "81c49e40b64ea2940d5a33cfa760cb4e4cd9da48",
+    "sha256": "2837cca19bfad98e93a3101999e2fb5ec0216b81c153e744fe2b1a9e47e24110",
+    "url": "https://github.com/StadeDevelopment/stade/releases/download/v27.0.0/stade-core-824034e-corresponding-source.tar.gz"
+   },
    "distributed_in": [
     "lib/*/libstade_core_ffi.so"
    ],
    "evidence": "verified-file",
    "license": "GPL-3.0",
    "name": "Stade Core",
-   "source": "PENDING_USER_DECISION",
+   "source": "https://github.com/StadeDevelopment/stade-core",
    "texts": [
     "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
    ]
