@@ -195,6 +195,7 @@
 -keep class com.sun.jna.PointerType { *; }
 -keep class com.sun.jna.Structure { *; }
 -keep class com.sun.jna.Structure$ByValue { *; }
+-keep class com.sun.jna.Structure$FFIType { *; }
 -keep class com.sun.jna.Structure$FFIType$FFITypes { *; }
 -keep class com.sun.jna.ToNativeConverter { *; }
 -keep class com.sun.jna.WString { *; }
