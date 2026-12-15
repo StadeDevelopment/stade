@@ -37,6 +37,13 @@ class RealTorControlProtocolTest {
         assertTrue(signedSha256 != pinnedExecutableSha256 && signedLibeventSha256 != pinnedLibeventSha256)
         assertEquals(signedSha256, sha256(executable), "the Tor binary must be the attested ad hoc signed copy")
         assertEquals(signedLibeventSha256, sha256(File(executable.parentFile, "libevent-2.1.7.dylib")))
+        for ((name, pin) in listOf("tor" to pinnedExecutableSha256, "libevent-2.1.7.dylib" to pinnedLibeventSha256)) {
+            val signed = File(executable.parentFile, name)
+            val original = File(executable.parentFile, "$name.original")
+            assertEquals(pin, sha256(original), "the unsigned original must match the pinned release")
+            assertTrue(MachOSignatureDelta.onlySignatureAdded(original.readBytes(), signed.readBytes()), "ad hoc signing may only add the signature")
+            assertTrue(SystemMacCodeSigner.verifiesStrictly(signed), "the ad hoc signature must verify strictly")
+        }
         return executable
     }
 
