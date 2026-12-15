@@ -657,7 +657,7 @@ tasks.matching {
 
 
 androidComponents.beforeVariants(androidComponents.selector().all()) {
-    if (stadeCoreAndroid && it.buildType != "debug") it.enable = false
+    if (stadeCoreAndroid && it.buildType !in setOf("debug", "release")) it.enable = false
 }
 
 dependencies {
