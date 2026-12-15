@@ -12,7 +12,9 @@ import dev.stade.crypto.platformPq
 import dev.stade.db.StadeDb
 import dev.stade.identity.LocalIdentity
 import dev.stade.identity.StadeId
+import dev.stade.group.GRP_JOIN_PREFIX
 import dev.stade.group.GRP_MSG_PREFIX
+import dev.stade.group.PendingJoinData
 import dev.stade.group.GroupManager
 import dev.stade.message.MessageManager
 import dev.stade.message.encodeProfileBody
@@ -50,6 +52,31 @@ private class InterruptibleDriver(private val delegate: SqlDriver) : SqlDriver b
         private set
     @Volatile var interrupted = false
         private set
+
+    @Volatile private var hideNextProcessedEnvelope = false
+
+    fun hideNextProcessedEnvelopeRead() {
+        hideNextProcessedEnvelope = true
+    }
+
+    override fun <R> executeQuery(
+        identifier: Int?,
+        sql: String,
+        mapper: (app.cash.sqldelight.db.SqlCursor) -> QueryResult<R>,
+        parameters: Int,
+        binders: (SqlPreparedStatement.() -> Unit)?
+    ): QueryResult<R> {
+        if (hideNextProcessedEnvelope && sql.contains("FROM ProcessedEnvelope WHERE messageId")) {
+            val processed = delegate.executeQuery(null, sql, { cursor ->
+                QueryResult.Value(cursor.next().value && (cursor.getLong(0) ?: 0L) > 0L)
+            }, parameters, binders).value
+            if (processed) {
+                hideNextProcessedEnvelope = false
+                return delegate.executeQuery(null, "SELECT 0", mapper, 0, null)
+            }
+        }
+        return delegate.executeQuery(identifier, sql, mapper, parameters, binders)
+    }
 
     fun interruptAt(statementStart: String, failure: () -> Throwable) {
         interruption = failure
@@ -89,13 +116,16 @@ private class ReceiveEnd(
     private val outbound: Channel<ByteArray>,
     private val inbound: Channel<ByteArray>,
     override val remoteAddress: String,
-    private val dropAcks: () -> Boolean = { false }
+    private val dropAcks: () -> Boolean = { false },
+    private val repeatMessages: () -> Boolean = { false }
 ) : dev.stade.transport.Connection {
     @Volatile var closed = false
     override suspend fun send(frame: ByteArray) {
         if (closed) throw IllegalStateException("closed")
-        if (dropAcks() && FrameCodec.decode(frame)?.type == RecordType.ACK) return
+        val type = FrameCodec.decode(frame)?.type
+        if (dropAcks() && type == RecordType.ACK) return
         outbound.send(frame)
+        if (repeatMessages() && (type == RecordType.MESSAGE || type == RecordType.MESSAGE_BIN)) outbound.send(frame)
     }
     override suspend fun receive(): ByteArray? = if (closed) null else inbound.receive()
     override suspend fun close() { closed = true }
@@ -155,6 +185,11 @@ private class ReceiveNode(val name: String) {
         openSession()
     }
 
+    fun pendingFollowUps(): Long =
+        driver.executeQuery(null, "SELECT COUNT(*) FROM PendingFollowUp", { cursor ->
+            QueryResult.Value(if (cursor.next().value) cursor.getLong(0) ?: 0L else 0L)
+        }, 0, null).value
+
     fun incoming(from: ReceiveNode): List<String> =
         db.stadeDbQueries.selectMessages(from.identity.id).executeAsList().filter { it.direction == "IN" }.map { it.body }
 
@@ -166,6 +201,7 @@ class ReceiveCommitAtomicityTest {
     private val alice = ReceiveNode("alice")
     private val bob = ReceiveNode("bob")
     @Volatile private var bobDropsAcks = false
+    @Volatile private var aliceRepeatsMessages = false
 
     @AfterTest
     fun tearDown() {
@@ -176,8 +212,8 @@ class ReceiveCommitAtomicityTest {
 
     private suspend fun connect(): List<Job> {
         val pipe = ReceivePipe()
-        val aliceEnd = ReceiveEnd(pipe.aToB, pipe.bToA, "tor://bob.onion:5901")
-        val bobEnd = ReceiveEnd(pipe.bToA, pipe.aToB, "tor://alice.onion:5901") { bobDropsAcks }
+        val aliceEnd = ReceiveEnd(pipe.aToB, pipe.bToA, "tor://bob.onion:5901", repeatMessages = { aliceRepeatsMessages })
+        val bobEnd = ReceiveEnd(pipe.bToA, pipe.aToB, "tor://alice.onion:5901", dropAcks = { bobDropsAcks })
         val jobs = listOf(
             scope.launch { alice.engine.handleConnection(alice.identity, aliceEnd, outbound = true) },
             scope.launch { bob.engine.handleConnection(bob.identity, bobEnd, outbound = false) }
@@ -338,5 +374,51 @@ class ReceiveCommitAtomicityTest {
         assertTrue(waitUntil { aliceOutboxForBob().isEmpty() }, "the retry must be acknowledged")
         assertEquals(listOf("synthetic message"), bob.incoming(alice), "the retry must not create a duplicate")
         disconnect(second)
+    }
+
+    private fun interruptedFollowUp(prepare: suspend () -> String, delivered: () -> Boolean) = runBlocking {
+        val first = connect()
+        val body = prepare()
+        bob.driver.interruptAt("INSERT INTO Outbox", sealedSession)
+        send(body)
+        assertTrue(waitUntil { bob.driver.interrupted }, "the receiver must reach the reply")
+        delay(300)
+        disconnect(first)
+
+        bob.lockAndUnlock()
+        val second = connect()
+        assertTrue(waitUntil { delivered() }, "a committed effect must still send its required reply")
+        disconnect(second)
+    }
+
+    @Test
+    fun lockAfterAJoinCommitsStillWelcomesTheJoiner() {
+        var groupId = ""
+        interruptedFollowUp({
+            val group = bob.groups.createGroup(bob.identity.id, bob.identity.id, "synthetic group")
+            groupId = group.id
+            alice.groups.storePendingJoin(bob.identity.id, PendingJoinData(group.id, group.name, group.inviteToken))
+            GRP_JOIN_PREFIX + group.id + ":" + group.inviteToken
+        }) { alice.groups.getGroup(groupId) != null }
+        assertTrue(bob.groups.isMember(groupId, alice.identity.id))
+        assertEquals(0L, bob.pendingFollowUps(), "a delivered reply must leave no pending work")
+    }
+
+    @Test
+    fun aDuplicateSeenAfterItsCommitIsAcknowledgedNotReportedAsUndecryptable() = runBlocking {
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        val watcher = scope.launch {
+            bob.engine.events.collect { if (it is SyncEngine.SyncEvent.DecryptFailed) failures.incrementAndGet() }
+        }
+        val first = connect()
+        aliceRepeatsMessages = true
+        bob.driver.hideNextProcessedEnvelopeRead()
+        send("synthetic message")
+        assertTrue(waitUntil { aliceOutboxForBob().isEmpty() }, "the message must be acknowledged")
+        delay(500)
+        assertEquals(listOf("synthetic message"), bob.incoming(alice), "the duplicate must not be stored twice")
+        assertEquals(0, failures.get(), "a duplicate of a committed envelope is not a decryption failure")
+        disconnect(first)
+        watcher.cancel()
     }
 }
