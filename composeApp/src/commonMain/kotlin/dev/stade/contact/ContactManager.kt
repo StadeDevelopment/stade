@@ -153,12 +153,16 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
     }
 
     fun delete(contactId: String) {
-        db.stadeDbQueries.deleteContact(contactId)
+        db.transaction {
+            db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
+            db.stadeDbQueries.deleteContact(contactId)
+        }
         removeConversationShortcut(ShortcutEntityKind.CONTACT, contactId)
     }
 
     fun purge(contactId: String) {
         db.transaction {
+            db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)
@@ -169,6 +173,7 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
 
     fun removeFromView(contactId: String) {
         db.transaction {
+            db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)

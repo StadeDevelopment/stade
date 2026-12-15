@@ -200,6 +200,7 @@ class AppContainer(
                 db.stadeDbQueries.wipeTransports()
                 db.stadeDbQueries.wipeKeyValue()
                 db.stadeDbQueries.wipeProcessedEnvelope()
+                db.stadeDbQueries.wipePendingFollowUps()
                 db.stadeDbQueries.wipeStickers()
                 db.stadeDbQueries.wipeStickerPacks()
                 db.stadeDbQueries.wipeReactions()

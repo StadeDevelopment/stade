@@ -95,6 +95,50 @@ CREATE TABLE ProcessedEnvelope (
 
 CREATE INDEX idxProcessedEnvelope ON ProcessedEnvelope(processedAt);
 
+CREATE TABLE PendingFollowUp (
+    id TEXT NOT NULL PRIMARY KEY,
+    ownerId TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    sourceContactId TEXT NOT NULL,
+    envelopeId TEXT NOT NULL,
+    targetContactId TEXT NOT NULL,
+    groupId TEXT,
+    messageId TEXT NOT NULL,
+    timestamp INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+CREATE INDEX idxPendingFollowUpOwner ON PendingFollowUp(ownerId, createdAt);
+
+insertPendingFollowUp:
+INSERT OR IGNORE INTO PendingFollowUp(id, ownerId, kind, sourceContactId, envelopeId, targetContactId, groupId, messageId, timestamp, body, createdAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectPendingFollowUps:
+SELECT * FROM PendingFollowUp WHERE ownerId = ? ORDER BY createdAt, id;
+
+deletePendingFollowUp:
+DELETE FROM PendingFollowUp WHERE id = ?;
+
+deletePendingFollowUpsForContact:
+DELETE FROM PendingFollowUp WHERE sourceContactId = :contactId OR targetContactId = :contactId;
+
+deletePendingFollowUpsForGroup:
+DELETE FROM PendingFollowUp WHERE groupId = ?;
+
+deletePendingFollowUpsForGroupMember:
+DELETE FROM PendingFollowUp WHERE groupId = ? AND targetContactId = ?;
+
+deletePendingFollowUpsForEnvelope:
+DELETE FROM PendingFollowUp WHERE envelopeId = ?;
+
+wipePendingFollowUps:
+DELETE FROM PendingFollowUp;
+
+outboxHoldsMessage:
+SELECT COUNT(*) FROM Outbox WHERE contactId = ? AND messageId = ?;
+
 selectAllIdentities:
 SELECT * FROM LocalIdentity;
 

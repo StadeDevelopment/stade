@@ -1,5 +1,6 @@
 package dev.stade.db
 
+import app.cash.sqldelight.TransacterImpl
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
@@ -66,6 +67,8 @@ internal fun convertPassphraseKeyToRawKey(dbFilePath: String, key: String) {
     }
 }
 
+private class SchemaUpgradeTransacter(driver: SqlDriver) : TransacterImpl(driver)
+
 internal object DesktopSchemaUpgrade {
 
     fun apply(driver: SqlDriver, fresh: Boolean) {
@@ -87,14 +90,17 @@ internal object DesktopSchemaUpgrade {
         }
 
         val migrated = runCatching {
-            StadeDb.Schema.migrate(driver, current, target)
+            SchemaUpgradeTransacter(driver).transaction {
+                StadeDb.Schema.migrate(driver, current, target)
+                driver.execute(null, "PRAGMA user_version = $target", 0)
+            }
         }.isSuccess
 
         if (!migrated) throw DatabaseSchemaException()
-        writeVersion(driver, target)
     }
 
     private fun inferVersion(driver: SqlDriver): Long = when {
+        hasColumn(driver, "StadeGroup", "membershipEpoch") && hasColumn(driver, "PendingFollowUp", "envelopeId") -> 6L
         hasColumn(driver, "StadeGroup", "membershipEpoch") -> 5L
         hasColumn(driver, "Contact", "bio") -> 3L
         hasColumn(driver, "Contact", "addresses") -> 2L

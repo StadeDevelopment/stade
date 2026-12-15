@@ -164,6 +164,7 @@ class GroupManager(
 
     fun deleteGroup(groupId: String) {
         db.transaction {
+            db.stadeDbQueries.deletePendingFollowUpsForGroup(groupId)
             db.stadeDbQueries.deleteGroupDeliveries(groupId)
             db.stadeDbQueries.deleteGroupMessages(groupId)
             db.stadeDbQueries.deleteGroupMembers(groupId)
@@ -175,7 +176,10 @@ class GroupManager(
     }
 
     fun removeMember(groupId: String, contactId: String) {
-        db.stadeDbQueries.deleteGroupMember(groupId, contactId)
+        db.transaction {
+            db.stadeDbQueries.deletePendingFollowUpsForGroupMember(groupId, contactId)
+            db.stadeDbQueries.deleteGroupMember(groupId, contactId)
+        }
     }
 
     fun kickMemberAsCreator(groupId: String, memberId: String): Long? {
@@ -223,6 +227,7 @@ class GroupManager(
         if (messageIds.isEmpty()) return
         db.transaction {
             messageIds.forEach { id ->
+                db.stadeDbQueries.deletePendingFollowUpsForEnvelope(id)
                 db.stadeDbQueries.deleteGroupMessageById(id)
             }
         }
@@ -230,6 +235,7 @@ class GroupManager(
 
     fun leaveGroupLocally(groupId: String) {
         db.transaction {
+            db.stadeDbQueries.deletePendingFollowUpsForGroup(groupId)
             db.stadeDbQueries.deleteGroupDeliveries(groupId)
             db.stadeDbQueries.deleteGroupMessages(groupId)
             db.stadeDbQueries.deleteGroupMembers(groupId)

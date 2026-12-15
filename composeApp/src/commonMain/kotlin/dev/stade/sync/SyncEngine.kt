@@ -94,6 +94,8 @@ internal const val STALE_SESSION_MS = 40_000L
 
 private val NO_FOLLOW_UP: suspend () -> Unit = {}
 
+private val ALREADY_PROCESSED: suspend () -> Unit = {}
+
 private fun followUp(action: suspend () -> Unit): suspend () -> Unit = action
 
 private class EnvelopeDeferred : RuntimeException()
@@ -472,6 +474,82 @@ class SyncEngine(
     }
 
     private val rosterPushedAhead = mutableSetOf<String>()
+    private val followUpDelivery = Mutex()
+
+    suspend fun deliverFollowUps(owner: LocalIdentity) {
+        if (retired) return
+        followUpDelivery.withLock {
+            val items = try {
+                outbox.pendingFollowUps(owner.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                return
+            }
+            for (item in items) {
+                if (retired) return
+                try {
+                    deliverFollowUp(owner, item)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    return
+                }
+            }
+        }
+    }
+
+    private fun followUpTarget(owner: LocalIdentity, item: PendingFollowUpItem): Contact? {
+        val kind = item.kind ?: return null
+        val target = contacts.get(item.targetContactId)?.takeIf { it.ownerId == owner.id } ?: return null
+        val groupId = item.groupId ?: return target.takeIf { kind == FollowUpKind.REPLY }
+        val groups = groupManager ?: return null
+        if (groups.getGroup(groupId)?.ownerId != owner.id) return null
+        if (!groups.isMember(groupId, target.id)) return null
+        if ((kind == FollowUpKind.RELAY || kind == FollowUpKind.RECEIPT) && target.groupProto < GROUP_PROTOCOL_VERSION) return null
+        return target
+    }
+
+    private suspend fun deliverFollowUp(owner: LocalIdentity, item: PendingFollowUpItem) {
+        val target = followUpTarget(owner, item)
+        if (target == null || outbox.holdsMessage(target.id, item.messageId)) {
+            outbox.discardFollowUp(item.id)
+            return
+        }
+        val groups = groupManager
+        if (item.kind == FollowUpKind.RELAY && groups != null && item.groupId != null) {
+            pushRosterAhead(owner, groups, target, item.groupId)
+        }
+        var encoded: ByteArray? = null
+        val sealed = ratchet.sealIfFits(owner, target, item.body.encodeToByteArray(), item.messageId, item.timestamp) { candidate ->
+            val frame = json.encodeToString(
+                MessagePayload.serializer(),
+                MessagePayload(item.messageId, item.timestamp, candidate)
+            ).encodeToByteArray()
+            encoded = frame
+            frame.size <= FrameCodec.MAX_LEN
+        }
+        val frame = encoded
+        if (sealed == null || frame == null) {
+            outbox.discardFollowUp(item.id)
+            _events.tryEmit(SyncEvent.SendFailed(target.id, I18n.current.sendBodyTooLarge))
+            return
+        }
+        outbox.enqueueFollowUp(item.id, target.id, item.messageId, frame)
+        sessionsLock.withLock { sessions[target.id] }?.notifyOutbox()
+    }
+
+    private suspend fun pushRosterAhead(owner: LocalIdentity, groups: GroupManager, member: Contact, groupId: String) {
+        if (!markRosterPushed(member.id, groupId)) return
+        val group = groups.getGroup(groupId) ?: return
+        val entries = groups.rosterSnapshot(owner, groupId, ::rosterEntryFromContact)
+        if (entries.isEmpty()) return
+        val body = groups.encodeRoster(owner, group.id, group.name, entries) ?: return
+        val msgId = Encoding.toHex(crypto.randomBytes(16))
+        runCatching {
+            queueOutgoing(owner, member, msgId, body, Clock.System.now().toEpochMilliseconds())
+        }
+    }
 
     private fun markRosterPushed(contactId: String, groupId: String): Boolean =
         synchronized(rosterPushedAhead) { rosterPushedAhead.add("$contactId|$groupId") }
@@ -675,6 +753,7 @@ class SyncEngine(
                 runCancellable { connection.close() }
                 return@coroutineScope
             }
+            launch { runCatching { deliverFollowUps(owner) } }
             val sender = launch { runSender(this@coroutineScope) }
             val receiver = launch { runReceiver(this@coroutineScope) }
             val pinger = launch { runPinger() }
@@ -844,15 +923,17 @@ class SyncEngine(
                     val saved = groups.saveIncomingGroupMessage(
                         frame.groupId, frame.messageId, frame.senderId, payload, frame.timestamp
                     )
-                    if (!saved) null else followUp {
-                        _events.tryEmit(SyncEvent.GroupMessageReceived(frame.groupId))
-                        if (contact.id != frame.senderId) sendDeliveryReceipt(groups, frame)
+                    if (!saved) null else {
+                        if (contact.id != frame.senderId) recordDeliveryReceipt(groups, frame, envelopeId)
+                        followUp { _events.tryEmit(SyncEvent.GroupMessageReceived(frame.groupId)) }
                     }
                 }
             }
-            return if (accepted == null) NO_FOLLOW_UP else followUp {
+            if (accepted == null) return NO_FOLLOW_UP
+            recordGroupRelay(groups, frame, rawFrame, envelopeId)
+            return followUp {
                 accepted()
-                relayGroupFrame(groups, frame, rawFrame)
+                deliverFollowUps(owner)
             }
         }
 
@@ -860,7 +941,19 @@ class SyncEngine(
             contacts.get(memberId)
                 ?.takeIf { it.ownerId == owner.id && it.groupProto >= GROUP_PROTOCOL_VERSION }
 
-        private suspend fun sendDeliveryReceipt(groups: GroupManager, frame: GroupFrame) {
+        private fun recordFollowUp(
+            kind: FollowUpKind,
+            envelopeId: String,
+            targetContactId: String,
+            groupId: String?,
+            body: String,
+            messageId: String = Encoding.toHex(crypto.randomBytes(16)),
+            timestamp: Long = Clock.System.now().toEpochMilliseconds()
+        ) {
+            outbox.recordFollowUp(owner.id, kind, contact.id, envelopeId, targetContactId, groupId, messageId, timestamp, body)
+        }
+
+        private fun recordDeliveryReceipt(groups: GroupManager, frame: GroupFrame, envelopeId: String) {
             val via = relayTarget(contact.id) ?: return
             val messageId = Encoding.toHex(crypto.randomBytes(16))
             val timestamp = Clock.System.now().toEpochMilliseconds()
@@ -868,10 +961,10 @@ class SyncEngine(
                 owner, frame.groupId, messageId, timestamp,
                 listOf(frame.senderId), GRP_ACT_RECEIPT + frame.messageId
             )
-            runCatching { queueOutgoing(owner, via, messageId, signed, timestamp) }
+            recordFollowUp(FollowUpKind.RECEIPT, envelopeId, via.id, frame.groupId, signed, messageId, timestamp)
         }
 
-        private suspend fun relayGroupFrame(groups: GroupManager, frame: GroupFrame, rawFrame: String) {
+        private fun recordGroupRelay(groups: GroupManager, frame: GroupFrame, rawFrame: String, envelopeId: String) {
             if (frame.needsRelayTo.isEmpty()) return
             val members = groups.getMembers(frame.groupId)
             val skip = setOf(owner.stadeId, contact.id, frame.senderId)
@@ -881,20 +974,7 @@ class SyncEngine(
             val targets = if (reachable.size == pending.size) reachable else members.filter { it !in skip }
             for (memberId in targets) {
                 val member = relayTarget(memberId) ?: continue
-                pushRosterAhead(groups, member, frame.groupId)
-                runCatching { queueOutgoing(owner, member, frame.messageId, rawFrame, frame.timestamp) }
-            }
-        }
-
-        private suspend fun pushRosterAhead(groups: GroupManager, member: Contact, groupId: String) {
-            if (!markRosterPushed(member.id, groupId)) return
-            val group = groups.getGroup(groupId) ?: return
-            val entries = groups.rosterSnapshot(owner, groupId, ::rosterEntryFromContact)
-            if (entries.isEmpty()) return
-            val body = groups.encodeRoster(owner, group.id, group.name, entries) ?: return
-            val msgId = Encoding.toHex(crypto.randomBytes(16))
-            runCatching {
-                queueOutgoing(owner, member, msgId, body, Clock.System.now().toEpochMilliseconds())
+                recordFollowUp(FollowUpKind.RELAY, envelopeId, member.id, frame.groupId, rawFrame, frame.messageId, frame.timestamp)
             }
         }
 
@@ -907,16 +987,9 @@ class SyncEngine(
             return messages.saveIncoming(payload.messageId, contact.id, tag?.innerBody ?: bodyStr, payload.timestamp, tag?.sessionId)
         }
 
-        private fun sealedReply(body: String): suspend () -> Unit = followUp {
-            runCatching {
-                val msgId = Encoding.toHex(crypto.randomBytes(16))
-                val ts = Clock.System.now().toEpochMilliseconds()
-                val sealed = ratchet.seal(owner, contact, body.encodeToByteArray(), msgId, ts)
-                val mp = MessagePayload(msgId, ts, sealed)
-                val frame = json.encodeToString(MessagePayload.serializer(), mp).encodeToByteArray()
-                outbox.enqueue(contact.id, msgId, frame)
-                outboxSignal.tryEmit(Unit)
-            }
+        private fun durableReply(envelopeId: String, body: String): suspend () -> Unit {
+            recordFollowUp(FollowUpKind.REPLY, envelopeId, contact.id, null, body)
+            return followUp { deliverFollowUps(owner) }
         }
 
         private fun isReleasableStadiumContact(stadiums: StadiumManager): Boolean {
@@ -1028,15 +1101,11 @@ class SyncEngine(
                         val others = groups.getMembers(joinedGroupId).filter { it != contact.id }
                             .mapNotNull { memberId -> contacts.get(memberId)?.takeIf { it.ownerId == owner.id } }
                             .map { member -> member to (if (rosterBody != null && member.groupProto >= GROUP_PROTOCOL_VERSION) rosterBody else welcomeBody) }
-                        val replyToJoiner = sealedReply(joinerBody)
-                        followUp {
-                            replyToJoiner()
-                            val ts2 = Clock.System.now().toEpochMilliseconds()
-                            for ((member, body) in others) {
-                                val msgId2 = Encoding.toHex(crypto.randomBytes(16))
-                                runCatching { queueOutgoing(owner, member, msgId2, body, ts2) }
-                            }
+                        recordFollowUp(FollowUpKind.REPLY, payload.messageId, contact.id, joinedGroupId, joinerBody)
+                        for ((member, body) in others) {
+                            recordFollowUp(FollowUpKind.ROSTER, payload.messageId, member.id, joinedGroupId, body)
                         }
+                        followUp { deliverFollowUps(owner) }
                     }
                 }
                 groups != null && bodyStr.startsWith(GRP_WELCOME_PREFIX) -> {
@@ -1060,7 +1129,7 @@ class SyncEngine(
                         true
                     }
                     if (parsed == null || !stored) NO_FOLLOW_UP else {
-                        val joinRequest = sealedReply("$GRP_JOIN_PREFIX${parsed.groupId}:${parsed.inviteToken}")
+                        val joinRequest = durableReply(payload.messageId, "$GRP_JOIN_PREFIX${parsed.groupId}:${parsed.inviteToken}")
                         followUp {
                             joinRequest()
                             _events.tryEmit(SyncEvent.GroupInviteReceived(parsed.groupId, parsed.groupName))
@@ -1083,7 +1152,7 @@ class SyncEngine(
                         ?: NO_FOLLOW_UP
                 }
                 stadiums != null && bodyStr.startsWith(STD_JOIN_PREFIX) -> {
-                    stadiums.handleJoinRequest(contact.id, bodyStr)?.let(::sealedReply) ?: NO_FOLLOW_UP
+                    stadiums.handleJoinRequest(contact.id, bodyStr)?.let { durableReply(payload.messageId, it) } ?: NO_FOLLOW_UP
                 }
                 stadiums != null && bodyStr.startsWith(STD_WELCOME_PREFIX) -> {
                     stadiums.handleStadiumWelcome(owner.id, contact.id, bodyStr)
@@ -1108,7 +1177,7 @@ class SyncEngine(
                     else followUp { _events.tryEmit(SyncEvent.StadiumInviteReceived(bodyStr.removePrefix(STD_INV_PREFIX))) }
                 }
                 stadiums != null && bodyStr.startsWith(STD_COUNT_REQUEST_PREFIX) -> {
-                    stadiums.handleCountRequest(contact.id, bodyStr)?.let(::sealedReply) ?: NO_FOLLOW_UP
+                    stadiums.handleCountRequest(contact.id, bodyStr)?.let { durableReply(payload.messageId, it) } ?: NO_FOLLOW_UP
                 }
                 stadiums != null && bodyStr.startsWith(STD_COUNT_PREFIX) -> {
                     stadiums.handleCountUpdate(contact.id, bodyStr)
@@ -1154,6 +1223,14 @@ class SyncEngine(
             return if (!stored) NO_FOLLOW_UP else followUp { _events.tryEmit(SyncEvent.StadiumMessageReceived(stadiumId)) }
         }
 
+        private suspend fun acknowledgeDuplicate(messageId: String) {
+            runCatching { deliverFollowUps(owner) }
+            val ack = AckPayload(messageId)
+            runCatching {
+                sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.ACK, json.encodeToString(AckPayload.serializer(), ack).encodeToByteArray())))
+            }
+        }
+
         private suspend fun handleRecord(record: SyncRecord) {
             when (record.type) {
                 RecordType.MESSAGE, RecordType.MESSAGE_BIN -> {
@@ -1164,20 +1241,22 @@ class SyncEngine(
                         }.getOrNull()
                     ) ?: return
                     if (messages.isEnvelopeProcessed(payload.messageId, contact.id)) {
-                        val ack = AckPayload(payload.messageId)
-                        runCatching {
-                            sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.ACK, json.encodeToString(AckPayload.serializer(), ack).encodeToByteArray())))
-                        }
+                        acknowledgeDuplicate(payload.messageId)
                         return
                     }
                     val followUp = try {
                         vanish.withLock(contact.id) {
+                            if (messages.isEnvelopeProcessed(payload.messageId, contact.id)) return@withLock ALREADY_PROCESSED
                             ratchet.open(owner, contact, payload.ratchetFrame, payload.messageId, payload.timestamp) { plain ->
                                 messages.markEnvelopeProcessed(payload.messageId, contact.id, Clock.System.now().toEpochMilliseconds())
                                 applyBodyLocked(payload, plain.decodeToString())
                             }
                         }
                     } catch (_: EnvelopeDeferred) {
+                        return
+                    }
+                    if (followUp === ALREADY_PROCESSED) {
+                        acknowledgeDuplicate(payload.messageId)
                         return
                     }
                     if (followUp == null) {

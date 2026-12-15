@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS PendingFollowUp (
+    id TEXT NOT NULL PRIMARY KEY,
+    ownerId TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    sourceContactId TEXT NOT NULL,
+    envelopeId TEXT NOT NULL,
+    targetContactId TEXT NOT NULL,
+    groupId TEXT,
+    messageId TEXT NOT NULL,
+    timestamp INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idxPendingFollowUpOwner ON PendingFollowUp(ownerId, createdAt);
