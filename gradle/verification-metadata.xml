@@ -4626,5 +4626,40 @@
         <sha256 value="51b731e5cff121efd6d320f4a801cd616869c5bed4e9c0e353b29060b1d2355f" origin="D2-b build-only release lint; PGP 34441E504A937F43EB0DAEF96A65176A0FB1CD0B" />
       </artifact>
     </component>
+    <component group="org.apache.commons" name="commons-parent" version="35">
+      <artifact name="commons-parent-35.pom">
+        <sha256 value="7098a1ab8336ecd4c9dc21cbbcac869f82c66f64b8ac4f7988d41b4fcb44e49a" origin="D2-c build-only release lint metadata; PGP 2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB" />
+      </artifact>
+    </component>
+    <component group="org.apache" name="apache" version="15">
+      <artifact name="apache-15.pom">
+        <sha256 value="36c2f2f979ac67b450c0cb480e4e9baf6b40f3a681f22ba9692287d1139ad494" origin="D2-c build-only release lint metadata; PGP 6BDACA2C0493CCA133B372D09C4F7E9D98B1CC53" />
+      </artifact>
+    </component>
+    <component group="com.google.guava" name="guava" version="18.0">
+      <artifact name="guava-18.0.pom">
+        <sha256 value="e743d61d76f76b5dc060d6f7914fdd41c4418b3529062556920116a716719836" origin="D2-c build-only release lint metadata; PGP 694621A7227D8D5289699830ABE9F3126BB741C1" />
+      </artifact>
+    </component>
+    <component group="com.google.guava" name="guava-parent" version="18.0">
+      <artifact name="guava-parent-18.0.pom">
+        <sha256 value="a4accc8895e757f6a33f087e4fd0b661c5638ffe5e0728f298efe7d80551b166" origin="D2-c build-only release lint metadata; PGP 694621A7227D8D5289699830ABE9F3126BB741C1" />
+      </artifact>
+    </component>
+    <component group="org.apache.httpcomponents" name="httpcore" version="4.4.10">
+      <artifact name="httpcore-4.4.10.pom">
+        <sha256 value="c5c12066df2b3b88a89a2c8602b81ea9a61627e976e5129eea1899ebbaea392b" origin="D2-c build-only release lint metadata; PGP 0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5" />
+      </artifact>
+    </component>
+    <component group="org.apache.httpcomponents" name="httpcomponents-core" version="4.4.10">
+      <artifact name="httpcomponents-core-4.4.10.pom">
+        <sha256 value="61e9427d4be326c307a7f16ba828d1cb3b14713c9b04fc8ba992a58f376c3136" origin="D2-c build-only release lint metadata; PGP 0785B3EFF60B1B1BEA94E0BB7C25280EAE63EBE5" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="2.0.0">
+      <artifact name="kotlin-stdlib-2.0.0.module">
+        <sha256 value="64f96ea8e7b9896731052241ffd3a265f8274d761e5fe9dc088ac45b31718341" origin="D2-c build-only release lint metadata; PGP 6F538074CCEBF35F28AF9B066A0975F8B1127B83" />
+      </artifact>
+    </component>
   </components>
 </verification-metadata>
