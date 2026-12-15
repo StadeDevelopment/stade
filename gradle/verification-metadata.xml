@@ -1200,6 +1200,9 @@
       <artifact name="android-driver-2.0.2-debug.aar">
         <sha256 value="c48e51bd283a83dbe8e25c87677ef5bad6d722c5cebaea47765c58afe4a18420" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
+      <artifact name="android-driver-2.0.2-release.aar">
+        <sha256 value="5291d833dd8ce313ff4b6c65ea55a2db5dfbaed9c3b0fc51da68c5c3fd0c5686" origin="Pinned by android-driver-2.0.2.module releaseVariantMavenRuntimePublication; release-only exact approval D1" />
+      </artifact>
       <artifact name="android-driver-2.0.2.module">
         <sha256 value="a3fde4e1b9443342aaff749eb823b1777a21f18a9ad2888425a7b8d7a6b8c171" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
       </artifact>
