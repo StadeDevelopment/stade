@@ -167,3 +167,34 @@
 -dontwarn java.lang.ProcessHandle
 -dontwarn java.lang.ProcessHandle$Info
 
+
+-keep class com.sun.jna.Callback { *; }
+-keep class com.sun.jna.Callback$UncaughtExceptionHandler { *; }
+-keep class com.sun.jna.CallbackReference { *; }
+-keep class com.sun.jna.CallbackReference$AttachOptions { *; }
+-keep class com.sun.jna.FromNativeConverter { *; }
+-keep class com.sun.jna.IntegerType { *; }
+-keep class com.sun.jna.JNIEnv { *; }
+-keep class com.sun.jna.LastErrorException { *; }
+-keep class com.sun.jna.Native { *; }
+-keep class com.sun.jna.Native$ffi_callback { *; }
+-keep class com.sun.jna.NativeMapped { *; }
+-keep class com.sun.jna.Pointer { *; }
+-keep class com.sun.jna.PointerType { *; }
+-keep class com.sun.jna.Structure { *; }
+-keep class com.sun.jna.Structure$ByValue { *; }
+-keep class com.sun.jna.Structure$FFIType$FFITypes { *; }
+-keep class com.sun.jna.ToNativeConverter { *; }
+-keep class com.sun.jna.WString { *; }
+-keep @interface com.sun.jna.Structure$FieldOrder
+-keep,allowobfuscation,allowshrinking @com.sun.jna.Structure$FieldOrder class *
+-keepclassmembers class * extends com.sun.jna.Structure {
+    public <fields>;
+    public <init>();
+}
+-keepclassmembers interface * extends com.sun.jna.Callback {
+    <methods>;
+}
+-keepclassmembers class * implements com.sun.jna.Callback {
+    <methods>;
+}
