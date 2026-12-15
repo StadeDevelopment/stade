@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <issue id="NewApi">
+        <ignore path="**/generated/kotlin/dev/stade/core/stade_core_ffi.kt" />
+    </issue>
+</lint>

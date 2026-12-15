@@ -5,6 +5,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.widget.ImageView
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,14 +29,23 @@ actual fun AnimatedImage(
     contentScale: ContentScale
 ) {
     val key = AnimationFrames(bytes)
-    val playable = remember(key) {
-        isAnimatedBytes(bytes) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-    }
-    if (!playable) {
+    val animated = remember(key) { isAnimatedBytes(bytes) }
+    if (!animated || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
         StaticImageBytes(bytes, contentDescription, modifier, contentScale)
         return
     }
+    DecodedAnimatedImage(bytes, key, contentDescription, modifier, contentScale)
+}
 
+@RequiresApi(Build.VERSION_CODES.P)
+@Composable
+private fun DecodedAnimatedImage(
+    bytes: ByteArray,
+    key: AnimationFrames,
+    contentDescription: String?,
+    modifier: Modifier,
+    contentScale: ContentScale
+) {
     var drawable by remember(key) { mutableStateOf<Drawable?>(null) }
     var failed by remember(key) { mutableStateOf(false) }
 
