@@ -31,9 +31,12 @@ class RealTorControlProtocolTest {
         val path = System.getProperty("stade.realTor.executable")
         assumeTrue("the pinned Tor binary is only provided by the strict real Tor profile", path != null)
         val executable = File(checkNotNull(path))
-        assertEquals(pinnedExecutableSha256, System.getProperty("stade.realTor.sha256"))
-        assertEquals(pinnedExecutableSha256, sha256(executable), "the Tor binary must match the pinned release")
-        assertEquals(pinnedLibeventSha256, sha256(File(executable.parentFile, "libevent-2.1.7.dylib")))
+        assertEquals(pinnedExecutableSha256, System.getProperty("stade.realTor.sha256"), "the runner must attest the pinned release")
+        val signedSha256 = assertNotNull(System.getProperty("stade.realTor.signedSha256"))
+        val signedLibeventSha256 = assertNotNull(System.getProperty("stade.realTor.signedLibeventSha256"))
+        assertTrue(signedSha256 != pinnedExecutableSha256 && signedLibeventSha256 != pinnedLibeventSha256)
+        assertEquals(signedSha256, sha256(executable), "the Tor binary must be the attested ad hoc signed copy")
+        assertEquals(signedLibeventSha256, sha256(File(executable.parentFile, "libevent-2.1.7.dylib")))
         return executable
     }
 
