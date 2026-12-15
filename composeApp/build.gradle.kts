@@ -517,8 +517,8 @@ tasks.matching { it.name == "desktopProcessResources" || it.name == "jvmProcessR
 }
 
 val desktopTorPlatformKey: String = run {
-    val osName = System.getProperty("os.name").lowercase(java.util.Locale.ROOT)
-    val archName = System.getProperty("os.arch").lowercase(java.util.Locale.ROOT)
+    val osName = System.getProperty("os.name").lowercase()
+    val archName = System.getProperty("os.arch").lowercase()
     val osKey = when {
         osName.contains("win") -> "windows"
         osName.contains("mac") || osName.contains("darwin") -> "macos"
