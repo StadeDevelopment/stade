@@ -17,8 +17,15 @@ class LargeFrameOverSocketTest {
         ByteArray(size) { ((it * 37) and 0xff).toByte() }
 
     private suspend fun roundTrip(scope: kotlinx.coroutines.CoroutineScope, size: Int): ByteArray? {
-        val port = 45_900 + (size % 40)
-        val transport = LanTransport(nodeId = "frame-test", tcpPort = port, discoveryPort = port + 500)
+        val port = LoopbackTestPorts.CONNECTABLE
+        val transport = LanTransport(
+            nodeId = "frame-test",
+            tcpPort = port,
+            discoveryPort = LoopbackTestPorts.BIND_ONLY,
+            bindHost = LoopbackTestPorts.HOST,
+            discoveryEnabled = false,
+            portAttempts = 1
+        )
         val accepted = CompletableDeferred<Connection>()
         try {
             transport.start { conn -> accepted.complete(conn) }
@@ -28,8 +35,8 @@ class LargeFrameOverSocketTest {
             }
             assertNotNull(info, "the listener must come up")
 
-            val bound = Regex(":(\\d+)").find(info.message)?.groupValues?.get(1)?.toInt() ?: port
-            val client = withTimeoutOrNull(10_000) { transport.connect("lan://127.0.0.1:$bound") }
+            assertTrue(info.running, "the listener must bind the fixed loopback port")
+            val client = withTimeoutOrNull(10_000) { transport.connect("lan://${LoopbackTestPorts.HOST}:$port") }
             assertNotNull(client, "the client must connect to the listener")
 
             val payload = frameOf(size)

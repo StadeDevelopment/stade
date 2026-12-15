@@ -25,7 +25,8 @@ class EmbeddedTorManager(
     private val pidProvider: () -> Long = { currentPid() },
     private val onionKeyPublication: OnionKeyPublication = OnionKeyPublication.forRuntime(),
     private val elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000L },
-    private val scheduleDeadlineCheck: (Long) -> Unit = {}
+    private val scheduleDeadlineCheck: (Long) -> Unit = {},
+    private val portProvider: (TorPortRole) -> Int = { pickFreePort() }
 ) : EmbeddedTorRuntime {
 
     private val mutex = Mutex()
@@ -95,9 +96,9 @@ class EmbeddedTorManager(
     private fun bootInternal(localPort: Int, bridges: TorBridgeConfig): TorReady {
         status.value = TorStatus.Bootstrapping(0, "preparing")
         val layout = layoutProvider()
-        val socks = pickFreePort()
-        val ctrl = pickFreePort()
-        val localTarget = if (localPort > 0) localPort else pickFreePort()
+        val socks = portProvider(TorPortRole.SOCKS)
+        val ctrl = portProvider(TorPortRole.CONTROL)
+        val localTarget = if (localPort > 0) localPort else portProvider(TorPortRole.ONION_TARGET)
         val bridgeLines = if (bridges.enabled) bridges.allLines() else emptyList()
         if (bridges.enabled && bridgeLines.isNotEmpty() && layout.obfs4Executable == null) {
             error("Bridge support requested but the obfs4 (lyrebird) binary was not found")
@@ -360,13 +361,15 @@ class EmbeddedTorManager(
         throw IllegalStateException("Tor control port did not open: ${last?.message}")
     }
 
-    private fun pickFreePort(): Int {
-        ServerSocket(0).use { return it.localPort }
-    }
-
     private companion object {
         const val MAX_LOG_BYTES = 2L * 1024 * 1024
     }
+}
+
+enum class TorPortRole { SOCKS, CONTROL, ONION_TARGET }
+
+private fun pickFreePort(): Int {
+    ServerSocket(0).use { return it.localPort }
 }
 
 private fun currentPid(): Long = runCatching {

@@ -1,5 +1,6 @@
 package dev.stade.transport.tor
 
+import dev.stade.transport.LoopbackTestPorts
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
@@ -36,7 +37,8 @@ class EmbeddedTorOnionKeyLifecycleTest {
     }
 
     private fun manager(root: File, layout: () -> TorLayout, publication: OnionKeyPublication, protection: OnionKeyProtection) =
-        EmbeddedTorManager(root, layoutProvider = layout, onionKeyProtection = protection, pidProvider = { 0L }, onionKeyPublication = publication)
+        EmbeddedTorManager(root, layoutProvider = layout, onionKeyProtection = protection, pidProvider = { 0L }, onionKeyPublication = publication,
+            portProvider = LoopbackTestPorts::tor)
 
     @Test
     fun serviceStartsWithANewKeyAndRestartsWithTheSameIdentity() = OnionKeyPublication.entries.forEach { publication ->
@@ -112,7 +114,8 @@ class EmbeddedTorOnionKeyLifecycleTest {
         runBlocking {
             withTimeout(60_000) {
                 val runtime = EmbeddedTorManager(root, layoutProvider = layout,
-                    onionKeyProtection = SyntheticReversibleProtection(), pidProvider = { 0L })
+                    onionKeyProtection = SyntheticReversibleProtection(), pidProvider = { 0L },
+                    portProvider = LoopbackTestPorts::tor)
                 val first = TorLease()
                 val next = TorLease()
                 try {

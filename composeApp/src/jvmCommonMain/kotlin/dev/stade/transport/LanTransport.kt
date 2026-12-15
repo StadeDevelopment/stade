@@ -32,7 +32,10 @@ import java.net.NetworkInterface
 class LanTransport(
     private val nodeId: String,
     private val tcpPort: Int = 5901,
-    private val discoveryPort: Int = 5902
+    private val discoveryPort: Int = 5902,
+    private val bindHost: String = "0.0.0.0",
+    private val discoveryEnabled: Boolean = true,
+    private val portAttempts: Int = 10
 ) : BaseTransport(TransportType.LAN, "LAN"), DiscoverableTransport {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + backgroundFailures)
@@ -48,13 +51,14 @@ class LanTransport(
         if (state.value.running) return@withLock
         val lanIps = allLocalIpv4()
         var lastErr: Throwable? = null
-        for (candidate in tcpPort..(tcpPort + 9)) {
+        val lastCandidate = tcpPort + maxOf(1, portAttempts) - 1
+        for (candidate in tcpPort..lastCandidate) {
             try {
-                val s = aSocket(selector).tcp().bind(hostname = "0.0.0.0", port = candidate) { reuseAddress = true }
+                val s = aSocket(selector).tcp().bind(hostname = bindHost, port = candidate) { reuseAddress = true }
                 server = s
                 actualPort = candidate
                 val msg = buildString {
-                    if (lanIps.isEmpty()) append("0.0.0.0:$candidate")
+                    if (lanIps.isEmpty()) append("$bindHost:$candidate")
                     else append(lanIps.joinToString(", ") { "$it:$candidate" })
                     if (candidate != tcpPort) append(I18n.current.lanPortFallbackSuffix(tcpPort))
                 }
@@ -64,7 +68,7 @@ class LanTransport(
                     message = msg
                 )
                 scope.launch { runAccept(s, handler) }
-                scope.launch { discovery.start() }
+                if (discoveryEnabled) scope.launch { discovery.start() }
                 return@withLock
             } catch (e: Throwable) {
                 lastErr = e
@@ -72,7 +76,7 @@ class LanTransport(
             }
         }
         state.value = TransportInfo(type, "LAN", available = false, running = false,
-            message = I18n.current.lanNoFreePort(tcpPort, tcpPort + 9, lastErr?.message ?: ""))
+            message = I18n.current.lanNoFreePort(tcpPort, lastCandidate, lastErr?.message ?: ""))
     }
 
     override suspend fun stop() = mutex.withLock {
