@@ -4398,6 +4398,9 @@
       </artifact>
     </component>
     <component group="org.junit" name="junit-bom" version="5.10.2">
+      <artifact name="junit-bom-5.10.2.module">
+        <sha256 value="de23b114b3e4119a8fe6eb17bed5a3852816698bace67071579d6d927ebb080a" origin="D4-B metadata; PGP FF6E2C001948C5F2F38B0CC385911F425EC61B51" />
+      </artifact>
       <artifact name="junit-bom-5.10.2.pom">
         <sha256 value="169dd904a4b0f6520cffe658cc62292bfe9f3c14a989fa92120724cde43a9968" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
@@ -4659,6 +4662,37 @@
     <component group="org.jetbrains.kotlin" name="kotlin-stdlib" version="2.0.0">
       <artifact name="kotlin-stdlib-2.0.0.module">
         <sha256 value="64f96ea8e7b9896731052241ffd3a265f8274d761e5fe9dc088ac45b31718341" origin="D2-c build-only release lint metadata; PGP 6F538074CCEBF35F28AF9B066A0975F8B1127B83" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.skiko" name="skiko-awt-runtime-linux-x64" version="0.8.18">
+      <artifact name="skiko-awt-runtime-linux-x64-0.8.18.pom">
+        <sha256 value="ff93892e07b6c8de5cbe2931a274efe3bbe1ad6e4c1e488c86b6ce53ace5c079" origin="D4-B metadata; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+      <artifact name="skiko-awt-runtime-linux-x64-0.8.18.jar">
+        <sha256 value="8d63d92c66cf94fb6a8b1528090039d7341fa28a506f1df1132b5b4bb4adfdd2" origin="D4-A desktop runtime native; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.skiko" name="skiko-awt-runtime-windows-x64" version="0.8.18">
+      <artifact name="skiko-awt-runtime-windows-x64-0.8.18.pom">
+        <sha256 value="cf00d9357bcbe3ced99a17178f7f414cbfb6f033937953133d15dc81722d4f78" origin="D4-B metadata; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+      <artifact name="skiko-awt-runtime-windows-x64-0.8.18.jar">
+        <sha256 value="509f298a3bc7db4aa7d8b8f750b7339bca681c4247051d02790b036cc145c84f" origin="D4-A desktop runtime native; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.desktop" name="desktop-jvm-linux-x64" version="1.7.1">
+      <artifact name="desktop-jvm-linux-x64-1.7.1.pom">
+        <sha256 value="8f76fb4ef72c823f3753903cd90c8b55191e62d64939d76ef5514bb5b233cf95" origin="D4-B metadata; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.compose.desktop" name="desktop-jvm-windows-x64" version="1.7.1">
+      <artifact name="desktop-jvm-windows-x64-1.7.1.pom">
+        <sha256 value="306cfe157f8e8c3970e645343fbea64cd0e5b862b208fc556b90c6e30e8060a7" origin="D4-B metadata; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+    </component>
+    <component group="com.google.guava" name="guava-parent" version="33.3.1-jre">
+      <artifact name="guava-parent-33.3.1-jre.pom">
+        <sha256 value="55441db27e8869dfefe053059bdf478bdc7e95585642bf391f0023345fd56287" origin="D4-B metadata; PGP BDB5FA4FE719D787FB3D3197F6D4A1D411E9D1AE" />
       </artifact>
     </component>
   </components>
