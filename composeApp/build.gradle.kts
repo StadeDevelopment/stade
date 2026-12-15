@@ -266,10 +266,12 @@ android {
                 "proguard-rules.pro"
             )
             val ksPath = localProps.getProperty("keystore.path")
-            signingConfig = if (ksPath != null) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            val unsignedRelease = providers.gradleProperty("stade.unsignedRelease")
+                .orNull?.equals("true", ignoreCase = true) == true
+            signingConfig = when {
+                ksPath != null -> signingConfigs.getByName("release")
+                unsignedRelease -> null
+                else -> signingConfigs.getByName("debug")
             }
         }
         debug {
@@ -522,12 +524,23 @@ val allowDebugSignedRelease: Boolean = providers
     .gradleProperty("stade.allowDebugSignedRelease")
     .orNull?.equals("true", ignoreCase = true) == true
 
+val unsignedReleaseRequested: Boolean = providers
+    .gradleProperty("stade.unsignedRelease")
+    .orNull?.equals("true", ignoreCase = true) == true
+
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     doFirst {
-        if (!releaseKeystoreConfigured && !allowDebugSignedRelease) {
+        if (unsignedReleaseRequested && (releaseKeystoreConfigured || allowDebugSignedRelease)) {
+            throw GradleException(
+                "An unsigned release build cannot also use a release keystore or the debug " +
+                    "certificate. Remove keystore.path or -Pstade.allowDebugSignedRelease."
+            )
+        }
+        if (!releaseKeystoreConfigured && !allowDebugSignedRelease && !unsignedReleaseRequested) {
             throw GradleException(
                 "No release keystore configured, so this build would be signed with the debug " +
-                    "certificate. Set keystore.path in local.properties, or pass " +
+                    "certificate. Set keystore.path in local.properties, pass " +
+                    "-Pstade.unsignedRelease=true for an unsigned build to sign separately, or pass " +
                     "-Pstade.allowDebugSignedRelease=true for a throwaway build."
             )
         }
