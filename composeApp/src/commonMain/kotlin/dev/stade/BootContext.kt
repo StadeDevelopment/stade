@@ -2,7 +2,7 @@ package dev.stade
 
 import dev.stade.db.DriverFactory
 import dev.stade.db.StadeDb
-import dev.stade.security.SessionTimeout
+import dev.stade.security.BackgroundLockPolicy
 import dev.stade.security.Vault
 import dev.stade.transport.TransportPlugin
 import kotlinx.coroutines.runBlocking
@@ -11,47 +11,31 @@ class BootContext(
     val vault: Vault,
     val driverFactory: DriverFactory,
     val transportFactory: (StadeDb) -> List<TransportPlugin>,
-    val onContainerCreated: (AppContainer) -> Unit = {}
+    val onContainerCreated: (AppContainer) -> Unit = {},
+    elapsedMillis: () -> Long = vault::nowMillis
 ) {
     private val lock = Any()
     private var active: AppContainer? = null
 
-    @Volatile private var uiUnlocked = false
-    @Volatile private var leftForegroundAtMillis = 0L
+    private val backgroundLock = BackgroundLockPolicy(elapsedMillis) { vault.sessionTimeoutSeconds() }
 
-    fun markUnlocked() {
-        uiUnlocked = true
-        leftForegroundAtMillis = 0L
-    }
+    fun markUnlocked() = backgroundLock.unlocked()
 
-    fun markLocked() {
-        uiUnlocked = false
-        leftForegroundAtMillis = 0L
-    }
+    fun markLocked() = backgroundLock.locked()
 
     fun noteLeftForeground() {
-        if (uiUnlocked && leftForegroundAtMillis == 0L) {
-            leftForegroundAtMillis = vault.nowMillis()
-        }
+        backgroundLock.enteredBackground()
     }
 
-    fun resolveUnlocked(): Boolean {
-        if (!uiUnlocked) return false
-        val left = leftForegroundAtMillis
-        if (left == 0L) return true
-        val timeout = vault.sessionTimeoutSeconds()
-        val expired = when (timeout) {
-            SessionTimeout.NEVER -> false
-            SessionTimeout.IMMEDIATE -> true
-            else -> vault.nowMillis() - left >= timeout.toLong() * 1000L
-        }
-        if (expired) {
-            markLocked()
-            return false
-        }
-        leftForegroundAtMillis = 0L
-        return true
-    }
+    fun enteredBackground(): BackgroundLockPolicy.Plan = backgroundLock.enteredBackground()
+
+    fun checkBackgroundDeadline(generation: Long): BackgroundLockPolicy.Deadline = backgroundLock.checkDeadline(generation)
+
+    fun allowExternalActivity(ttlMillis: Long = EXTERNAL_ACTIVITY_TTL_MILLIS) = backgroundLock.allowExternalActivity(ttlMillis)
+
+    fun resolveUnlocked(): Boolean = backgroundLock.returnedToForeground()
+
+    fun foregroundLockDue(): Boolean = backgroundLock.foregroundLockDue()
 
     suspend fun lockDown() {
         val target = synchronized(lock) { active }
@@ -113,3 +97,5 @@ class BootContext(
         }
     }
 }
+
+const val EXTERNAL_ACTIVITY_TTL_MILLIS = 120_000L

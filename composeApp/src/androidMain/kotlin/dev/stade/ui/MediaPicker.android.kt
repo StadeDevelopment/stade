@@ -53,6 +53,7 @@ actual fun rememberMediaPickerLauncher(
         ActivityResultContracts.PickVisualMedia.ImageAndVideo
     }
     return MediaPickerLauncher {
+        dev.stade.allowAppStartedExternalActivity()
         launcher.launch(PickVisualMediaRequest(mediaType))
     }
 }

@@ -74,7 +74,7 @@ class BackgroundLockPolicyTest {
         val second = assertIs<BackgroundLockPolicy.Plan.LockAt>(policy.enteredBackground())
         now += 59_500
         assertEquals(BackgroundLockPolicy.Deadline.Stale, policy.checkDeadline(first.generation))
-        assertEquals(BackgroundLockPolicy.Deadline.NotYet(1_500), policy.checkDeadline(second.generation))
+        assertEquals(BackgroundLockPolicy.Deadline.NotYet(500), policy.checkDeadline(second.generation))
         assertTrue(policy.isUnlocked())
     }
 
@@ -156,5 +156,21 @@ class BackgroundLockPolicyTest {
         now += 60_000
         assertEquals(BackgroundLockPolicy.Deadline.Stale, policy.checkDeadline(plan.generation))
         assertTrue(policy.isUnlocked())
+    }
+
+    @Test
+    fun onlyAnUnlockedSessionCanBeDueForAForegroundLock() {
+        val idle = BackgroundLockPolicy(elapsedMillis = { now }, timeoutSeconds = { timeout })
+        assertFalse(idle.foregroundLockDue())
+        timeout = 30
+        val policy = policy()
+        policy.enteredBackground()
+        now += 1_000
+        assertFalse(policy.foregroundLockDue())
+        assertTrue(policy.isUnlocked())
+        policy.enteredBackground()
+        now += 30_000
+        assertTrue(policy.foregroundLockDue())
+        assertFalse(policy.foregroundLockDue())
     }
 }

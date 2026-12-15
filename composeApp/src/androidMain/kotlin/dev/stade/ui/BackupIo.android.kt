@@ -130,14 +130,17 @@ actual fun rememberBackupIo(
             onExport = { passphrase, portable ->
                 pendingPortable[0] = portable
                 pending[0] = passphrase
+                dev.stade.allowAppStartedExternalActivity()
                 createDocument.launch(defaultBackupFileName())
             },
             onImport = { passphrase ->
                 pending[0] = passphrase
+                dev.stade.allowAppStartedExternalActivity()
                 openDocument.launch(arrayOf("*/*"))
             },
             onVerify = { passphrase ->
                 pending[0] = passphrase
+                dev.stade.allowAppStartedExternalActivity()
                 verifyDocument.launch(arrayOf("*/*"))
             }
         )

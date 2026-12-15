@@ -4,8 +4,10 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import dev.stade.crypto.Encoding
+import kotlinx.coroutines.launch
 import dev.stade.db.DriverFactory
 import dev.stade.db.StadeDb
+import dev.stade.security.BackgroundLockPolicy
 import dev.stade.security.Vault
 import dev.stade.security.VaultFactory
 import dev.stade.transport.LanTransport
@@ -91,6 +93,7 @@ class StadeApplication : Application() {
         deadlineCheck = android.app.AlarmManager.OnAlarmListener { embeddedTor?.checkLockDeadline() }
         boot = BootContext(
             vault = vault,
+            elapsedMillis = android.os.SystemClock::elapsedRealtime,
             driverFactory = driver,
             transportFactory = { db ->
                 val nodeId = deriveNodeId(db)
@@ -125,17 +128,25 @@ class StadeApplication : Application() {
             }
         )
         var startedCount = 0
+        var changingConfigurations = false
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 embeddedTor?.checkLockDeadline()
+                val returning = startedCount == 0 && !changingConfigurations
+                changingConfigurations = false
                 startedCount++
+                if (returning && boot.foregroundLockDue()) lockInBackground()
                 activeContainer?.isAppInForeground?.value = true
             }
             override fun onActivityStopped(activity: Activity) {
                 if (--startedCount <= 0) {
                     startedCount = 0
+                    if (activity.isChangingConfigurations) {
+                        changingConfigurations = true
+                        return
+                    }
                     activeContainer?.isAppInForeground?.value = false
-                    boot.noteLeftForeground()
+                    applyBackgroundPlan(boot.enteredBackground())
                 }
             }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
@@ -148,6 +159,34 @@ class StadeApplication : Application() {
             runCatching { kotlinx.coroutines.runBlocking { embeddedTor?.shutdown() } }
             runCatching { boot.lockDownBlocking() }
         })
+    }
+
+    private val backgroundLockScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    private fun lockInBackground() {
+        boot.activeContainer()?.stopUserAccess()
+        backgroundLockScope.launch { boot.lockDown() }
+    }
+
+    private fun applyBackgroundPlan(plan: BackgroundLockPolicy.Plan) {
+        when (plan) {
+            BackgroundLockPolicy.Plan.None -> Unit
+            BackgroundLockPolicy.Plan.LockNow -> lockInBackground()
+            is BackgroundLockPolicy.Plan.LockAt -> scheduleBackgroundLock(plan.generation, plan.delayMillis)
+        }
+    }
+
+    private fun scheduleBackgroundLock(generation: Long, delayMillis: Long) {
+        val alarms = getSystemService(android.app.AlarmManager::class.java) ?: return
+        val listener = android.app.AlarmManager.OnAlarmListener {
+            when (val deadline = boot.checkBackgroundDeadline(generation)) {
+                BackgroundLockPolicy.Deadline.Due -> lockInBackground()
+                is BackgroundLockPolicy.Deadline.NotYet -> scheduleBackgroundLock(generation, deadline.remainingMillis)
+                BackgroundLockPolicy.Deadline.Stale -> Unit
+            }
+        }
+        alarms.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + delayMillis,
+            "StadeBackgroundLock", listener, android.os.Handler(mainLooper))
     }
 
     override fun onTerminate() {

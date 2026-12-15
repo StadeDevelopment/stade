@@ -14,5 +14,6 @@ actual suspend fun shareText(text: String, title: String) {
     val chooser = Intent.createChooser(sendIntent, title).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+    dev.stade.allowAppStartedExternalActivity()
     context.startActivity(chooser)
 }

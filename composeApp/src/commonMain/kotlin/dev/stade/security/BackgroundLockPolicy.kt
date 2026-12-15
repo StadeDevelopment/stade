@@ -16,46 +16,80 @@ class BackgroundLockPolicy(
         data class NotYet(val remainingMillis: Long) : Deadline
     }
 
+    private class Exemption(val generation: Long, val untilMillis: Long)
+
     private var unlocked = false
-    private var leftAt = 0L
+    private var inBackground = false
+    private var deadlineAt: Long? = null
+    private var generation = 0L
+    private var exemption: Exemption? = null
 
     @Synchronized fun unlocked() {
         unlocked = true
-        leftAt = 0L
+        resetBackground()
     }
 
     @Synchronized fun locked() {
         unlocked = false
-        leftAt = 0L
+        resetBackground()
     }
 
     @Synchronized fun isUnlocked(): Boolean = unlocked
 
     @Synchronized fun allowExternalActivity(ttlMillis: Long) {
+        if (!unlocked || inBackground || ttlMillis <= 0) return
+        exemption = Exemption(generation, elapsedMillis() + ttlMillis)
     }
 
     @Synchronized fun enteredBackground(): Plan {
-        if (unlocked && leftAt == 0L) leftAt = elapsedMillis()
-        return Plan.None
+        if (!unlocked || inBackground) return Plan.None
+        val now = elapsedMillis()
+        val granted = exemption?.takeIf { it.generation == generation && now < it.untilMillis }
+        exemption = null
+        inBackground = true
+        generation++
+        val timeout = timeoutSeconds()
+        if (timeout == SessionTimeout.NEVER) {
+            deadlineAt = null
+            return Plan.None
+        }
+        val base = if (timeout == SessionTimeout.IMMEDIATE) 0L else timeout.toLong() * 1000L
+        val delay = if (granted != null) maxOf(base, granted.untilMillis - now) else base
+        if (delay <= 0L) {
+            locked()
+            return Plan.LockNow
+        }
+        deadlineAt = now + delay
+        return Plan.LockAt(delay, generation)
     }
 
-    @Synchronized fun checkDeadline(generation: Long): Deadline = Deadline.Stale
+    @Synchronized fun checkDeadline(generation: Long): Deadline {
+        val deadline = deadlineAt
+        if (!unlocked || !inBackground || generation != this.generation || deadline == null) return Deadline.Stale
+        val remaining = deadline - elapsedMillis()
+        if (remaining > 0L) return Deadline.NotYet(remaining)
+        locked()
+        return Deadline.Due
+    }
 
     @Synchronized fun returnedToForeground(): Boolean {
         if (!unlocked) return false
-        val left = leftAt
-        if (left == 0L) return true
-        val timeout = timeoutSeconds()
-        val expired = when (timeout) {
-            SessionTimeout.NEVER -> false
-            SessionTimeout.IMMEDIATE -> true
-            else -> elapsedMillis() - left >= timeout.toLong() * 1000L
-        }
-        if (expired) {
+        if (!inBackground) return true
+        val deadline = deadlineAt
+        if (deadline != null && elapsedMillis() >= deadline) {
             locked()
             return false
         }
-        leftAt = 0L
+        resetBackground()
         return true
+    }
+
+    @Synchronized fun foregroundLockDue(): Boolean = unlocked && !returnedToForeground()
+
+    private fun resetBackground() {
+        inBackground = false
+        deadlineAt = null
+        exemption = null
+        generation++
     }
 }

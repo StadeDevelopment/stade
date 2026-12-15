@@ -25,6 +25,7 @@ actual suspend fun shareFile(bytes: ByteArray, filename: String, mimeType: Strin
             val chooser = Intent.createChooser(sendIntent, title).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            dev.stade.allowAppStartedExternalActivity()
             context.startActivity(chooser)
             true
         }.getOrDefault(false)
