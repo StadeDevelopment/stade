@@ -78,6 +78,7 @@ class VanishManager(
     fun adoptRemoteStartLocked(contactId: String, sessionId: String, startedAt: Long, durationMs: Long, now: Long) {
         if (now >= startedAt + durationMs) return
         if (durationMs > VanishDuration.ONE_DAY) return
+        if (sessionsForContact(contactId).any { it.sessionId == sessionId }) return
         db.stadeDbQueries.insertVanishSession(sessionId, contactId, startedAt, durationMs)
     }
 

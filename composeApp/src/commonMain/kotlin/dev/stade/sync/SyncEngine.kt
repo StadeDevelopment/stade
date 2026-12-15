@@ -92,19 +92,20 @@ private const val WATCHDOG_TICK_MS = 10_000L
 private const val SILENCE_LIMIT_MS = 60_000L
 internal const val STALE_SESSION_MS = 40_000L
 
-private val DIRECT_CONTROL_PREFIXES = listOf(
-    REACTION_BODY_PREFIX, AVATAR_BODY_PREFIX, PROFILE_BODY_PREFIX, TYPING_BODY_PREFIX, VANISH_START_PREFIX, VANISH_CANCEL_PREFIX
-)
+private val NO_FOLLOW_UP: suspend () -> Unit = {}
 
-private val GROUP_CONTROL_PREFIXES = listOf(
-    GRP_FRAME_PREFIX, GRP_ROSTER_PREFIX, GRP_RXN_PREFIX, GRP_MSG_PREFIX, GRP_JOIN_PREFIX, GRP_WELCOME_PREFIX,
-    GRP_INV_PREFIX, GRP_KICK_PREFIX, GRP_LEAVE_PREFIX
-)
+private fun followUp(action: suspend () -> Unit): suspend () -> Unit = action
 
-private val STADIUM_CONTROL_PREFIXES = listOf(
-    STD_JOIN_PREFIX, STD_WELCOME_PREFIX, STD_LEAVE_PREFIX, STD_DELETE_PREFIX, STD_INV_PREFIX, STD_COUNT_REQUEST_PREFIX,
-    STD_COUNT_PREFIX, STD_ABOUT_PREFIX, STD_MSG_DELETE_PREFIX, STD_MSG_PREFIX
-)
+private class EnvelopeDeferred : RuntimeException()
+
+private inline fun <T> bestEffort(fallback: T, block: () -> T): T =
+    try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        fallback
+    }
 
 class SyncEngine(
     private val crypto: CryptoApi,
@@ -782,79 +783,77 @@ class SyncEngine(
         private fun peerGroupProto(contactId: String): Int =
             runCatching { contacts.get(contactId)?.groupProto }.getOrNull() ?: 1
 
-        private suspend fun handleGroupFrame(
+        private fun applyGroupFrameLocked(
             groups: GroupManager,
             rawFrame: String,
             envelopeId: String,
             envelopeTimestamp: Long
-        ): Boolean {
-            val frame = groups.parseFrame(rawFrame) ?: return true
-            if (frame.messageId != envelopeId || frame.timestamp != envelopeTimestamp) return true
-            if (frame.senderId == owner.stadeId) return true
-            if (groups.getGroup(frame.groupId)?.ownerId != owner.id) return true
-            if (!groups.isMember(frame.groupId, contact.id)) return true
-            if (!groups.isMember(frame.groupId, frame.senderId)) return true
+        ): suspend () -> Unit {
+            val frame = groups.parseFrame(rawFrame) ?: return NO_FOLLOW_UP
+            if (frame.messageId != envelopeId || frame.timestamp != envelopeTimestamp) return NO_FOLLOW_UP
+            if (frame.senderId == owner.stadeId) return NO_FOLLOW_UP
+            if (groups.getGroup(frame.groupId)?.ownerId != owner.id) return NO_FOLLOW_UP
+            if (!groups.isMember(frame.groupId, contact.id)) return NO_FOLLOW_UP
+            if (!groups.isMember(frame.groupId, frame.senderId)) return NO_FOLLOW_UP
 
             if (groups.memberIdentity(frame.groupId, frame.senderId)?.hasIdentity != true) {
                 val adopted = rosterEntryFromContact(frame.senderId)?.let {
-                    runCatching { groups.setMemberIdentity(frame.groupId, it) }.getOrDefault(false)
+                    bestEffort(false) { groups.setMemberIdentity(frame.groupId, it) }
                 } ?: false
-                if (!adopted) return false
+                if (!adopted) throw EnvelopeDeferred()
             }
-            if (!groups.verifyFrame(frame, requirePostQuantum = contact.id != frame.senderId)) return true
+            if (!groups.verifyFrame(frame, requirePostQuantum = contact.id != frame.senderId)) return NO_FOLLOW_UP
 
             val payload = frame.payload
-            val accepted = when {
+            val accepted: (suspend () -> Unit)? = when {
                 payload.startsWith(GRP_ACT_REACTION) -> {
                     val wrapper = parseReactionWrapper(payload.removePrefix(GRP_ACT_REACTION))
-                    if (wrapper == null) false else {
-                        if (!messages.isGroupMessageIn(wrapper.targetMessageId, frame.groupId)) true else {
+                    when {
+                        wrapper == null -> null
+                        !messages.isGroupMessageIn(wrapper.targetMessageId, frame.groupId) -> NO_FOLLOW_UP
+                        else -> {
                             if (wrapper.add) messages.upsertReaction(wrapper.targetMessageId, frame.senderId, wrapper.emoji)
                             else messages.deleteReaction(wrapper.targetMessageId, frame.senderId)
-                            _events.tryEmit(SyncEvent.ReactionUpdated(wrapper.targetMessageId))
-                            true
+                            followUp { _events.tryEmit(SyncEvent.ReactionUpdated(wrapper.targetMessageId)) }
                         }
                     }
                 }
                 payload.startsWith(GRP_ACT_RECEIPT) -> {
                     val target = payload.removePrefix(GRP_ACT_RECEIPT)
-                    if (target.isEmpty()) false else {
-                        runCatching { groups.recordDelivery(target, frame.senderId) }
-                        true
+                    if (target.isEmpty()) null else {
+                        bestEffort(false) { groups.recordDelivery(target, frame.senderId) }
+                        NO_FOLLOW_UP
                     }
                 }
                 payload.startsWith(GRP_ACT_KICK) -> {
-                    val outcome = groups.applyKick(
-                        frame.groupId, frame.senderId, payload.removePrefix(GRP_ACT_KICK), owner.stadeId
-                    )
-                    if (outcome == null) false else {
-                        _events.tryEmit(
-                            if (outcome.wasSelf) SyncEvent.RemovedFromGroup(outcome.groupId, outcome.groupName)
-                            else SyncEvent.GroupMemberRemoved(outcome.groupId)
-                        )
-                        true
-                    }
+                    groups.applyKick(frame.groupId, frame.senderId, payload.removePrefix(GRP_ACT_KICK), owner.stadeId)
+                        ?.let { outcome ->
+                            followUp {
+                                _events.tryEmit(
+                                    if (outcome.wasSelf) SyncEvent.RemovedFromGroup(outcome.groupId, outcome.groupName)
+                                    else SyncEvent.GroupMemberRemoved(outcome.groupId)
+                                )
+                            }
+                        }
                 }
                 payload == GRP_ACT_LEAVE -> {
-                    val groupId = groups.applyMemberLeft(frame.groupId, frame.senderId)
-                    if (groupId == null) false else {
-                        _events.tryEmit(SyncEvent.GroupMemberRemoved(groupId))
-                        true
-                    }
+                    groups.applyMemberLeft(frame.groupId, frame.senderId)
+                        ?.let { groupId -> followUp { _events.tryEmit(SyncEvent.GroupMemberRemoved(groupId)) } }
                 }
                 else -> {
                     val saved = groups.saveIncomingGroupMessage(
                         frame.groupId, frame.messageId, frame.senderId, payload, frame.timestamp
                     )
-                    if (saved) {
+                    if (!saved) null else followUp {
                         _events.tryEmit(SyncEvent.GroupMessageReceived(frame.groupId))
                         if (contact.id != frame.senderId) sendDeliveryReceipt(groups, frame)
                     }
-                    saved
                 }
             }
-            if (accepted) relayGroupFrame(groups, frame, rawFrame)
-            return true
+            return if (accepted == null) NO_FOLLOW_UP else followUp {
+                accepted()
+                relayGroupFrame(groups, frame, rawFrame)
+            }
         }
 
         private fun relayTarget(memberId: String): Contact? =
@@ -899,12 +898,6 @@ class SyncEngine(
             }
         }
 
-        private fun isDirectChatBody(bodyStr: String): Boolean =
-            bodyStr != PROMOTE_TO_CONTACT_PREFIX &&
-                DIRECT_CONTROL_PREFIXES.none(bodyStr::startsWith) &&
-                (groupManager == null || GROUP_CONTROL_PREFIXES.none(bodyStr::startsWith)) &&
-                (stadiumManager == null || STADIUM_CONTROL_PREFIXES.none(bodyStr::startsWith))
-
         private fun storeDirectChatLocked(payload: MessagePayload, bodyStr: String): dev.stade.message.Message? {
             if ((contacts.get(contact.id)?.kind ?: 0) != 0) return null
             val tag = parseVanishTag(bodyStr)
@@ -912,6 +905,253 @@ class SyncEngine(
             val sweepable = tag == null || vanish.ensureSweepableSessionLocked(contact.id, tag.sessionId, tag.deadlineAtMs, now)
             if (!sweepable) return null
             return messages.saveIncoming(payload.messageId, contact.id, tag?.innerBody ?: bodyStr, payload.timestamp, tag?.sessionId)
+        }
+
+        private fun sealedReply(body: String): suspend () -> Unit = followUp {
+            runCatching {
+                val msgId = Encoding.toHex(crypto.randomBytes(16))
+                val ts = Clock.System.now().toEpochMilliseconds()
+                val sealed = ratchet.seal(owner, contact, body.encodeToByteArray(), msgId, ts)
+                val mp = MessagePayload(msgId, ts, sealed)
+                val frame = json.encodeToString(MessagePayload.serializer(), mp).encodeToByteArray()
+                outbox.enqueue(contact.id, msgId, frame)
+                outboxSignal.tryEmit(Unit)
+            }
+        }
+
+        private fun isReleasableStadiumContact(stadiums: StadiumManager): Boolean {
+            val fresh = contacts.get(contact.id)
+            return fresh != null && fresh.kind == 1 &&
+                stadiums.stadiumsForContact(contact.id).isEmpty() &&
+                stadiums.allStadiums(owner.id).none { it.creatorStadeId == contact.id } &&
+                (groupManager?.groupsForContact(contact.id) ?: emptyList()).isEmpty() &&
+                messages.lastMessage(contact.id) == null
+        }
+
+        private fun releaseFollowUp(releasable: Boolean): suspend () -> Unit =
+            if (!releasable) NO_FOLLOW_UP
+            else followUp { _events.tryEmit(SyncEvent.StadiumContactReleased(contact.id, forget = false)) }
+
+        private fun isDirectContact(): Boolean = (contacts.get(contact.id)?.kind ?: 0) == 0
+
+        private fun applyBodyLocked(payload: MessagePayload, bodyStr: String): suspend () -> Unit {
+            val groups = groupManager
+            val stadiums = stadiumManager
+            return when {
+                bodyStr == PROMOTE_TO_CONTACT_PREFIX -> {
+                    bestEffort(Unit) {
+                        val fresh = contacts.get(contact.id)
+                        if (fresh != null && fresh.kind != 0) contacts.setKind(contact.id, 0)
+                    }
+                    NO_FOLLOW_UP
+                }
+                bodyStr.startsWith(REACTION_BODY_PREFIX) -> {
+                    val wrapper = if (isDirectContact()) parseReactionWrapper(bodyStr) else null
+                    if (wrapper == null || !messages.isMessageInChatWith(wrapper.targetMessageId, contact.id)) NO_FOLLOW_UP else {
+                        if (wrapper.add) messages.upsertReaction(wrapper.targetMessageId, contact.id, wrapper.emoji)
+                        else messages.deleteReaction(wrapper.targetMessageId, contact.id)
+                        followUp { _events.tryEmit(SyncEvent.ReactionUpdated(wrapper.targetMessageId)) }
+                    }
+                }
+                bodyStr.startsWith(AVATAR_BODY_PREFIX) -> {
+                    if (!isDirectContact()) NO_FOLLOW_UP else {
+                        contacts.setAvatar(contact.id, parseAvatarBody(bodyStr))
+                        followUp { _events.tryEmit(SyncEvent.AvatarUpdated(contact.id)) }
+                    }
+                }
+                bodyStr.startsWith(PROFILE_BODY_PREFIX) -> {
+                    val parsed = if (isDirectContact()) parseProfileBody(bodyStr) else null
+                    if (parsed == null) NO_FOLLOW_UP else {
+                        val (status, bio) = parsed
+                        contacts.setProfile(contact.id, sanitizeDisplayName(bio, MAX_BIO_LEN), status)
+                        followUp { _events.tryEmit(SyncEvent.ProfileUpdated(contact.id)) }
+                    }
+                }
+                bodyStr.startsWith(TYPING_BODY_PREFIX) -> {
+                    val typing = if (isDirectContact()) parseTypingBody(bodyStr) else null
+                    if (typing == null) NO_FOLLOW_UP else followUp { _events.tryEmit(SyncEvent.TypingChanged(contact.id, typing)) }
+                }
+                bodyStr.startsWith(VANISH_START_PREFIX) -> {
+                    val wrapper = if (isDirectContact()) parseVanishStartBody(bodyStr) else null
+                    if (wrapper != null) {
+                        vanish.adoptRemoteStartLocked(
+                            contact.id, wrapper.sessionId, wrapper.startedAt, wrapper.durationMs,
+                            Clock.System.now().toEpochMilliseconds()
+                        )
+                    }
+                    NO_FOLLOW_UP
+                }
+                bodyStr.startsWith(VANISH_CANCEL_PREFIX) -> {
+                    val sessionId = if (isDirectContact()) parseVanishCancelBody(bodyStr) else null
+                    if (sessionId != null) vanish.cancelSessionLocked(contact.id, sessionId)
+                    NO_FOLLOW_UP
+                }
+                groups != null && bodyStr.startsWith(GRP_FRAME_PREFIX) ->
+                    applyGroupFrameLocked(groups, bodyStr, payload.messageId, payload.timestamp)
+                groups != null && bodyStr.startsWith(GRP_ROSTER_PREFIX) -> {
+                    val update = groups.handleRoster(owner.id, contact.id, bodyStr)
+                    if (update == null) NO_FOLLOW_UP else {
+                        bestEffort(false) { groups.setMemberIdentity(update.groupId, groups.selfRosterEntry(owner)) }
+                        groups.adoptIdentities(owner, update.groupId, ::rosterEntryFromContact)
+                        if (!update.changed) NO_FOLLOW_UP
+                        else followUp { _events.tryEmit(SyncEvent.GroupRosterUpdated(update.groupId)) }
+                    }
+                }
+                groups != null && bodyStr.startsWith(GRP_RXN_PREFIX) -> {
+                    val stripped = bodyStr.removePrefix(GRP_RXN_PREFIX)
+                    val colonIdx = stripped.indexOf(':')
+                    val wrapper = if (colonIdx >= 0 && stripped.substring(0, colonIdx) in groups.groupsForContact(contact.id)) {
+                        parseReactionWrapper(stripped.substring(colonIdx + 1))
+                    } else null
+                    if (wrapper == null) NO_FOLLOW_UP else {
+                        if (wrapper.add) messages.upsertReaction(wrapper.targetMessageId, contact.id, wrapper.emoji)
+                        else messages.deleteReaction(wrapper.targetMessageId, contact.id)
+                        followUp { _events.tryEmit(SyncEvent.ReactionUpdated(wrapper.targetMessageId)) }
+                    }
+                }
+                groups != null && bodyStr.startsWith(GRP_MSG_PREFIX) -> {
+                    val groupId = groups.handleIncomingGroupMsg(contact.id, payload.messageId, bodyStr, payload.timestamp)
+                    if (groupId == null) NO_FOLLOW_UP else followUp { _events.tryEmit(SyncEvent.GroupMessageReceived(groupId)) }
+                }
+                groups != null && bodyStr.startsWith(GRP_JOIN_PREFIX) -> {
+                    val welcomeBody = groups.handleJoinRequest(contact.id, bodyStr)
+                    if (welcomeBody == null) NO_FOLLOW_UP else {
+                        val joinedGroupId = bodyStr.removePrefix(GRP_JOIN_PREFIX).substringBefore(':')
+                        bestEffort(false) { groups.setMemberIdentity(joinedGroupId, groups.selfRosterEntry(owner)) }
+                        groups.adoptIdentities(owner, joinedGroupId, ::rosterEntryFromContact)
+                        val rosterBody = groups.getGroup(joinedGroupId)?.let { joined ->
+                            val entries = groups.rosterSnapshot(owner, joined.id, ::rosterEntryFromContact)
+                            if (entries.isEmpty()) null
+                            else groups.encodeRoster(owner, joined.id, joined.name, entries)
+                        }
+                        val joinerBody = if (rosterBody != null && peerGroupProto(contact.id) >= GROUP_PROTOCOL_VERSION) rosterBody else welcomeBody
+                        val others = groups.getMembers(joinedGroupId).filter { it != contact.id }
+                            .mapNotNull { memberId -> contacts.get(memberId)?.takeIf { it.ownerId == owner.id } }
+                            .map { member -> member to (if (rosterBody != null && member.groupProto >= GROUP_PROTOCOL_VERSION) rosterBody else welcomeBody) }
+                        val replyToJoiner = sealedReply(joinerBody)
+                        followUp {
+                            replyToJoiner()
+                            val ts2 = Clock.System.now().toEpochMilliseconds()
+                            for ((member, body) in others) {
+                                val msgId2 = Encoding.toHex(crypto.randomBytes(16))
+                                runCatching { queueOutgoing(owner, member, msgId2, body, ts2) }
+                            }
+                        }
+                    }
+                }
+                groups != null && bodyStr.startsWith(GRP_WELCOME_PREFIX) -> {
+                    groups.handleGroupWelcome(owner.id, contact.id, bodyStr)
+                    val welcomedGroupId = bodyStr.removePrefix(GRP_WELCOME_PREFIX).substringBefore(':')
+                    if (groups.getGroup(welcomedGroupId) != null) {
+                        bestEffort(false) { groups.setMemberIdentity(welcomedGroupId, groups.selfRosterEntry(owner)) }
+                        groups.adoptIdentities(owner, welcomedGroupId, ::rosterEntryFromContact)
+                    }
+                    NO_FOLLOW_UP
+                }
+                groups != null && bodyStr.startsWith(GRP_INV_PREFIX) -> {
+                    val parsed = if (isDirectContact()) {
+                        bestEffort(null) { groups.parseInviteLink(bodyStr.removePrefix(GRP_INV_PREFIX)) }
+                    } else null
+                    val stored = parsed != null && bestEffort(false) {
+                        groups.storePendingJoin(
+                            parsed.creatorStadeId,
+                            dev.stade.group.PendingJoinData(parsed.groupId, parsed.groupName, parsed.inviteToken)
+                        )
+                        true
+                    }
+                    if (parsed == null || !stored) NO_FOLLOW_UP else {
+                        val joinRequest = sealedReply("$GRP_JOIN_PREFIX${parsed.groupId}:${parsed.inviteToken}")
+                        followUp {
+                            joinRequest()
+                            _events.tryEmit(SyncEvent.GroupInviteReceived(parsed.groupId, parsed.groupName))
+                        }
+                    }
+                }
+                groups != null && bodyStr.startsWith(GRP_KICK_PREFIX) -> {
+                    groups.handleKick(contact.id, bodyStr, owner.stadeId)?.let { outcome ->
+                        followUp {
+                            _events.tryEmit(
+                                if (outcome.wasSelf) SyncEvent.RemovedFromGroup(outcome.groupId, outcome.groupName)
+                                else SyncEvent.GroupMemberRemoved(outcome.groupId)
+                            )
+                        }
+                    } ?: NO_FOLLOW_UP
+                }
+                groups != null && bodyStr.startsWith(GRP_LEAVE_PREFIX) -> {
+                    groups.handleMemberLeft(contact.id, bodyStr)
+                        ?.let { groupId -> followUp { _events.tryEmit(SyncEvent.GroupMemberRemoved(groupId)) } }
+                        ?: NO_FOLLOW_UP
+                }
+                stadiums != null && bodyStr.startsWith(STD_JOIN_PREFIX) -> {
+                    stadiums.handleJoinRequest(contact.id, bodyStr)?.let(::sealedReply) ?: NO_FOLLOW_UP
+                }
+                stadiums != null && bodyStr.startsWith(STD_WELCOME_PREFIX) -> {
+                    stadiums.handleStadiumWelcome(owner.id, contact.id, bodyStr)
+                    NO_FOLLOW_UP
+                }
+                stadiums != null && bodyStr.startsWith(STD_LEAVE_PREFIX) -> {
+                    val left = stadiums.handleLeaveRequest(contact.id, bodyStr) != null
+                    releaseFollowUp(left && isReleasableStadiumContact(stadiums))
+                }
+                stadiums != null && bodyStr.startsWith(STD_DELETE_PREFIX) -> {
+                    val stadiumId = bodyStr.removePrefix(STD_DELETE_PREFIX)
+                    if (!stadiums.handleStadiumDeletedByOwner(contact.id, stadiumId)) NO_FOLLOW_UP else {
+                        val release = releaseFollowUp(isReleasableStadiumContact(stadiums))
+                        followUp {
+                            _events.tryEmit(SyncEvent.StadiumDeleted(stadiumId))
+                            release()
+                        }
+                    }
+                }
+                stadiums != null && bodyStr.startsWith(STD_INV_PREFIX) -> {
+                    if (!isDirectContact()) NO_FOLLOW_UP
+                    else followUp { _events.tryEmit(SyncEvent.StadiumInviteReceived(bodyStr.removePrefix(STD_INV_PREFIX))) }
+                }
+                stadiums != null && bodyStr.startsWith(STD_COUNT_REQUEST_PREFIX) -> {
+                    stadiums.handleCountRequest(contact.id, bodyStr)?.let(::sealedReply) ?: NO_FOLLOW_UP
+                }
+                stadiums != null && bodyStr.startsWith(STD_COUNT_PREFIX) -> {
+                    stadiums.handleCountUpdate(contact.id, bodyStr)
+                    NO_FOLLOW_UP
+                }
+                stadiums != null && bodyStr.startsWith(STD_ABOUT_PREFIX) -> {
+                    stadiums.handleAboutUpdate(contact.id, bodyStr)
+                    NO_FOLLOW_UP
+                }
+                stadiums != null && bodyStr.startsWith(STD_MSG_DELETE_PREFIX) -> {
+                    val stripped = bodyStr.removePrefix(STD_MSG_DELETE_PREFIX)
+                    val colonIdx = stripped.indexOf(':')
+                    if (colonIdx < 0) NO_FOLLOW_UP else {
+                        val stadiumId = stripped.substring(0, colonIdx)
+                        val deletedMessageId = stripped.substring(colonIdx + 1)
+                        if (!stadiums.handleMessageDeletedByOwner(contact.id, stadiumId, deletedMessageId)) NO_FOLLOW_UP
+                        else followUp { _events.tryEmit(SyncEvent.StadiumMessageDeleted(stadiumId, deletedMessageId)) }
+                    }
+                }
+                stadiums != null && bodyStr.startsWith(STD_MSG_PREFIX) -> applyStadiumBroadcastLocked(stadiums, payload, bodyStr)
+                else -> {
+                    val stored = storeDirectChatLocked(payload, bodyStr)
+                    if (stored == null) NO_FOLLOW_UP else {
+                        contacts.markSeen(contact.id, payload.timestamp)
+                        followUp { _events.tryEmit(SyncEvent.MessageReceived(contact.id, payload.messageId)) }
+                    }
+                }
+            }
+        }
+
+        private fun applyStadiumBroadcastLocked(stadiums: StadiumManager, payload: MessagePayload, bodyStr: String): suspend () -> Unit {
+            val stripped = bodyStr.removePrefix(STD_MSG_PREFIX)
+            val colonIdx = stripped.indexOf(':')
+            if (colonIdx < 0) return NO_FOLLOW_UP
+            val stadiumId = stripped.substring(0, colonIdx)
+            val rest = stripped.substring(colonIdx + 1)
+            val newlineIdx = rest.indexOf('\n')
+            if (newlineIdx < 0) return NO_FOLLOW_UP
+            val memberCount = rest.substring(0, newlineIdx).toLongOrNull() ?: return NO_FOLLOW_UP
+            val stadium = stadiums.getStadium(stadiumId) ?: return NO_FOLLOW_UP
+            if (stadium.isOwner || stadium.creatorStadeId != contact.id) return NO_FOLLOW_UP
+            val stored = stadiums.handleIncomingBroadcast(stadiumId, payload.messageId, memberCount, rest.substring(newlineIdx + 1), payload.timestamp)
+            return if (!stored) NO_FOLLOW_UP else followUp { _events.tryEmit(SyncEvent.StadiumMessageReceived(stadiumId)) }
         }
 
         private suspend fun handleRecord(record: SyncRecord) {
@@ -930,293 +1170,21 @@ class SyncEngine(
                         }
                         return
                     }
-                    val accepted = vanish.withLock(contact.id) {
-                        ratchet.open(owner, contact, payload.ratchetFrame, payload.messageId, payload.timestamp) { plain ->
-                            messages.markEnvelopeProcessed(payload.messageId, contact.id, Clock.System.now().toEpochMilliseconds())
-                            val body = plain.decodeToString()
-                            body to (if (isDirectChatBody(body)) storeDirectChatLocked(payload, body) else null)
+                    val followUp = try {
+                        vanish.withLock(contact.id) {
+                            ratchet.open(owner, contact, payload.ratchetFrame, payload.messageId, payload.timestamp) { plain ->
+                                messages.markEnvelopeProcessed(payload.messageId, contact.id, Clock.System.now().toEpochMilliseconds())
+                                applyBodyLocked(payload, plain.decodeToString())
+                            }
                         }
+                    } catch (_: EnvelopeDeferred) {
+                        return
                     }
-                    if (accepted == null) {
+                    if (followUp == null) {
                         _events.tryEmit(SyncEvent.DecryptFailed(contact.id))
                         return
                     }
-                    val (bodyStr, storedDirectChat) = accepted
-
-                    when {
-                        bodyStr == PROMOTE_TO_CONTACT_PREFIX -> {
-                            runCatching {
-                                val fresh = contacts.get(contact.id)
-                                if (fresh != null && fresh.kind != 0) contacts.setKind(contact.id, 0)
-                            }
-                        }
-                        bodyStr.startsWith(REACTION_BODY_PREFIX) -> {
-                            val wrapper = if ((contacts.get(contact.id)?.kind ?: 0) == 0) parseReactionWrapper(bodyStr) else null
-                            if (wrapper != null && messages.isMessageInChatWith(wrapper.targetMessageId, contact.id)) {
-                                if (wrapper.add) messages.upsertReaction(wrapper.targetMessageId, contact.id, wrapper.emoji)
-                                else messages.deleteReaction(wrapper.targetMessageId, contact.id)
-                                _events.tryEmit(SyncEvent.ReactionUpdated(wrapper.targetMessageId))
-                            }
-                        }
-                        bodyStr.startsWith(AVATAR_BODY_PREFIX) -> {
-                            if ((contacts.get(contact.id)?.kind ?: 0) == 0) {
-                                contacts.setAvatar(contact.id, parseAvatarBody(bodyStr))
-                                _events.tryEmit(SyncEvent.AvatarUpdated(contact.id))
-                            }
-                        }
-                        bodyStr.startsWith(PROFILE_BODY_PREFIX) -> {
-                            if ((contacts.get(contact.id)?.kind ?: 0) == 0) {
-                                val parsed = parseProfileBody(bodyStr)
-                                if (parsed != null) {
-                                    val (status, bio) = parsed
-                                    contacts.setProfile(
-                                        contact.id,
-                                        sanitizeDisplayName(bio, MAX_BIO_LEN),
-                                        status
-                                    )
-                                    _events.tryEmit(SyncEvent.ProfileUpdated(contact.id))
-                                }
-                            }
-                        }
-                        bodyStr.startsWith(TYPING_BODY_PREFIX) -> {
-                            val typing = if ((contacts.get(contact.id)?.kind ?: 0) == 0) parseTypingBody(bodyStr) else null
-                            if (typing != null) _events.tryEmit(SyncEvent.TypingChanged(contact.id, typing))
-                        }
-                        bodyStr.startsWith(VANISH_START_PREFIX) -> {
-                            val wrapper = if ((contacts.get(contact.id)?.kind ?: 0) == 0) parseVanishStartBody(bodyStr) else null
-                            if (wrapper != null) {
-                                vanish.withLock(contact.id) {
-                                    vanish.adoptRemoteStartLocked(
-                                        contact.id, wrapper.sessionId, wrapper.startedAt, wrapper.durationMs,
-                                        Clock.System.now().toEpochMilliseconds()
-                                    )
-                                }
-                            }
-                        }
-                        bodyStr.startsWith(VANISH_CANCEL_PREFIX) -> {
-                            val sessionId = if ((contacts.get(contact.id)?.kind ?: 0) == 0) parseVanishCancelBody(bodyStr) else null
-                            if (sessionId != null) {
-                                vanish.withLock(contact.id) {
-                                    vanish.cancelSessionLocked(contact.id, sessionId)
-                                }
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_FRAME_PREFIX) -> {
-                            if (!handleGroupFrame(groupManager, bodyStr, payload.messageId, payload.timestamp)) {
-                                runCatching { messages.forgetEnvelope(payload.messageId, contact.id) }
-                                return
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_ROSTER_PREFIX) -> {
-                            val update = groupManager.handleRoster(owner.id, contact.id, bodyStr)
-                            if (update != null) {
-                                runCatching {
-                                    groupManager.setMemberIdentity(update.groupId, groupManager.selfRosterEntry(owner))
-                                }
-                                groupManager.adoptIdentities(owner, update.groupId, ::rosterEntryFromContact)
-                                if (update.changed) _events.tryEmit(SyncEvent.GroupRosterUpdated(update.groupId))
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_RXN_PREFIX) -> {
-                            val stripped = bodyStr.removePrefix(GRP_RXN_PREFIX)
-                            val colonIdx = stripped.indexOf(':')
-                            if (colonIdx >= 0 && stripped.substring(0, colonIdx) in groupManager.groupsForContact(contact.id)) {
-                                val wrapper = parseReactionWrapper(stripped.substring(colonIdx + 1))
-                                if (wrapper != null) {
-                                    if (wrapper.add) messages.upsertReaction(wrapper.targetMessageId, contact.id, wrapper.emoji)
-                                    else messages.deleteReaction(wrapper.targetMessageId, contact.id)
-                                    _events.tryEmit(SyncEvent.ReactionUpdated(wrapper.targetMessageId))
-                                }
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_MSG_PREFIX) -> {
-                            val groupId = groupManager.handleIncomingGroupMsg(contact.id, payload.messageId, bodyStr, payload.timestamp)
-                            if (groupId != null) _events.tryEmit(SyncEvent.GroupMessageReceived(groupId))
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_JOIN_PREFIX) -> {
-                            val welcomeBody = groupManager.handleJoinRequest(contact.id, bodyStr)
-                            if (welcomeBody != null) {
-                                val joinedGroupId = bodyStr.removePrefix(GRP_JOIN_PREFIX).substringBefore(':')
-                                runCatching {
-                                    groupManager.setMemberIdentity(joinedGroupId, groupManager.selfRosterEntry(owner))
-                                }
-                                groupManager.adoptIdentities(owner, joinedGroupId, ::rosterEntryFromContact)
-                                val rosterBody = groupManager.getGroup(joinedGroupId)?.let { joined ->
-                                    val entries = groupManager.rosterSnapshot(owner, joined.id, ::rosterEntryFromContact)
-                                    if (entries.isEmpty()) null
-                                    else groupManager.encodeRoster(owner, joined.id, joined.name, entries)
-                                }
-                                runCatching {
-                                    val msgId = Encoding.toHex(crypto.randomBytes(16))
-                                    val ts = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-                                    val joinerBody = if (rosterBody != null && peerGroupProto(contact.id) >= GROUP_PROTOCOL_VERSION) rosterBody else welcomeBody
-                                    val sealed = ratchet.seal(owner, contact, joinerBody.encodeToByteArray(), msgId, ts)
-                                    val mp = MessagePayload(msgId, ts, sealed)
-                                    val frame = json.encodeToString(MessagePayload.serializer(), mp).encodeToByteArray()
-                                    outbox.enqueue(contact.id, msgId, frame)
-                                    outboxSignal.tryEmit(Unit)
-                                }
-                                val ts2 = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-                                for (memberId in groupManager.getMembers(joinedGroupId)) {
-                                    if (memberId == contact.id) continue
-                                    val member = contacts.get(memberId) ?: continue
-                                    if (member.ownerId != owner.id) continue
-                                    val body = if (rosterBody != null && member.groupProto >= GROUP_PROTOCOL_VERSION) rosterBody else welcomeBody
-                                    val msgId2 = Encoding.toHex(crypto.randomBytes(16))
-                                    runCatching { queueOutgoing(owner, member, msgId2, body, ts2) }
-                                }
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_WELCOME_PREFIX) -> {
-                            groupManager.handleGroupWelcome(owner.id, contact.id, bodyStr)
-                            val welcomedGroupId = bodyStr.removePrefix(GRP_WELCOME_PREFIX).substringBefore(':')
-                            if (groupManager.getGroup(welcomedGroupId) != null) {
-                                runCatching {
-                                    groupManager.setMemberIdentity(welcomedGroupId, groupManager.selfRosterEntry(owner))
-                                }
-                                groupManager.adoptIdentities(owner, welcomedGroupId, ::rosterEntryFromContact)
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_INV_PREFIX) -> {
-                            runCatching {
-                                if ((contacts.get(contact.id)?.kind ?: 0) != 0) return@runCatching
-                                val inviteCode = bodyStr.removePrefix(GRP_INV_PREFIX)
-                                val parsed = groupManager.parseInviteLink(inviteCode) ?: return@runCatching
-                                val pending = dev.stade.group.PendingJoinData(
-                                    parsed.groupId, parsed.groupName, parsed.inviteToken
-                                )
-                                groupManager.storePendingJoin(parsed.creatorStadeId, pending)
-                                val msgId2 = Encoding.toHex(crypto.randomBytes(16))
-                                val ts2 = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-                                val joinBody = "$GRP_JOIN_PREFIX${parsed.groupId}:${parsed.inviteToken}"
-                                val sealed = ratchet.seal(owner, contact, joinBody.encodeToByteArray(), msgId2, ts2)
-                                val mp = MessagePayload(msgId2, ts2, sealed)
-                                val frame = json.encodeToString(MessagePayload.serializer(), mp).encodeToByteArray()
-                                outbox.enqueue(contact.id, msgId2, frame)
-                                outboxSignal.tryEmit(Unit)
-                                _events.tryEmit(SyncEvent.GroupInviteReceived(parsed.groupId, parsed.groupName))
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_KICK_PREFIX) -> {
-                            val outcome = groupManager.handleKick(contact.id, bodyStr, owner.stadeId)
-                            if (outcome != null) {
-                                _events.tryEmit(
-                                    if (outcome.wasSelf) SyncEvent.RemovedFromGroup(outcome.groupId, outcome.groupName)
-                                    else SyncEvent.GroupMemberRemoved(outcome.groupId)
-                                )
-                            }
-                        }
-                        groupManager != null && bodyStr.startsWith(GRP_LEAVE_PREFIX) -> {
-                            val groupId = groupManager.handleMemberLeft(contact.id, bodyStr)
-                            if (groupId != null) _events.tryEmit(SyncEvent.GroupMemberRemoved(groupId))
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_JOIN_PREFIX) -> {
-                            val welcomeBody = stadiumManager.handleJoinRequest(contact.id, bodyStr)
-                            if (welcomeBody != null) {
-                                runCatching {
-                                    val msgId = Encoding.toHex(crypto.randomBytes(16))
-                                    val ts = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-                                    val sealed = ratchet.seal(owner, contact, welcomeBody.encodeToByteArray(), msgId, ts)
-                                    val mp = MessagePayload(msgId, ts, sealed)
-                                    val frame = json.encodeToString(MessagePayload.serializer(), mp).encodeToByteArray()
-                                    outbox.enqueue(contact.id, msgId, frame)
-                                    outboxSignal.tryEmit(Unit)
-                                }
-                            }
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_WELCOME_PREFIX) -> {
-                            stadiumManager.handleStadiumWelcome(owner.id, contact.id, bodyStr)
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_LEAVE_PREFIX) -> {
-                            val leftStadiumId = stadiumManager.handleLeaveRequest(contact.id, bodyStr)
-                            if (leftStadiumId != null) {
-                                val fresh = contacts.get(contact.id)
-                                if (fresh != null && fresh.kind == 1 &&
-                                    stadiumManager.stadiumsForContact(contact.id).isEmpty() &&
-                                    stadiumManager.allStadiums(owner.id).none { it.creatorStadeId == contact.id } &&
-                                    (groupManager?.groupsForContact(contact.id) ?: emptyList()).isEmpty() &&
-                                    messages.lastMessage(contact.id) == null
-                                ) {
-                                    _events.tryEmit(SyncEvent.StadiumContactReleased(contact.id, forget = false))
-                                }
-                            }
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_DELETE_PREFIX) -> {
-                            val stadiumId = bodyStr.removePrefix(STD_DELETE_PREFIX)
-                            val released = stadiumManager.handleStadiumDeletedByOwner(contact.id, stadiumId)
-                            if (released) {
-                                _events.tryEmit(SyncEvent.StadiumDeleted(stadiumId))
-                                val fresh = contacts.get(contact.id)
-                                if (fresh != null && fresh.kind == 1 &&
-                                    stadiumManager.stadiumsForContact(contact.id).isEmpty() &&
-                                    stadiumManager.allStadiums(owner.id).none { it.creatorStadeId == contact.id } &&
-                                    (groupManager?.groupsForContact(contact.id) ?: emptyList()).isEmpty() &&
-                                    messages.lastMessage(contact.id) == null
-                                ) {
-                                    _events.tryEmit(SyncEvent.StadiumContactReleased(contact.id, forget = false))
-                                }
-                            }
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_INV_PREFIX) -> {
-                            if ((contacts.get(contact.id)?.kind ?: 0) == 0) {
-                                _events.tryEmit(SyncEvent.StadiumInviteReceived(bodyStr.removePrefix(STD_INV_PREFIX)))
-                            }
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_COUNT_REQUEST_PREFIX) -> {
-                            val reply = stadiumManager.handleCountRequest(contact.id, bodyStr)
-                            if (reply != null) {
-                                runCatching {
-                                    val msgId = Encoding.toHex(crypto.randomBytes(16))
-                                    val ts = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-                                    val sealed = ratchet.seal(owner, contact, reply.encodeToByteArray(), msgId, ts)
-                                    val mp = MessagePayload(msgId, ts, sealed)
-                                    val frame = json.encodeToString(MessagePayload.serializer(), mp).encodeToByteArray()
-                                    outbox.enqueue(contact.id, msgId, frame)
-                                    outboxSignal.tryEmit(Unit)
-                                }
-                            }
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_COUNT_PREFIX) -> {
-                            stadiumManager.handleCountUpdate(contact.id, bodyStr)
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_ABOUT_PREFIX) -> {
-                            stadiumManager.handleAboutUpdate(contact.id, bodyStr)
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_MSG_DELETE_PREFIX) -> {
-                            val stripped = bodyStr.removePrefix(STD_MSG_DELETE_PREFIX)
-                            val colonIdx = stripped.indexOf(':')
-                            if (colonIdx >= 0) {
-                                val stadiumId = stripped.substring(0, colonIdx)
-                                val deletedMessageId = stripped.substring(colonIdx + 1)
-                                val ok = stadiumManager.handleMessageDeletedByOwner(contact.id, stadiumId, deletedMessageId)
-                                if (ok) _events.tryEmit(SyncEvent.StadiumMessageDeleted(stadiumId, deletedMessageId))
-                            }
-                        }
-                        stadiumManager != null && bodyStr.startsWith(STD_MSG_PREFIX) -> {
-                            val stripped = bodyStr.removePrefix(STD_MSG_PREFIX)
-                            val colonIdx = stripped.indexOf(':')
-                            if (colonIdx >= 0) {
-                                val stadiumId = stripped.substring(0, colonIdx)
-                                val rest = stripped.substring(colonIdx + 1)
-                                val newlineIdx = rest.indexOf('\n')
-                                if (newlineIdx >= 0) {
-                                    val memberCount = rest.substring(0, newlineIdx).toLongOrNull()
-                                    val stadiumBody = rest.substring(newlineIdx + 1)
-                                    val stadium = stadiumManager.getStadium(stadiumId)
-                                    if (memberCount != null && stadium != null && !stadium.isOwner && stadium.creatorStadeId == contact.id) {
-                                        val ok = stadiumManager.handleIncomingBroadcast(stadiumId, payload.messageId, memberCount, stadiumBody, payload.timestamp)
-                                        if (ok) _events.tryEmit(SyncEvent.StadiumMessageReceived(stadiumId))
-                                    }
-                                }
-                            }
-                        }
-                        else -> {
-                            if (storedDirectChat != null) {
-                                _events.tryEmit(SyncEvent.MessageReceived(contact.id, payload.messageId))
-                                contacts.markSeen(contact.id, payload.timestamp)
-                            }
-                        }
-                    }
+                    followUp()
 
                     val ack = AckPayload(payload.messageId)
                     runCatching {
