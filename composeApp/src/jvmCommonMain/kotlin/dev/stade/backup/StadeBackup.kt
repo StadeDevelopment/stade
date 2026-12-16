@@ -28,6 +28,14 @@ sealed interface VerifyOutcome {
     data class Failed(val reason: RestoreFailure) : VerifyOutcome
 }
 
+internal enum class RestoreStep { Staged, Preserve, Replace, Rollback, Commit }
+
+internal fun interface RestoreProbe {
+    fun reached(step: RestoreStep, target: File)
+}
+
+private val NO_PROBE = RestoreProbe { _, _ -> }
+
 sealed interface RestoreOutcome {
     data class Restored(val onionKeyIncluded: Boolean) : RestoreOutcome
     data class Failed(val reason: RestoreFailure) : RestoreOutcome
@@ -99,11 +107,21 @@ object StadeBackup {
         )
     }
 
+    fun recoverInterruptedRestore(targets: BackupTargets): Boolean = true
+
     fun restore(
         input: InputStream,
         passphrase: CharArray,
         targets: BackupTargets,
         scratch: File
+    ): RestoreOutcome = restore(input, passphrase, targets, scratch, NO_PROBE)
+
+    internal fun restore(
+        input: InputStream,
+        passphrase: CharArray,
+        targets: BackupTargets,
+        scratch: File,
+        probe: RestoreProbe
     ): RestoreOutcome {
         val outcome = BackupArchive.read(input, passphrase, scratch)
         val ok = when (outcome) {
@@ -146,10 +164,12 @@ object StadeBackup {
                 staged.add(onionTmp to File(targets.onionKeyPath))
             }
 
+            staged.forEach { (_, dest) -> probe.reached(RestoreStep.Staged, dest) }
             val displaced = mutableListOf<Pair<File, File>>()
             var promoted = true
             for ((tmp, dest) in staged) {
                 if (dest.exists()) {
+                    probe.reached(RestoreStep.Preserve, dest)
                     val aside = File(dest.parentFile, dest.name + ".prerestore")
                     runCatching { aside.delete() }
                     val movedAside = dest.renameTo(aside) || runCatching {
@@ -162,6 +182,7 @@ object StadeBackup {
                     }
                     displaced.add(dest to aside)
                 }
+                probe.reached(RestoreStep.Replace, dest)
                 if (!promote(tmp, dest)) {
                     promoted = false
                     break
@@ -171,6 +192,7 @@ object StadeBackup {
             if (!promoted) {
                 displaced.forEach { (dest, aside) ->
                     runCatching {
+                        probe.reached(RestoreStep.Rollback, dest)
                         dest.delete()
                         if (!aside.renameTo(dest)) aside.copyTo(dest, overwrite = true)
                     }
@@ -194,6 +216,7 @@ object StadeBackup {
                 return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
             }
 
+            probe.reached(RestoreStep.Commit, live)
             displaced.forEach { (_, aside) -> runCatching { aside.delete() } }
             onionTmp?.let { restrictPermissions(File(targets.onionKeyPath)) }
             return RestoreOutcome.Restored(onionKeyIncluded = onion != null)
