@@ -196,7 +196,10 @@
 -keep class com.sun.jna.Structure { *; }
 -keep class com.sun.jna.Structure$ByValue { *; }
 -keep class com.sun.jna.** { *; }
--dontwarn java.awt.**
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window
 -keep class com.sun.jna.Structure$FFIType$FFITypes { *; }
 -keep class com.sun.jna.ToNativeConverter { *; }
 -keep class com.sun.jna.WString { *; }
