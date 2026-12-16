@@ -225,7 +225,14 @@ class SessionLivenessTest {
             settle(200)
             waited += 200
         }
-        assertTrue(a.isConnectedTo(b) && b.isConnectedTo(a), "the first authenticated session must come up")
+        assertTrue(
+            a.isConnectedTo(b) && b.isConnectedTo(a),
+            "the first authenticated session must come up; ${a.name} knows peer ${a.peerContact(b) != null} events ${synchronized(a.events) { a.events.toList() }}; " +
+                "${b.name} knows peer ${b.peerContact(a) != null} events ${synchronized(b.events) { b.events.toList() }}; " +
+                "dialer received ${attached.link.dialerEnd.received.size} closed ${attached.link.dialerEnd.closed}; " +
+                "listener received ${attached.link.listenerEnd.received.size} closed ${attached.link.listenerEnd.closed}; " +
+                "dialer job ${attached.dialerJob.isActive} listener job ${attached.listenerJob.isActive}"
+        )
         return attached
     }
 
