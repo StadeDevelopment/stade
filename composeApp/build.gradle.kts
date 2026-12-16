@@ -50,6 +50,60 @@ if (stadeCoreAndroid) {
     apply(from = stadeCoreSdkDir.get().parentFile.resolve("tools/stage-kotlin-android.gradle.kts"))
 }
 
+val stadeCoreBindingsSha256 = "1c9e44117e19ac7e7532630300dcb2b062d51cbb0b0c9303b389cf0993b47976"
+val stadeCoreLoaderSha256 = "aef1b72303384b110fba0b6be6595a8f630ecac7cb517936a49547de8d7a6625"
+val desktopPackagingTask = Regex(
+    "^(createDistributable|createReleaseDistributable|runDistributable|package(Release)?(Dmg|Pkg|Exe|Msi|Deb|Rpm|DistributionForCurrentOS|UberJarForCurrentOS)|notarize.*|checkNotarizationStatus.*)$"
+)
+val stadeCoreAndroidArm64Sha256 = "8dc7d096956d6565fc6b4e52380c993b1edaee0963cb01d1b60a84109d5873c0"
+val stadeCoreAndroidX8664Sha256 = "4889646e210110210d8e9774fd68de55ecf9abf1c3c548f6686e1705cb838581"
+val androidReleaseTask = Regex("^(assemble|bundle|package|install)Release$")
+
+fun requireStadeCoreProvenance(kind: String, relativePath: String, libraries: Map<String, String?>) {
+    val provenanceFile = stadeCoreSdkDir.get().resolve(relativePath)
+    if (!provenanceFile.isFile) {
+        throw GradleException("$kind release build requires the verified Stade Core SDK: $provenanceFile is missing")
+    }
+    val provenance = Properties().apply { provenanceFile.inputStream().use { load(it) } }
+    val expected = mapOf(
+        "revision" to stadeCoreRevision,
+        "uniffi" to "0.31.0",
+        "bindings_sha256" to stadeCoreBindingsSha256,
+        "loader_sha256" to stadeCoreLoaderSha256
+    )
+    expected.forEach { (key, value) ->
+        if (provenance.getProperty(key) != value) {
+            throw GradleException("$kind release build rejected: Stade Core $key is ${provenance.getProperty(key)}, expected $value")
+        }
+    }
+    libraries.forEach { (key, pinned) ->
+        val actual = provenance.getProperty(key).orEmpty()
+        if (!Regex("[0-9a-f]{64}").matches(actual) || (pinned != null && actual != pinned)) {
+            throw GradleException("$kind release build rejected: Stade Core $key is not the accepted native library")
+        }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val scheduled = allTasks.filter { it.project == project }.map { it.name }
+    if (scheduled.any { desktopPackagingTask.matches(it) }) {
+        if (!stadeCoreDesktop) {
+            throw GradleException("Desktop packages must contain Stade Core: pass -PstadeCoreDesktop=true and -PstadeCoreSdkDir")
+        }
+        requireStadeCoreProvenance("Desktop", "kotlin-provenance.properties", mapOf("library_sha256" to null))
+    }
+    if (scheduled.any { androidReleaseTask.matches(it) }) {
+        if (!stadeCoreAndroid) {
+            throw GradleException("Android release builds must contain Stade Core: pass -PstadeCoreAndroid=true and -PstadeCoreSdkDir")
+        }
+        requireStadeCoreProvenance(
+            "Android",
+            "kotlin-android/provenance.properties",
+            mapOf("arm64-v8a_sha256" to stadeCoreAndroidArm64Sha256, "x86_64_sha256" to stadeCoreAndroidX8664Sha256)
+        )
+    }
+}
+
 val opusNativeManifest = rootProject.layout.projectDirectory.file("native/opus/opus-native.sha256")
 val opusNativeDir = providers.gradleProperty("stadeOpusNativeDir")
 

@@ -23,11 +23,27 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Check out the published Stade Core source
+        uses: actions/checkout@v4
+        with:
+          repository: StadeDevelopment/stade-core
+          ref: 21da6cfe459b8dffbc21d7d9aa261036820a5a00
+          path: stade-core
+          persist-credentials: false
+
+      - name: Install Rust 1.98.1
+        shell: bash
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
+
+      - name: Build and verify Stade Core
+        shell: bash
+        run: python3 .github/scripts/core_release_gate.py core stade-core build/core-release/core.json
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build Dmg package
-        run: ./gradlew :composeApp:packageDmg --stacktrace
+        run: ./gradlew :composeApp:packageDmg --stacktrace -PstadeCoreDesktop=true -PstadeCoreSdkDir="$GITHUB_WORKSPACE/stade-core/target" -PstadeOpusNativeDir="$GITHUB_WORKSPACE/native/opus/prebuilt"
 
       - name: Verify package
         run: |
@@ -57,6 +73,18 @@ jobs:
 
           echo "DMG_FILE=$DMG_FILE" >> "$GITHUB_ENV"
 
+      - name: Verify Stade Core inside the packages
+        shell: bash
+        run: python3 .github/scripts/core_release_gate.py packages stade build/core-release/core.json build/core-release/packages.json "$DMG_FILE"
+
+      - name: Upload Core release report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stade-macos-core-release-report
+          path: build/core-release/
+          if-no-files-found: ignore
+
       - name: Upload Dmg package
         uses: actions/upload-artifact@v4
         with:
@@ -85,6 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF#refs/tags/}"
+          python3 .github/scripts/core_release_gate.py release-files build/core-release/packages.json "$DMG_FILE"
 
           # The release notes workflow creates the release in parallel; wait for it
           for attempt in $(seq 1 20); do

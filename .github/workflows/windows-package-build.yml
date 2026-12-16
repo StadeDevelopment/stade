@@ -23,12 +23,28 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Check out the published Stade Core source
+        uses: actions/checkout@v4
+        with:
+          repository: StadeDevelopment/stade-core
+          ref: 21da6cfe459b8dffbc21d7d9aa261036820a5a00
+          path: stade-core
+          persist-credentials: false
+
+      - name: Install Rust 1.98.1
+        shell: bash
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
+
+      - name: Build and verify Stade Core
+        shell: bash
+        run: python .github/scripts/core_release_gate.py core stade-core build/core-release/core.json
+
       - name: Install WiX Toolset
         run: choco install wixtoolset -y
 
       - name: Build Exe package
         shell: bash
-        run: ./gradlew :composeApp:packageExe --stacktrace
+        run: ./gradlew :composeApp:packageExe --stacktrace -PstadeCoreDesktop=true -PstadeCoreSdkDir="$GITHUB_WORKSPACE/stade-core/target" -PstadeOpusNativeDir="$GITHUB_WORKSPACE/native/opus/prebuilt"
 
       - name: Verify package
         shell: bash
@@ -43,6 +59,18 @@ jobs:
 
           echo "Exe package: $EXE_FILE"
           echo "EXE_FILE=$EXE_FILE" >> "$GITHUB_ENV"
+
+      - name: Verify Stade Core inside the packages
+        shell: bash
+        run: python .github/scripts/core_release_gate.py packages stade build/core-release/core.json build/core-release/packages.json "$EXE_FILE"
+
+      - name: Upload Core release report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stade-windows-core-release-report
+          path: build/core-release/
+          if-no-files-found: ignore
 
       - name: Upload Exe package
         uses: actions/upload-artifact@v4
@@ -73,6 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF#refs/tags/}"
+          python .github/scripts/core_release_gate.py release-files build/core-release/packages.json "$EXE_FILE"
 
           # The release notes workflow creates the release in parallel; wait for it
           for attempt in $(seq 1 20); do
