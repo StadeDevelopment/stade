@@ -4,6 +4,7 @@ import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.ServerSocket
 import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
+import io.ktor.network.sockets.awaitClosed
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
 import io.ktor.utils.io.ByteReadChannel
@@ -80,7 +81,10 @@ class LanTransport(
     }
 
     override suspend fun stop() = mutex.withLock {
-        runCatching { server?.close() }
+        server?.let { listening ->
+            runCatching { listening.close() }
+            runCatching { listening.awaitClosed() }
+        }
         server = null
         discovery.stop()
         state.value = state.value.copy(running = false)

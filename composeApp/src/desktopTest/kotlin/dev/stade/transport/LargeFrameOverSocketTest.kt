@@ -16,8 +16,24 @@ class LargeFrameOverSocketTest {
     private fun frameOf(size: Int): ByteArray =
         ByteArray(size) { ((it * 37) and 0xff).toByte() }
 
+    private fun bindable(port: Int): Boolean = runCatching {
+        java.net.ServerSocket().use {
+            it.reuseAddress = true
+            it.bind(java.net.InetSocketAddress(LoopbackTestPorts.HOST, port))
+        }
+    }.isSuccess
+
+    private suspend fun awaitReleased(port: Int) {
+        val released = withTimeoutOrNull(5_000) {
+            while (!bindable(port)) delay(10)
+            true
+        } ?: false
+        assertTrue(released, "port $port must be released by the previous listener before it is reused")
+    }
+
     private suspend fun roundTrip(scope: kotlinx.coroutines.CoroutineScope, size: Int): ByteArray? {
         val port = LoopbackTestPorts.CONNECTABLE
+        awaitReleased(port)
         val transport = LanTransport(
             nodeId = "frame-test",
             tcpPort = port,
