@@ -151,13 +151,28 @@ class BackupRealisticSizeTest {
 
     @Test
     fun theEncryptedDatabaseIsNeverMissingWhileItIsSwappedOut() {
-        val root = tempRoot("swap")
-        val dest = File(root, "stade.db.enc")
-        dest.writeBytes(Random(31).nextBytes(4096))
-        val tmp = File(root, "stade.db.enc.tmp")
-        tmp.writeBytes(Random(32).nextBytes(8192))
-        assertTrue(tmp.renameTo(dest), "rename must replace the target in one step")
-        assertTrue(dest.isFile)
-        assertEquals(8192L, dest.length())
+        val source = Install(tempRoot("swap-src"))
+        val restored = Random(32).nextBytes(4 * 1024 * 1024 + 8192)
+        source.seed(restored)
+        val out = ByteArrayOutputStream()
+        assertTrue(StadeBackup.export(out, "a-long-enough-passphrase".toCharArray(), source.targets))
+
+        val target = Install(tempRoot("swap"))
+        val current = Random(31).nextBytes(4096)
+        target.seed(current)
+        val dest = File(target.targets.databasePath)
+        val observed = mutableListOf<Long>()
+        val outcome = StadeBackup.restore(
+            ByteArrayInputStream(out.toByteArray()),
+            "a-long-enough-passphrase".toCharArray(),
+            target.targets,
+            File(tempRoot("scratch5"), "payload.tmp"),
+            RestoreProbe { _, _ -> observed.add(if (dest.isFile) dest.length() else -1L) }
+        )
+        assertTrue(outcome is RestoreOutcome.Restored, "expected a restore, got $outcome")
+        assertTrue(observed.isNotEmpty())
+        assertTrue(observed.all { it == current.size.toLong() || it == restored.size.toLong() },
+            "the encrypted database was missing or partial while it was swapped: $observed")
+        assertContentEquals(restored, dest.readBytes())
     }
 }
