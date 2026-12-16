@@ -8,7 +8,13 @@ import dev.stade.transport.tor.OnionKeyProtection
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.channels.FileChannel
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFileAttributeView
 import java.security.MessageDigest
 import java.nio.file.attribute.PosixFilePermissions
 
@@ -19,9 +25,15 @@ class BackupTargets @JvmOverloads constructor(
     val onionKeyProtection: OnionKeyProtection? = null
 )
 
-enum class RestoreFailure { WrongPassphrase, NotABackup, Damaged, Incomplete, WriteFailed, NewerVersion }
+enum class RestoreFailure { WrongPassphrase, NotABackup, Damaged, Incomplete, WriteFailed, NewerVersion, RollbackIncomplete }
 
 private val DB_SIDECAR_SUFFIXES = listOf("-wal", "-shm", "-journal")
+private const val PREVIOUS_SUFFIX = ".restore-previous"
+private const val ABSENT_SUFFIX = ".restore-absent"
+private const val PENDING_SUFFIX = ".restore-pending"
+private const val EARLIER_ASIDE_SUFFIX = ".prerestore"
+
+private class RestoreSlot(val destination: File, val staged: File?)
 
 sealed interface VerifyOutcome {
     data class Valid(val entries: List<BackupEntry>, val payloadBytes: Long, val onionKeyIncluded: Boolean) : VerifyOutcome
@@ -107,7 +119,8 @@ object StadeBackup {
         )
     }
 
-    fun recoverInterruptedRestore(targets: BackupTargets): Boolean = true
+    fun recoverInterruptedRestore(targets: BackupTargets): Boolean =
+        runCatching { recover(targets, NO_PROBE) }.isSuccess
 
     fun restore(
         input: InputStream,
@@ -132,7 +145,7 @@ object StadeBackup {
             BackupReadOutcome.NewerVersion -> return RestoreOutcome.Failed(RestoreFailure.NewerVersion)
         }
 
-        val staged = mutableListOf<Pair<File, File>>()
+        val slots = mutableListOf<RestoreSlot>()
         try {
             val byName = ok.entries.associateBy { it.name }
             val meta = byName[ENTRY_VAULT]
@@ -140,92 +153,193 @@ object StadeBackup {
             if (meta == null || db == null) {
                 return RestoreOutcome.Failed(RestoreFailure.Incomplete)
             }
-
-            val metaTmp = stage(ok.payload, meta, File(targets.vaultMetaPath))
-            if (meta.length >= 5 && isBound(metaTmp.inputStream().use { input ->
-                    ByteArray(5).also { java.io.DataInputStream(input).readFully(it) }
-                })
-            ) {
-                metaTmp.delete()
-                return RestoreOutcome.Failed(RestoreFailure.Incomplete)
+            if (!recoverInterruptedRestore(targets)) {
+                return RestoreOutcome.Failed(RestoreFailure.RollbackIncomplete)
             }
-            staged.add(metaTmp to File(targets.vaultMetaPath))
-            val dbTmp = stage(ok.payload, db, File(targets.databasePath))
-            staged.add(dbTmp to File(targets.databasePath))
-
             val onion = byName[ENTRY_ONION]
-            var onionTmp: File? = null
-            if (onion != null) {
-                File(targets.onionKeyPath).parentFile?.mkdirs()
-                val destination = File(targets.onionKeyPath)
-                val protection = targets.onionKeyProtection
-                onionTmp = if (protection == null) stage(ok.payload, onion, destination)
-                    else stageProtectedOnion(ok.payload, onion, destination, protection)
-                staged.add(onionTmp to File(targets.onionKeyPath))
-            }
-
-            staged.forEach { (_, dest) -> probe.reached(RestoreStep.Staged, dest) }
-            val displaced = mutableListOf<Pair<File, File>>()
-            var promoted = true
-            for ((tmp, dest) in staged) {
-                if (dest.exists()) {
-                    probe.reached(RestoreStep.Preserve, dest)
-                    val aside = File(dest.parentFile, dest.name + ".prerestore")
-                    runCatching { aside.delete() }
-                    val movedAside = dest.renameTo(aside) || runCatching {
-                        dest.copyTo(aside, overwrite = true)
-                        dest.delete()
-                    }.getOrDefault(false)
-                    if (!movedAside) {
-                        promoted = false
-                        break
-                    }
-                    displaced.add(dest to aside)
+            try {
+                val metaDestination = File(targets.vaultMetaPath)
+                val metaTmp = stage(ok.payload, meta, metaDestination)
+                slots.add(RestoreSlot(metaDestination, metaTmp))
+                if (meta.length >= 5 && isBound(metaTmp.inputStream().use { input ->
+                        ByteArray(5).also { java.io.DataInputStream(input).readFully(it) }
+                    })
+                ) {
+                    return RestoreOutcome.Failed(RestoreFailure.Incomplete)
                 }
-                probe.reached(RestoreStep.Replace, dest)
-                if (!promote(tmp, dest)) {
-                    promoted = false
-                    break
+                val dbDestination = File(targets.databasePath)
+                slots.add(RestoreSlot(dbDestination, stage(ok.payload, db, dbDestination)))
+                DB_SIDECAR_SUFFIXES.forEach { slots.add(RestoreSlot(File(dbDestination.parentFile, dbDestination.name + it), null)) }
+                if (onion != null) {
+                    val destination = File(targets.onionKeyPath)
+                    destination.parentFile?.mkdirs()
+                    val protection = targets.onionKeyProtection
+                    val onionTmp = if (protection == null) stage(ok.payload, onion, destination)
+                        else stageProtectedOnion(ok.payload, onion, destination, protection)
+                    slots.add(RestoreSlot(destination, onionTmp))
                 }
-            }
-
-            if (!promoted) {
-                displaced.forEach { (dest, aside) ->
-                    runCatching {
-                        probe.reached(RestoreStep.Rollback, dest)
-                        dest.delete()
-                        if (!aside.renameTo(dest)) aside.copyTo(dest, overwrite = true)
-                    }
+                slots.forEach { slot -> slot.staged?.let { probe.reached(RestoreStep.Staged, slot.destination) } }
+                if (slots.any { it.destination.exists() && !it.destination.isFile }) {
+                    return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
                 }
-                staged.forEach { (tmp, _) -> runCatching { tmp.delete() } }
+            } catch (_: Exception) {
                 return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
             }
 
-            val live = File(targets.databasePath)
-            val plaintextRemoved = runCatching {
-                DB_SIDECAR_SUFFIXES.forEach { File(live.parentFile, live.name + it).delete() }
-                DB_SIDECAR_SUFFIXES.none { File(live.parentFile, live.name + it).exists() }
-            }.getOrDefault(false)
-            if (!plaintextRemoved) {
-                displaced.forEach { (dest, aside) ->
-                    runCatching {
-                        dest.delete()
-                        if (!aside.renameTo(dest)) aside.copyTo(dest, overwrite = true)
-                    }
-                }
+            try {
+                slots.forEach { slot -> preserve(slot.destination, probe) }
+                syncDirectories(slots)
+            } catch (_: Exception) {
+                slots.forEach { slot -> discardMarkers(slot.destination) }
                 return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
             }
 
-            probe.reached(RestoreStep.Commit, live)
-            displaced.forEach { (_, aside) -> runCatching { aside.delete() } }
-            onionTmp?.let { restrictPermissions(File(targets.onionKeyPath)) }
+            val pending = pendingMarker(targets)
+            try {
+                writeDurably(pending, ByteArray(0))
+                syncDirectory(pending.parentFile)
+            } catch (_: Exception) {
+                runCatching { Files.deleteIfExists(pending.toPath()) }
+                slots.forEach { slot -> discardMarkers(slot.destination) }
+                return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
+            }
+
+            try {
+                slots.forEach { slot ->
+                    probe.reached(RestoreStep.Replace, slot.destination)
+                    val staged = slot.staged
+                    if (staged != null) replaceAtomically(staged, slot.destination)
+                    else Files.deleteIfExists(slot.destination.toPath())
+                }
+                syncDirectories(slots)
+            } catch (_: Exception) {
+                val rolledBack = runCatching {
+                    slots.forEach { slot -> rollBack(slot.destination, probe) }
+                    syncDirectories(slots)
+                    Files.delete(pending.toPath())
+                    syncDirectory(pending.parentFile)
+                }.isSuccess
+                if (!rolledBack) return RestoreOutcome.Failed(RestoreFailure.RollbackIncomplete)
+                slots.forEach { slot -> discardMarkers(slot.destination) }
+                return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
+            }
+
+            Files.delete(pending.toPath())
+            syncDirectory(pending.parentFile)
+            probe.reached(RestoreStep.Commit, File(targets.databasePath))
+            slots.forEach { slot -> discardMarkers(slot.destination) }
+            if (onion != null) restrictPermissions(File(targets.onionKeyPath))
             return RestoreOutcome.Restored(onionKeyIncluded = onion != null)
         } catch (_: Exception) {
-            return RestoreOutcome.Failed(RestoreFailure.WriteFailed)
+            return RestoreOutcome.Failed(
+                if (pendingMarker(targets).exists()) RestoreFailure.RollbackIncomplete else RestoreFailure.WriteFailed
+            )
         } finally {
-            staged.forEach { (temporary, _) -> runCatching { temporary.delete() } }
+            slots.forEach { slot -> slot.staged?.let { runCatching { Files.deleteIfExists(it.toPath()) } } }
             runCatching { ok.payload.delete() }
         }
+    }
+
+    private fun restoreFiles(targets: BackupTargets): List<File> {
+        val db = File(targets.databasePath)
+        return listOf(File(targets.vaultMetaPath), db) +
+            DB_SIDECAR_SUFFIXES.map { File(db.parentFile, db.name + it) } +
+            File(targets.onionKeyPath)
+    }
+
+    private fun pendingMarker(targets: BackupTargets): File =
+        File(targets.vaultMetaPath).let { File(it.parentFile, it.name + PENDING_SUFFIX) }
+
+    private fun previousOf(file: File) = File(file.parentFile, file.name + PREVIOUS_SUFFIX)
+
+    private fun absentOf(file: File) = File(file.parentFile, file.name + ABSENT_SUFFIX)
+
+    private fun recover(targets: BackupTargets, probe: RestoreProbe) {
+        val files = restoreFiles(targets)
+        val pending = pendingMarker(targets)
+        if (pending.exists()) {
+            files.forEach { rollBack(it, probe) }
+            files.mapNotNull { it.parentFile }.distinct().forEach { syncDirectory(it) }
+            Files.delete(pending.toPath())
+            syncDirectory(pending.parentFile)
+        }
+        files.forEach { discardMarkers(it) }
+        files.forEach { file ->
+            val earlier = File(file.parentFile, file.name + EARLIER_ASIDE_SUFFIX)
+            if (!file.exists() && earlier.isFile) {
+                replaceAtomically(earlier, file)
+                file.parentFile?.let { syncDirectory(it) }
+            }
+        }
+    }
+
+    private fun preserve(destination: File, probe: RestoreProbe) {
+        val previous = previousOf(destination)
+        val absent = absentOf(destination)
+        Files.deleteIfExists(previous.toPath())
+        Files.deleteIfExists(absent.toPath())
+        if (destination.exists()) {
+            probe.reached(RestoreStep.Preserve, destination)
+            Files.copy(
+                destination.toPath(), previous.toPath(),
+                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES
+            )
+            FileChannel.open(previous.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+        } else {
+            destination.parentFile?.let { Files.createDirectories(it.toPath()) }
+            writeDurably(absent, ByteArray(0))
+        }
+    }
+
+    private fun rollBack(destination: File, probe: RestoreProbe) {
+        val previous = previousOf(destination)
+        val absent = absentOf(destination)
+        if (!previous.exists() && !absent.exists()) return
+        probe.reached(RestoreStep.Rollback, destination)
+        if (previous.isFile) replaceAtomically(previous, destination)
+        else if (absent.exists()) Files.deleteIfExists(destination.toPath())
+    }
+
+    private fun discardMarkers(destination: File) {
+        runCatching { Files.deleteIfExists(previousOf(destination).toPath()) }
+        runCatching { Files.deleteIfExists(absentOf(destination).toPath()) }
+    }
+
+    private fun replaceAtomically(source: File, destination: File) {
+        try {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun writeDurably(file: File, bytes: ByteArray) {
+        file.parentFile?.let { Files.createDirectories(it.toPath()) }
+        Files.deleteIfExists(file.toPath())
+        createOwnerOnly(file.toPath())
+        FileChannel.open(file.toPath(), StandardOpenOption.WRITE).use { channel ->
+            channel.write(java.nio.ByteBuffer.wrap(bytes))
+            channel.force(true)
+        }
+    }
+
+    private fun createOwnerOnly(path: Path) {
+        val posix = path.parent?.let { Files.getFileAttributeView(it, PosixFileAttributeView::class.java) } != null
+        if (posix) {
+            Files.createFile(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        } else {
+            Files.createFile(path)
+        }
+    }
+
+    private fun syncDirectories(slots: List<RestoreSlot>) {
+        slots.mapNotNull { it.destination.parentFile }.distinct().forEach { syncDirectory(it) }
+    }
+
+    private fun syncDirectory(directory: File?) {
+        if (directory == null) return
+        if (Files.getFileAttributeView(directory.toPath(), PosixFileAttributeView::class.java) == null) return
+        runCatching { FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) } }
     }
 
     private fun stageProtectedOnion(payload: File, entry: BackupEntry, dest: File, protection: OnionKeyProtection): File {
@@ -265,6 +379,8 @@ object StadeBackup {
     private fun stage(payload: File, entry: BackupEntry, dest: File): File {
         dest.parentFile?.mkdirs()
         val tmp = File(dest.parentFile, dest.name + ".restore")
+        Files.deleteIfExists(tmp.toPath())
+        createOwnerOnly(tmp.toPath())
         payload.inputStream().use { source ->
             var skipped = 0L
             while (skipped < entry.offset) {
@@ -272,7 +388,7 @@ object StadeBackup {
                 if (n <= 0) throw IllegalStateException("payload truncated")
                 skipped += n
             }
-            tmp.outputStream().use { sink ->
+            java.io.FileOutputStream(tmp).use { sink ->
                 val buffer = ByteArray(64 * 1024)
                 var remaining = entry.length
                 while (remaining > 0) {
@@ -281,20 +397,10 @@ object StadeBackup {
                     sink.write(buffer, 0, n)
                     remaining -= n
                 }
+                sink.fd.sync()
             }
         }
         return tmp
-    }
-
-    private fun promote(tmp: File, dest: File): Boolean {
-        if (tmp.renameTo(dest)) return true
-        if (dest.exists() && !dest.delete()) return false
-        if (tmp.renameTo(dest)) return true
-        return runCatching {
-            tmp.copyTo(dest, overwrite = true)
-            tmp.delete()
-            true
-        }.getOrDefault(false)
     }
 
     private fun restrictPermissions(file: File) {

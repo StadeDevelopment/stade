@@ -1,5 +1,6 @@
 package dev.stade.security
 
+import dev.stade.backup.StadeBackup
 import java.io.File
 import com.sun.jna.Platform
 
@@ -13,6 +14,8 @@ actual class VaultFactory {
             pilotPlatformBindingKeySource(dir.toPath(), PlatformBindingPurpose.VAULT)
                 ?.let { PlatformKeyVaultBinding(dir.toPath(), it) }
         }
-        return FileVault(dir, binding, requireDeviceBindingForNewPins = true)
+        val vault = FileVault(dir, binding, requireDeviceBindingForNewPins = true)
+        StadeBackup.recoverInterruptedRestore(StadeBackup.targetsFor(vault))
+        return vault
     }
 }

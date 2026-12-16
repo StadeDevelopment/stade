@@ -157,6 +157,7 @@ internal fun RestoreOutcome?.toBackupOutcome(): BackupOutcome = when (this) {
         RestoreFailure.Incomplete -> BackupOutcome.Damaged
         RestoreFailure.WriteFailed -> BackupOutcome.Failed
         RestoreFailure.NewerVersion -> BackupOutcome.NewerVersion
+        RestoreFailure.RollbackIncomplete -> BackupOutcome.Failed
     }
 }
 
@@ -170,5 +171,6 @@ internal fun VerifyOutcome?.toBackupOutcome(): BackupOutcome = when (this) {
         RestoreFailure.Incomplete -> BackupOutcome.Damaged
         RestoreFailure.WriteFailed -> BackupOutcome.Failed
         RestoreFailure.NewerVersion -> BackupOutcome.NewerVersion
+        RestoreFailure.RollbackIncomplete -> BackupOutcome.Failed
     }
 }
