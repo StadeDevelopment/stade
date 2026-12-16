@@ -1,5 +1,6 @@
 package dev.stade.security
 
+import dev.stade.testing.JvmTestLauncher
 import dev.stade.transport.tor.PlatformKeyOnionProtection
 import java.nio.file.Files
 import java.nio.file.Path
@@ -14,26 +15,7 @@ class PlatformBindingKeySourceTest {
     private fun fixture(): Triple<Path, Path, Path> {
         val root = Files.createTempDirectory("stade-binding-")
         val store = Files.createDirectories(root.resolve("store"))
-        val script = root.resolve("secret-tool")
-        Files.writeString(
-            script,
-            """
-            #!/bin/sh
-            store='$store'
-            [ -f "${'$'}store/unavailable" ] && exit 1
-            command="${'$'}1"
-            shift
-            [ "${'$'}command" = store ] && shift
-            name=${'$'}(printf '%s_' "${'$'}@" | tr -c 'A-Za-z0-9._-' '_')
-            case "${'$'}command" in
-              store) cat > "${'$'}store/${'$'}name" ;;
-              lookup) [ -f "${'$'}store/${'$'}name" ] || exit 1; cat "${'$'}store/${'$'}name"; printf '\n' ;;
-              clear) rm -f "${'$'}store/${'$'}name" ;;
-              *) exit 2 ;;
-            esac
-            """.trimIndent() + "\n",
-        )
-        assertTrue(script.toFile().setExecutable(true))
+        val script = JvmTestLauncher.create(root.toFile(), "secret-tool", FakeSecretTool::class.java, store.toString()).toPath()
         return Triple(root.resolve("data"), store, script)
     }
 

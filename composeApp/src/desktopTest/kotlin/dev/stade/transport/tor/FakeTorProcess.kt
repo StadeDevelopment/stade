@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import dev.stade.testing.JvmTestLauncher
 
 object FakeTorProcess {
     private val random = SecureRandom()
@@ -20,13 +21,26 @@ object FakeTorProcess {
         val torrc = File(args[args.indexOf("-f") + 1]).readLines()
         val controlPort = torrc.first { it.startsWith("ControlPort ") }.substringAfterLast(':').toInt()
         val cookieFile = File(torrc.first { it.startsWith("CookieAuthFile ") }.substringAfter(' '))
-        val server = ServerSocket(controlPort, 8, InetAddress.getByName("127.0.0.1"))
+        JvmTestLauncher.exitWithParent()
+        val server = listen(controlPort)
         cookieFile.writeBytes(ByteArray(32).also(random::nextBytes))
         println("[notice] Bootstrapped 100% (done): Done")
         System.out.flush()
         while (true) {
             val connection = server.accept()
             Thread { serve(connection) }.apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun listen(port: Int): ServerSocket {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (true) {
+            try {
+                return ServerSocket(port, 8, InetAddress.getByName("127.0.0.1"))
+            } catch (busy: java.net.BindException) {
+                if (System.currentTimeMillis() >= deadline) throw busy
+                Thread.sleep(50)
+            }
         }
     }
 
