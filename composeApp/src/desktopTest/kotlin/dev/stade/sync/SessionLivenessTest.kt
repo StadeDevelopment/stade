@@ -23,12 +23,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.util.Collections
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -110,7 +112,7 @@ private class LivenessLink(
     }
 }
 
-private class LivenessNode(val name: String, clock: () -> Long) {
+private class LivenessNode(val name: String, clock: () -> Long, handshakeWork: CoroutineContext) {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     val db: StadeDb
     val contacts: ContactManager
@@ -122,7 +124,7 @@ private class LivenessNode(val name: String, clock: () -> Long) {
     init {
         StadeDb.Schema.create(driver)
         db = StadeDb(driver)
-        contacts = ContactManager(db, livenessCrypto)
+        contacts = ContactManager(db, livenessCrypto, handshakeWork)
         messages = MessageManager(db, livenessCrypto)
         val vanish = VanishManager(db, messages)
         val ratchet = RatchetSessions(livenessCrypto, livenessPq, contacts)
@@ -187,7 +189,7 @@ class SessionLivenessTest {
     }
 
     private fun TestScope.node(name: String): LivenessNode {
-        val created = LivenessNode(name) { testScheduler.currentTime }
+        val created = LivenessNode(name, { testScheduler.currentTime }, StandardTestDispatcher(testScheduler))
         nodes += created
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             created.engine.events.collect { created.events += it }

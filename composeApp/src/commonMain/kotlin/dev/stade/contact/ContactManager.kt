@@ -14,12 +14,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
+import kotlin.coroutines.CoroutineContext
 
 const val PROMOTE_TO_CONTACT_PREFIX = "CTUP:"
 
 private const val FORGOTTEN_KV_KEY = "sync.forgotten"
 
-class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
+class ContactManager(
+    private val db: StadeDb,
+    private val crypto: CryptoApi,
+    private val handshakeWork: CoroutineContext = Dispatchers.Default
+) {
 
     fun observeContacts(ownerId: String): Flow<List<Contact>> =
         db.stadeDbQueries.selectContacts(ownerId)
@@ -60,7 +65,7 @@ class ContactManager(private val db: StadeDb, private val crypto: CryptoApi) {
         addresses: List<String> = emptyList(),
         kind: Int = 0,
         replacing: Contact? = null
-    ): Contact = withContext(Dispatchers.Default) {
+    ): Contact = withContext(handshakeWork) {
         val id = StadeId.derive(peerSigningKey, peerMlDsaKey, crypto::hash)
         val now = Clock.System.now().toEpochMilliseconds()
         val addrJoined = addresses.filter { it.isNotBlank() }.joinToString("\n")
