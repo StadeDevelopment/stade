@@ -21,6 +21,7 @@ LOADER_SHA256 = "aef1b72303384b110fba0b6be6595a8f630ecac7cb517936a49547de8d7a662
 RUST = "1.98.1"
 UNIFFI = "0.31.0"
 FFI_EXPORTS = 209
+WINDOWS_REPRODUCIBLE_LINK = "-C link-arg=/Brepro -C link-arg=/PDBALTPATH:stade_core_ffi.pdb"
 TARGETS = {
     "windows": {"system": "Windows", "machine": "x86_64", "library": "stade_core_ffi.dll", "packages": (".exe",),
                 "tor": "windows-x86_64"},
@@ -141,6 +142,10 @@ def build_core(core, report_path):
     require(sha256(core / "Cargo.lock") == CARGO_LOCK_SHA256, "Core Cargo.lock differs")
     output = core / "target"
     environment = dict(os.environ, CARGO_TARGET_DIR=str(output), SOURCE_DATE_EPOCH="1780000000")
+    environment.pop("RUSTFLAGS", None)
+    environment.pop("CARGO_ENCODED_RUSTFLAGS", None)
+    if target == "windows":
+        environment["RUSTFLAGS"] = WINDOWS_REPRODUCIBLE_LINK
     subprocess.run(["cargo", f"+{RUST}", "build", "--release", "--locked", "-p", "stade-core-ffi", "--features", "bindgen"],
                    cwd=core, env=environment, check=True)
     library = output / "release" / TARGETS[target]["library"]
@@ -159,6 +164,7 @@ def build_core(core, report_path):
         "target": target, "machine": machine(library), "library": library.name, "library_sha256": sha256(library),
         "bindings_sha256": sha256(bindings), "loader_sha256": sha256(loader), "ffi_exports": len(exports),
         "rustc": subprocess.check_output(["rustc", f"+{RUST}", "--version"], text=True).strip(), "uniffi": UNIFFI,
+        "rustflags": environment.get("RUSTFLAGS", ""),
     }
     Path(report_path).parent.mkdir(parents=True, exist_ok=True)
     Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
