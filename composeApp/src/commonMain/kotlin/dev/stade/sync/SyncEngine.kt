@@ -225,7 +225,7 @@ class SyncEngine(
         var sessionStarted = false
         coroutineScope {
             val handshakeOutcome = try {
-                handshake(owner, connection)
+                handshake(owner, connection, outbound)
             } catch (failure: LinkNegotiationFailed) {
                 if (outbound) {
                     _events.tryEmit(SyncEvent.HandshakeRejected(failure.message.orEmpty()))
@@ -286,7 +286,7 @@ class SyncEngine(
 
     private class Negotiated(val contact: Contact, val isNew: Boolean, val peerWireProtocol: Int)
 
-    private suspend fun handshake(owner: LocalIdentity, connection: Connection): Negotiated? {
+    private suspend fun handshake(owner: LocalIdentity, connection: Connection, outbound: Boolean): Negotiated? {
         val ourNonce = crypto.randomBytes(32)
         val ourEphemeral = handshakeService.newEphemeral()
         val linkBinding = connection.handshakeLinkBinding()
@@ -311,12 +311,16 @@ class SyncEngine(
         )
         val ourTc = transcriptCommitment(helloDraft)
         val ourHello = helloDraft.copy(transcriptCommitment = ourTc)
-        val helloSent = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
+        suspend fun sendOurHello(): Boolean = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
             runCancellable {
                 sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.HELLO, json.encodeToString(HelloPayload.serializer(), ourHello).encodeToByteArray())))
             }.onFailure { if (it is LinkNegotiationFailed) throw it }.isSuccess
+        } == true
+        if (outbound) {
+            if (!sendOurHello()) return null
+        } else if (retired || !accepting) {
+            return null
         }
-        if (helloSent != true) return null
 
         val helloFrame = withTimeoutOrNull(45_000) { connection.receive() } ?: return null
         val helloRecord = FrameCodec.decode(helloFrame) ?: return null
@@ -330,6 +334,7 @@ class SyncEngine(
             val known = runCatching { contacts.findByStadeId(peerHello.stadeId) }.getOrNull()
             if (known != null && known.kind == 0 && known.ownerId == owner.id) {
                 _versionMismatch.value = VersionMismatch(peerHello.stadeId, peerIsNewer)
+                if (!outbound && !retired && accepting) sendOurHello()
             }
             _events.tryEmit(
                 SyncEvent.HandshakeRejected(
@@ -392,6 +397,13 @@ class SyncEngine(
                 SyncEvent.HandshakeRejected(I18n.current.hsIdentityKeyMismatch, peerHello.stadeId)
             )
             return null
+        }
+
+        if (!outbound) {
+            if (retired || !accepting) return null
+            val knownContact = existingBeforeAuth != null && existingBeforeAuth.ownerId == owner.id
+            if (!knownContact && newContactRejection(peerHello, expected != null) != null) return null
+            if (!sendOurHello()) return null
         }
 
         val weAreStadiumJoining = stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null
