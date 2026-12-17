@@ -103,6 +103,8 @@ private class HelloNode(name: String) {
         )
     }
 
+    fun connectedEvents(): Int = synchronized(events) { events.count { it is SyncEngine.SyncEvent.ContactConnected } }
+
     fun connectedTo(other: HelloNode): Boolean {
         val contact = contacts.findByStadeId(other.identity.id) ?: return false
         return engine.isConnected(contact.id)
@@ -153,7 +155,7 @@ class ResponderHelloDisclosureTest {
     private fun probe(responder: HelloNode, frames: List<ByteArray>, watchMs: Long = 2_000): HelloWireEnd = runBlocking {
         val wire = HelloWire("tor://prober.onion:5901", "tor://responder.onion:5901")
         val job = scope.launch { responder.engine.handleConnection(responder.identity, wire.listener) }
-        frames.forEach { wire.dialer.send(it) }
+        frames.forEach { frame -> runCatching { wire.dialer.send(frame) } }
         withTimeoutOrNull(watchMs) { job.join() }
         job.cancel()
         wire.listener
@@ -265,11 +267,11 @@ class ResponderHelloDisclosureTest {
         val responder = node("responder")
         val friend = node("friend")
         befriend(friend, responder)
-        val connectedBefore = responder.events.count { it is SyncEngine.SyncEvent.ContactConnected }
+        val connectedBefore = responder.connectedEvents()
         val listener = probe(responder, listOf(helloFrame(friend.identity)), watchMs = 3_000)
         assertNotNull(helloSentBy(listener), "the known-contact claim is not authenticated before the responder HELLO")
         assertFalse(responder.connectedTo(friend))
-        assertEquals(connectedBefore, responder.events.count { it is SyncEngine.SyncEvent.ContactConnected })
+        assertEquals(connectedBefore, responder.connectedEvents())
     }
 
     @Test
