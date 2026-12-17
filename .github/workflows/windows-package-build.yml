@@ -117,5 +117,7 @@ jobs:
             exit 1
           fi
 
-          gh release upload "$TAG" "$EXE_FILE" "${EXE_FILE}.sig" --repo "$GITHUB_REPOSITORY" --clobber
+          KEY="$(python .github/scripts/release_assets.py updater-key composeApp/src/commonMain/kotlin/dev/stade/update/UpdateCheck.kt | head -n 1)"
+          python .github/scripts/release_assets.py record-signature build/core-release/packages.json "${EXE_FILE}.sig" "$KEY" .github/scripts/UpdateSigner.java
+          python .github/scripts/release_assets.py upload "$GITHUB_REPOSITORY" "$TAG" build/core-release/packages.json -- "$EXE_FILE" "${EXE_FILE}.sig"
           echo "Attached: $EXE_FILE -> $TAG"

@@ -137,5 +137,9 @@ jobs:
             exit 1
           fi
 
-          gh release upload "$TAG" "$DEB_FILE" "$RPM_FILE" "${DEB_FILE}.sig" "${RPM_FILE}.sig" --repo "$GITHUB_REPOSITORY" --clobber
+          KEY="$(python3 .github/scripts/release_assets.py updater-key composeApp/src/commonMain/kotlin/dev/stade/update/UpdateCheck.kt | head -n 1)"
+          for FILE in "$DEB_FILE" "$RPM_FILE"; do
+            python3 .github/scripts/release_assets.py record-signature build/core-release/packages.json "${FILE}.sig" "$KEY" .github/scripts/UpdateSigner.java
+          done
+          python3 .github/scripts/release_assets.py upload "$GITHUB_REPOSITORY" "$TAG" build/core-release/packages.json -- "$DEB_FILE" "$RPM_FILE" "${DEB_FILE}.sig" "${RPM_FILE}.sig"
           echo "Attached: $DEB_FILE, $RPM_FILE -> $TAG"
