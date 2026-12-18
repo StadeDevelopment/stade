@@ -1042,6 +1042,14 @@ class SyncEngine(
                 messages.lastMessage(contact.id) == null
         }
 
+        private fun hasStadiumOrGroupRelation(stadiums: StadiumManager?): Boolean {
+            if (stadiums == null) return true
+            return stadiums.stadiumsForContact(contact.id).isNotEmpty() ||
+                stadiums.allStadiums(owner.id).any { it.creatorStadeId == contact.id } ||
+                stadiums.getPendingJoinForContact(contact.id) != null ||
+                (groupManager?.groupsForContact(contact.id) ?: emptyList()).isNotEmpty()
+        }
+
         private fun releaseFollowUp(releasable: Boolean): suspend () -> Unit =
             if (!releasable) NO_FOLLOW_UP
             else followUp { _events.tryEmit(SyncEvent.StadiumContactReleased(contact.id, forget = false)) }
@@ -1055,7 +1063,9 @@ class SyncEngine(
                 bodyStr == PROMOTE_TO_CONTACT_PREFIX -> {
                     bestEffort(Unit) {
                         val fresh = contacts.get(contact.id)
-                        if (fresh != null && fresh.kind != 0) contacts.setKind(contact.id, 0)
+                        if (fresh != null && fresh.kind != 0 && hasStadiumOrGroupRelation(stadiums)) {
+                            contacts.setKind(contact.id, 0)
+                        }
                     }
                     NO_FOLLOW_UP
                 }
@@ -1193,7 +1203,8 @@ class SyncEngine(
                         ?: NO_FOLLOW_UP
                 }
                 stadiums != null && bodyStr.startsWith(STD_JOIN_PREFIX) -> {
-                    stadiums.handleJoinRequest(contact.id, bodyStr)?.let { durableReply(payload.messageId, it) } ?: NO_FOLLOW_UP
+                    stadiums.handleJoinRequest(contact.id, bodyStr)?.let { durableReply(payload.messageId, it) }
+                        ?: releaseFollowUp(isReleasableStadiumContact(stadiums))
                 }
                 stadiums != null && bodyStr.startsWith(STD_WELCOME_PREFIX) -> {
                     stadiums.handleStadiumWelcome(owner.id, contact.id, bodyStr)
