@@ -249,6 +249,15 @@ object ArabicStrings : AppStrings() {
     override val step1Description =
         "اضغط الزر أدناه وشارك رمز الدعوة لإنشاء اتصال. "
     override fun copyInviteCode(length: Int) = "نسخ رمز الدعوة ($length حرفًا)"
+    override val inviteWindowClosedHint = "دعوتك مغلقة. نسخ رمزك أو مشاركته يفتحها لمدة 24 ساعة ليتمكن جهات اتصال جديدة من إضافتك."
+    override fun inviteWindowOpenFor(hours: Int, minutes: Int) =
+        "دعوتك مفتوحة: بقي ${hours} س ${minutes} د. يمكن لأي شخص لديه رمزك أو عنوانك إضافتك حتى ذلك الحين."
+    override val inviteWindowCloseAction = "إغلاق"
+    override val inviteWindowClosedNow = "أُغلقت دعوتك. لا تتأثر جهات اتصالك الحالية."
+    override val inviteWindowOpenFailed = "تعذّر فتح دعوتك. لم يُنسخ أو يُشارك أي شيء. حاول مجددًا."
+    override val inviteWindowCloseFailed = "تعذّر إغلاق دعوتك. حاول مجددًا."
+    override val inviteWindowUnavailable = "تعذّرت قراءة حالة دعوتك. لا تُقبل جهات اتصال جديدة."
+    override val stadiumAdmissionOpenFailed = "تعذّر فتح الانضمام لرابط هذا الملعب. حاول مجددًا."
     override fun inviteCodeCopied(length: Int) =
         "نُسخ رمز الدعوة ($length حرفًا) — أرسله إلى الطرف الآخر"
     override val yourStadeId = "معرّف Stade الخاص بك:"

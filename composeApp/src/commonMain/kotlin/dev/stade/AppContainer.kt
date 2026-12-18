@@ -99,6 +99,9 @@ class AppContainer(
     val archiveService = ArchiveService(archivedChats, sync)
     val avatars = AvatarService(identities, sync, contacts, crypto)
     val stadiumChat = StadiumChatService(stadiums, sync, contacts, crypto, messages, groups)
+    val personalInvites = dev.stade.contact.personalInviteWindow(db)
+    val stadiumAdmission = dev.stade.contact.stadiumAdmissionWindow(db)
+    val radarExchange = dev.stade.contact.RadarExchangeWindow()
     val transports = ConnectionRegistry().also { reg ->
         transportFactory(db).forEach { reg.register(it) }
     }
@@ -106,8 +109,8 @@ class AppContainer(
     val connections = ConnectionManager(transports, contacts, sync, transportSettings, isForeground = { isAppInForeground.value }).also { manager ->
         sync.selfAddressesProvider = { manager.selfAddresses() }
         sync.expectedPeerProvider = { address -> manager.expectedPeerFor(address) }
-        sync.invitesOpenProvider = { dev.stade.contact.isInviteWindowOpen(db) }
-        handshake.onInviteIssued = { dev.stade.contact.openInviteWindow(db) }
+        sync.invitesOpenProvider = { personalInvites.isOpen() || radarExchange.isOpen() }
+        sync.stadiumAdmissionProvider = { stadiumAdmission.isOpen() }
     }
 
     val screenshotSettingTick = MutableStateFlow(0)

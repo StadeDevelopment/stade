@@ -253,6 +253,15 @@ object TurkishStrings : AppStrings() {
     override val step1Description =
         "Bağlantı kurmak için aşağıdaki butona basıp davet kodunu paylaş. "
     override fun copyInviteCode(length: Int) = "Davet kodunu kopyala ($length karakter)"
+    override val inviteWindowClosedHint = "Davetin kapalı. Kodunu kopyaladığında veya paylaştığında yeni kişiler seni 24 saat boyunca ekleyebilir."
+    override fun inviteWindowOpenFor(hours: Int, minutes: Int) =
+        "Davetin açık: ${hours} sa ${minutes} dk kaldı. Bu süre içinde kodun veya adresin olan herkes seni ekleyebilir."
+    override val inviteWindowCloseAction = "Kapat"
+    override val inviteWindowClosedNow = "Davetin kapatıldı. Mevcut kişilerin etkilenmez."
+    override val inviteWindowOpenFailed = "Davetin açılamadı. Hiçbir şey kopyalanmadı veya paylaşılmadı. Tekrar dene."
+    override val inviteWindowCloseFailed = "Davetin kapatılamadı. Tekrar dene."
+    override val inviteWindowUnavailable = "Davet durumun okunamadı. Yeni kişiler kabul edilmiyor."
+    override val stadiumAdmissionOpenFailed = "Bu Stadyum bağlantısı için katılım açılamadı. Tekrar dene."
     override fun inviteCodeCopied(length: Int) =
         "Davet kodu kopyalandı ($length karakter) — karşı tarafa gönder"
     override val yourStadeId = "Stade kimliğin:"

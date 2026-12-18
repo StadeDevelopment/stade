@@ -240,6 +240,14 @@ abstract class AppStrings {
     abstract val step1Description: String
     abstract fun copyInviteCode(length: Int): String
     abstract fun inviteCodeCopied(length: Int): String
+    abstract val inviteWindowClosedHint: String
+    abstract fun inviteWindowOpenFor(hours: Int, minutes: Int): String
+    abstract val inviteWindowCloseAction: String
+    abstract val inviteWindowClosedNow: String
+    abstract val inviteWindowOpenFailed: String
+    abstract val inviteWindowCloseFailed: String
+    abstract val inviteWindowUnavailable: String
+    abstract val stadiumAdmissionOpenFailed: String
     abstract val yourStadeId: String
     abstract val step2Title: String
     abstract val inviteCodeLabel: String

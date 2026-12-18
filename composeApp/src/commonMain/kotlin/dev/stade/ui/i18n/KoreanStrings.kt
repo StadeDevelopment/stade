@@ -249,6 +249,15 @@ object KoreanStrings : AppStrings() {
     override val step1Description =
         "아래 버튼을 누르고 초대 코드를 공유해 연결을 시작하세요. "
     override fun copyInviteCode(length: Int) = "초대 코드 복사 (${length}자)"
+    override val inviteWindowClosedHint = "초대가 닫혀 있습니다. 코드를 복사하거나 공유하면 24시간 동안 새 연락처가 나를 추가할 수 있습니다."
+    override fun inviteWindowOpenFor(hours: Int, minutes: Int) =
+        "초대 열림: ${hours}시간 ${minutes}분 남음. 그때까지 내 코드나 주소를 가진 누구나 나를 추가할 수 있습니다."
+    override val inviteWindowCloseAction = "닫기"
+    override val inviteWindowClosedNow = "초대를 닫았습니다. 기존 연락처에는 영향이 없습니다."
+    override val inviteWindowOpenFailed = "초대를 열 수 없습니다. 아무것도 복사하거나 공유하지 않았습니다. 다시 시도하세요."
+    override val inviteWindowCloseFailed = "초대를 닫을 수 없습니다. 다시 시도하세요."
+    override val inviteWindowUnavailable = "초대 상태를 읽을 수 없습니다. 새 연락처를 받지 않습니다."
+    override val stadiumAdmissionOpenFailed = "이 스타디움 링크의 참여를 열 수 없습니다. 다시 시도하세요."
     override fun inviteCodeCopied(length: Int) =
         "초대 코드를 복사했습니다 (${length}자) — 상대방에게 보내세요"
     override val yourStadeId = "내 Stade ID:"

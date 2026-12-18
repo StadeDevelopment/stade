@@ -254,6 +254,15 @@ object EnglishStrings : AppStrings() {
     override val step1Description =
         "Press the button below and share the invite code to establish a connection. "
     override fun copyInviteCode(length: Int) = "Copy invite code ($length characters)"
+    override val inviteWindowClosedHint = "Your invite is closed. Copying or sharing your code opens it for 24 hours so new contacts can add you."
+    override fun inviteWindowOpenFor(hours: Int, minutes: Int) =
+        "Invite open: ${hours} h ${minutes} min left. Anyone who has your code or address can add you until then."
+    override val inviteWindowCloseAction = "Close"
+    override val inviteWindowClosedNow = "Invite closed. Your existing contacts are not affected."
+    override val inviteWindowOpenFailed = "Could not open your invite. Nothing was copied or shared. Try again."
+    override val inviteWindowCloseFailed = "Could not close your invite. Try again."
+    override val inviteWindowUnavailable = "Your invite state could not be read. New contacts are not accepted."
+    override val stadiumAdmissionOpenFailed = "Could not open joining for this Stadium link. Try again."
     override fun inviteCodeCopied(length: Int) =
         "Invite code copied ($length characters) — send to the other party"
     override val yourStadeId = "Your Stade ID:"

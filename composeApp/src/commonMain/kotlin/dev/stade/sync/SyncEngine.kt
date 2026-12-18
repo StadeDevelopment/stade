@@ -154,6 +154,7 @@ class SyncEngine(
     @Volatile var selfAddressesProvider: () -> List<String> = { emptyList() }
     @Volatile var expectedPeerProvider: (String) -> dev.stade.transport.ExpectedPeer? = { null }
     @Volatile var invitesOpenProvider: () -> Boolean = { false }
+    @Volatile var stadiumAdmissionProvider: () -> Boolean = { false }
     @Volatile private var forgottenIds = emptySet<String>()
     @Volatile private var forgottenLoaded = false
     @Volatile private var pendingReAdds = emptySet<String>()
@@ -332,10 +333,10 @@ class SyncEngine(
         if (peerHello.protocolVersion != protocolVersion) {
             val peerIsNewer = peerHello.protocolVersion > protocolVersion
             val known = runCatching { contacts.findByStadeId(peerHello.stadeId) }.getOrNull()
-            if (known != null && known.kind == 0 && known.ownerId == owner.id) {
-                _versionMismatch.value = VersionMismatch(peerHello.stadeId, peerIsNewer)
-                if (!outbound && !retired && accepting) sendOurHello()
-            }
+            if (known == null || known.kind != 0 || known.ownerId != owner.id) return null
+            if (!presentsStoredIdentity(peerHello, known)) return null
+            _versionMismatch.value = VersionMismatch(peerHello.stadeId, peerIsNewer)
+            if (!outbound && !retired && accepting) sendOurHello()
             _events.tryEmit(
                 SyncEvent.HandshakeRejected(
                     if (peerIsNewer) I18n.current.updateRequiredByYou
@@ -374,10 +375,8 @@ class SyncEngine(
             )
             return null
         }
-        if (peerHello.stadeId in forgotten()) {
-            if (!peerHello.reAddRequest) return null
-            unforget(peerHello.stadeId)
-        }
+        val forgottenPeer = peerHello.stadeId in forgotten()
+        if (forgottenPeer && !peerHello.reAddRequest) return null
 
         val peerEphemeral = PeerEphemeral(peerHello.ephemeralHandshakeKey, peerHello.ephemeralMlKemKey)
         val expectedPeerTc = transcriptCommitment(peerHello)
@@ -402,7 +401,7 @@ class SyncEngine(
         if (!outbound) {
             if (retired || !accepting) return null
             val knownContact = existingBeforeAuth != null && existingBeforeAuth.ownerId == owner.id
-            if (!knownContact && newContactRejection(peerHello, expected != null) != null) return null
+            if (!knownContact && newContactAdmission(peerHello, expected != null) is NewContactAdmission.Refused) return null
             if (!sendOurHello()) return null
         }
 
@@ -463,6 +462,7 @@ class SyncEngine(
                     runCatching { contacts.setAddresses(existing.id, merged) }
                 }
             }
+            if (forgottenPeer) unforget(peerHello.stadeId)
             pendingReAdds = pendingReAdds - peerHello.stadeId
             noteGroupProtocol(existing.id, peerHello.groupProtocol)
             return Negotiated(existing, false, peerHello.wireProtocol)
@@ -470,14 +470,21 @@ class SyncEngine(
 
         if (existing != null && existing.ownerId != owner.id) return null
 
-        val inviteRejection = newContactRejection(peerHello, expected != null)
-        if (inviteRejection != null) {
-            _events.tryEmit(SyncEvent.HandshakeRejected(inviteRejection, peerHello.stadeId))
+        val admission = newContactAdmission(peerHello, expected != null)
+        if (admission is NewContactAdmission.Refused) {
+            _events.tryEmit(SyncEvent.HandshakeRejected(admission.reason, peerHello.stadeId))
             return null
         }
+        if (admission == NewContactAdmission.StadiumOnly && !peerAuth.isStadiumJoin) {
+            _events.tryEmit(SyncEvent.HandshakeRejected(I18n.current.hsNoOpenInvite, peerHello.stadeId))
+            return null
+        }
+        val admittedAsSubscriber = peerAuth.isStadiumJoin && expected == null &&
+            readInviteWindow(stadiumAdmissionProvider, ::reportBackgroundFailure) == InviteWindowStatus.Open
+        if (forgottenPeer) unforget(peerHello.stadeId)
 
         val established = gatedNewContactHandshake(
-            owner, connection, peerHello, existing, ourEphemeral, peerEphemeral
+            owner, connection, peerHello, existing, ourEphemeral, peerEphemeral, admittedAsSubscriber
         )
         if (established == null) return null
         pendingReAdds = pendingReAdds - peerHello.stadeId
@@ -578,19 +585,39 @@ class SyncEngine(
         }
     }
 
-    private fun newContactRejection(
+    private sealed class NewContactAdmission {
+        data object Granted : NewContactAdmission()
+        data object StadiumOnly : NewContactAdmission()
+        class Refused(val reason: String) : NewContactAdmission()
+    }
+
+    private fun newContactAdmission(
         peerHello: HelloPayload,
         weDialedThem: Boolean
-    ): String? {
-        if (weDialedThem) return null
-        if (peerHello.stadeId in pendingReAdds) return null
-        if (stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null) return null
+    ): NewContactAdmission {
+        if (weDialedThem) return NewContactAdmission.Granted
+        if (peerHello.stadeId in pendingReAdds) return NewContactAdmission.Granted
+        if (stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null) return NewContactAdmission.Granted
         return when (readInviteWindow(invitesOpenProvider, ::reportBackgroundFailure)) {
-            InviteWindowStatus.Open -> null
-            InviteWindowStatus.Closed -> I18n.current.hsNoOpenInvite
-            InviteWindowStatus.Unavailable -> I18n.current.hsInviteWindowUnavailable
+            InviteWindowStatus.Open -> NewContactAdmission.Granted
+            InviteWindowStatus.Unavailable -> NewContactAdmission.Refused(I18n.current.hsInviteWindowUnavailable)
+            InviteWindowStatus.Closed -> when {
+                stadiumManager == null -> NewContactAdmission.Refused(I18n.current.hsNoOpenInvite)
+                else -> when (readInviteWindow(stadiumAdmissionProvider, ::reportBackgroundFailure)) {
+                    InviteWindowStatus.Open -> NewContactAdmission.StadiumOnly
+                    InviteWindowStatus.Closed -> NewContactAdmission.Refused(I18n.current.hsNoOpenInvite)
+                    InviteWindowStatus.Unavailable -> NewContactAdmission.Refused(I18n.current.hsInviteWindowUnavailable)
+                }
+            }
         }
     }
+
+    private fun presentsStoredIdentity(peerHello: HelloPayload, stored: Contact): Boolean =
+        peerHello.signingPublicKey.size == 32 &&
+            peerHello.mldsaPublicKey.size == 1952 &&
+            StadeId.derive(peerHello.signingPublicKey, peerHello.mldsaPublicKey, crypto::hash) == peerHello.stadeId &&
+            stored.publicSigningKey.contentEquals(peerHello.signingPublicKey) &&
+            stored.publicMlDsaKey.contentEquals(peerHello.mldsaPublicKey)
 
     private suspend fun gatedNewContactHandshake(
         owner: LocalIdentity,
@@ -598,7 +625,8 @@ class SyncEngine(
         peerHello: HelloPayload,
         replacing: Contact?,
         ourEphemeral: HandshakeEphemeral,
-        peerEphemeral: PeerEphemeral
+        peerEphemeral: PeerEphemeral,
+        admittedAsSubscriber: Boolean
     ): Pair<Contact, Boolean>? {
         val gateKey = peerHello.stadeId
         val (isLeader, gate) = pendingHandshakesLock.withLock {
@@ -614,7 +642,7 @@ class SyncEngine(
                 freshExisting to false
             } else {
                 performNewContactHandshake(
-                    owner, connection, peerHello, replacing, ourEphemeral, peerEphemeral
+                    owner, connection, peerHello, replacing, ourEphemeral, peerEphemeral, admittedAsSubscriber
                 )
             }
             gate.complete(result)
@@ -638,7 +666,8 @@ class SyncEngine(
         peerHello: HelloPayload,
         replacing: Contact?,
         ourEphemeral: HandshakeEphemeral,
-        peerEphemeral: PeerEphemeral
+        peerEphemeral: PeerEphemeral,
+        admittedAsSubscriber: Boolean
     ): Pair<Contact, Boolean>? {
         val invite = InvitePayload(
             stadeId = peerHello.stadeId,
@@ -689,7 +718,7 @@ class SyncEngine(
                 manager.allStadiums(owner.id).any { it.creatorStadeId == replacing.id }
         } == true
         val stadiumKind = when {
-            weAreStadiumJoining || hasLocalStadiumRecord -> 1
+            weAreStadiumJoining || hasLocalStadiumRecord || admittedAsSubscriber -> 1
             replacing?.kind == 2 && !reAdd -> 2
             else -> 0
         }

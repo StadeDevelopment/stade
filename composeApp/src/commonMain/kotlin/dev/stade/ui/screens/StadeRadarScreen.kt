@@ -202,7 +202,10 @@ fun StadeRadarScreen(
         paletteIndex = if (anonymous) -1 else ownPalette,
         active = foreground,
         broadcasting = !invisible && !showIntro,
-        inviteProvider = { inviteBytes }
+        inviteProvider = {
+            container.radarExchange.noteInviteServed()
+            inviteBytes
+        }
     )
 
     val peers = session.peers.filter {

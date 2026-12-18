@@ -49,7 +49,9 @@ import dev.stade.share.shareText
 import dev.stade.stadium.StadiumInfo
 import dev.stade.ui.components.Avatar
 import dev.stade.ui.i18n.LocalStrings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun StadiumInviteDialog(
@@ -71,6 +73,11 @@ fun StadiumInviteDialog(
             return null
         }
         val handshakeInvite = container.handshake.createInvite(owner, addrs)
+        val admitting = withContext(Dispatchers.Default) { container.stadiumAdmission.open() }
+        if (!admitting) {
+            status = strings.stadiumAdmissionOpenFailed
+            return null
+        }
         return container.stadiums.buildInviteLink(handshakeInvite.display, stadium)
     }
 
@@ -224,6 +231,7 @@ private fun StadiumInviteContactPickerDialog(
                             return@launch
                         }
                         val handshakeInvite = container.handshake.createInvite(owner, addrs)
+                        withContext(Dispatchers.Default) { container.stadiumAdmission.open() }
                         val inviteCode = container.stadiums.buildInviteLink(handshakeInvite.display, stadium)
                         toInvite.forEach { cid ->
                             runCatching { container.stadiumChat.sendStadiumInviteToContact(owner, cid, inviteCode) }

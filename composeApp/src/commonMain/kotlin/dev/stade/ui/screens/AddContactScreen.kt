@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import dev.stade.ui.components.HomeIdentityHeader
 import dev.stade.ui.components.LocalHomeBarClearance
 import dev.stade.AppContainer
+import dev.stade.contact.AdmissionWindowState
 import dev.stade.contact.InviteParseResult
 import dev.stade.identity.LocalIdentity
 import dev.stade.share.isShareSheetSupported
@@ -66,9 +67,11 @@ import dev.stade.share.shareFile
 import dev.stade.transport.TransportType
 import dev.stade.ui.i18n.LocalStrings
 import dev.stade.ui.promoteOrAlreadyAdded
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.Clock
 
@@ -100,6 +103,16 @@ fun AddContactScreen(
         invite = container.handshake.createInvite(owner, selfAddrs)
     }
     val inviteHasTor = selfAddrs.any { it.startsWith("tor://") }
+    var inviteWindowTick by remember { mutableStateOf(0) }
+    var inviteWindow by remember { mutableStateOf<AdmissionWindowState>(AdmissionWindowState.Closed) }
+    var nowMs by remember { mutableStateOf(Clock.System.now().toEpochMilliseconds()) }
+    LaunchedEffect(inviteWindowTick) {
+        while (true) {
+            nowMs = Clock.System.now().toEpochMilliseconds()
+            inviteWindow = withContext(Dispatchers.Default) { container.personalInvites.state(nowMs) }
+            delay(30_000)
+        }
+    }
     var alias by remember { mutableStateOf("") }
     var pastedCode by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
@@ -209,12 +222,19 @@ fun AddContactScreen(
                     shape = MaterialTheme.shapes.medium,
                     onClick = {
                         scope.launch {
-                            shareFile(
+                            val shared = shareFile(
                                 invite.display.encodeToByteArray(),
                                 "invite.stadeid",
                                 "application/octet-stream",
                                 strings.shareInviteFileAction
                             )
+                            if (!shared) return@launch
+                            val opened = withContext(Dispatchers.Default) { container.personalInvites.open() }
+                            if (!opened) {
+                                status = strings.inviteWindowOpenFailed
+                                statusSticky = false
+                            }
+                            inviteWindowTick++
                         }
                     }
                 ) {
@@ -224,9 +244,17 @@ fun AddContactScreen(
                 FilledTonalButton(
                     enabled = inviteHasTor,
                     onClick = {
-                        clipboard.setText(AnnotatedString(invite.display))
-                        status = strings.inviteCodeCopied(invite.display.length)
-                        statusSticky = false
+                        scope.launch {
+                            val opened = withContext(Dispatchers.Default) { container.personalInvites.open() }
+                            if (opened) {
+                                clipboard.setText(AnnotatedString(invite.display))
+                                status = strings.inviteCodeCopied(invite.display.length)
+                            } else {
+                                status = strings.inviteWindowOpenFailed
+                            }
+                            statusSticky = false
+                            inviteWindowTick++
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium
@@ -236,6 +264,19 @@ fun AddContactScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(strings.copyInviteCode(invite.display.length))
                 }
+                Spacer(Modifier.height(8.dp))
+                InviteWindowStatusRow(
+                    state = inviteWindow,
+                    nowMs = nowMs,
+                    onClose = {
+                        scope.launch {
+                            val closed = withContext(Dispatchers.Default) { container.personalInvites.close() }
+                            status = if (closed) strings.inviteWindowClosedNow else strings.inviteWindowCloseFailed
+                            statusSticky = false
+                            inviteWindowTick++
+                        }
+                    }
+                )
             }
 
             StepCard(stepNumber = 2, title = strings.step2Title) {
@@ -460,5 +501,41 @@ private fun StepCard(
             Spacer(Modifier.height(12.dp))
             content()
         }
+    }
+}
+
+@Composable
+private fun InviteWindowStatusRow(
+    state: AdmissionWindowState,
+    nowMs: Long,
+    onClose: () -> Unit
+) {
+    val strings = LocalStrings.current
+    when (state) {
+        is AdmissionWindowState.Open -> {
+            val remainingMinutes = ((state.closesAtMs - nowMs).coerceAtLeast(0L) + 59_999L) / 60_000L
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    strings.inviteWindowOpenFor((remainingMinutes / 60).toInt(), (remainingMinutes % 60).toInt()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onClose) { Text(strings.inviteWindowCloseAction) }
+            }
+        }
+        AdmissionWindowState.Closed -> Text(
+            strings.inviteWindowClosedHint,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        AdmissionWindowState.Unavailable -> Text(
+            strings.inviteWindowUnavailable,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }
