@@ -15,6 +15,9 @@ class RadarExchangeWindow(
 
     fun isOpen(): Boolean = clock() < closesAtMs
 
+    fun broadcastingChanged(active: Boolean) {
+    }
+
     fun close() {
         closesAtMs = 0L
     }

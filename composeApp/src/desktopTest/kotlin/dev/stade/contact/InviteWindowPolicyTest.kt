@@ -86,4 +86,53 @@ class InviteWindowPolicyTest {
             assertFalse(isInviteWindowOpen(db, nowMs = 1_000L), "record '$bad' must not open the window")
         }
     }
+
+    @Test
+    fun `an expiry once observed survives turning the clock back`() = withPolicyDb { db ->
+        val start = 10 * DAY_MS
+        openInviteWindow(db, nowMs = start)
+        assertFalse(isInviteWindowOpen(db, nowMs = start + DAY_MS + HOUR_MS))
+        assertFalse(isInviteWindowOpen(db, nowMs = start + HOUR_MS), "an observed expiry must not reopen when the clock goes back")
+    }
+
+    @Test
+    fun `a clock moved forward and then corrected keeps the window closed`() = withPolicyDb { db ->
+        val start = 10 * DAY_MS
+        openInviteWindow(db, nowMs = start)
+        assertFalse(isInviteWindowOpen(db, nowMs = start + 30 * DAY_MS))
+        assertFalse(isInviteWindowOpen(db, nowMs = start + 2 * HOUR_MS))
+    }
+
+    @Test
+    fun `a clock turned back before the opening closes the window`() = withPolicyDb { db ->
+        val start = 10 * DAY_MS
+        openInviteWindow(db, nowMs = start)
+        assertFalse(isInviteWindowOpen(db, nowMs = start - 3 * DAY_MS), "a large clock rollback cannot be trusted to keep admission open")
+        assertFalse(isInviteWindowOpen(db, nowMs = start + HOUR_MS))
+    }
+
+    @Test
+    fun `a small clock rollback inside an open window keeps it open no longer than a day from now`() = withPolicyDb { db ->
+        val start = 10 * DAY_MS
+        openInviteWindow(db, nowMs = start)
+        val back = start + 2 * HOUR_MS - 30 * 60 * 1000
+        assertTrue(isInviteWindowOpen(db, nowMs = start + 2 * HOUR_MS))
+        val state = inviteWindowState(db, nowMs = back)
+        assertTrue(state is AdmissionWindowState.Open)
+        assertTrue((state as AdmissionWindowState.Open).closesAtMs <= back + DAY_MS)
+    }
+
+    @Test
+    fun `a window closed by the user is not reopened by a concurrent state read`() = withPolicyDb { db ->
+        val window = personalInviteWindow(db)
+        repeat(200) { round ->
+            val start = (round + 10) * DAY_MS
+            window.open(start + 3 * DAY_MS)
+            val reader = Thread { repeat(50) { window.state(start) } }
+            reader.start()
+            window.close()
+            reader.join()
+            assertEquals(AdmissionWindowState.Closed, window.state(start), "round $round")
+        }
+    }
 }

@@ -94,4 +94,26 @@ class AdmissionWindowsTest {
         radar.noteInviteServed()
         assertFalse(RadarExchangeWindow { now }.isOpen())
     }
+
+    @Test
+    fun `going invisible or leaving broadcast closes the radar exchange at once`() {
+        var now = 0L
+        val radar = RadarExchangeWindow { now }
+        radar.noteInviteServed()
+        radar.broadcastingChanged(false)
+        assertFalse(radar.isOpen(), "an invisible device must stop admitting radar strangers")
+        radar.broadcastingChanged(true)
+        assertFalse(radar.isOpen(), "broadcasting again must not reopen admission until an invite is served")
+        radar.noteInviteServed()
+        assertTrue(radar.isOpen())
+    }
+
+    @Test
+    fun `an invite served while not broadcasting does not open the radar exchange`() {
+        var now = 0L
+        val radar = RadarExchangeWindow { now }
+        radar.broadcastingChanged(false)
+        radar.noteInviteServed()
+        assertFalse(radar.isOpen())
+    }
 }
