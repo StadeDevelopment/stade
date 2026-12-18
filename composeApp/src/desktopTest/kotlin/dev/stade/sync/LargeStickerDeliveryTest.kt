@@ -15,7 +15,10 @@ import dev.stade.transport.Connection
 import dev.stade.stadium.PendingStadiumJoin
 import dev.stade.stadium.StadiumManager
 import dev.stade.vanish.VanishManager
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -23,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Clock
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -55,7 +59,30 @@ private class WireEnd(
     override suspend fun close() { closed = true }
 }
 
-private class Node(val name: String) {
+private class SlowWork(private val pauseMs: Long) : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        Dispatchers.Default.dispatch(context, Runnable {
+            Thread.sleep(pauseMs)
+            block.run()
+        })
+    }
+}
+
+private data class Delivery(
+    val linked: Boolean,
+    val queued: Boolean,
+    val arrived: Boolean,
+    val stillUp: Boolean,
+    val largestFrame: Int,
+    val linkMs: Long,
+    val arrivalMs: Long
+) {
+    val delivered: Boolean get() = queued && arrived
+    override fun toString() =
+        "linked=$linked queued=$queued arrived=$arrived sessionAlive=$stillUp largestFrame=$largestFrame linkMs=$linkMs arrivalMs=$arrivalMs"
+}
+
+private class Node(val name: String, handshakeWork: CoroutineContext = Dispatchers.Default) {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     val db: StadeDb
     val contacts: ContactManager
@@ -67,7 +94,7 @@ private class Node(val name: String) {
     init {
         StadeDb.Schema.create(driver)
         db = StadeDb(driver)
-        contacts = ContactManager(db, crypto)
+        contacts = ContactManager(db, crypto, handshakeWork)
         messages = MessageManager(db, crypto)
         val vanish = VanishManager(db, messages)
         val ratchet = RatchetSessions(crypto, pq, contacts)
@@ -197,9 +224,13 @@ class LargeStickerDeliveryTest {
         return out
     }
 
-    private suspend fun deliver(scope: CoroutineScope, gifSize: Int): Triple<Boolean, Boolean, Int> {
-        val a = Node("alice").also { nodes += it }
-        val b = Node("bob").also { nodes += it }
+    private suspend fun deliver(
+        scope: CoroutineScope,
+        gifSize: Int,
+        handshakeWork: CoroutineContext = Dispatchers.Default
+    ): Delivery {
+        val a = Node("alice", handshakeWork).also { nodes += it }
+        val b = Node("bob", handshakeWork).also { nodes += it }
         a.engine.invitesOpenProvider = { true }
         b.engine.invitesOpenProvider = { true }
         val pipe = WirePipe()
@@ -210,15 +241,17 @@ class LargeStickerDeliveryTest {
         jobs += scope.launch { a.engine.handleConnection(a.identity, endA, outbound = true) }
         jobs += scope.launch { b.engine.handleConnection(b.identity, endB, outbound = false) }
 
+        val linkStarted = System.nanoTime()
         val linked = withTimeoutOrNull(20_000) {
             while (a.engine.connectedContacts.value.isEmpty() ||
                 b.engine.connectedContacts.value.isEmpty()
             ) delay(20)
             true
         } ?: false
+        val linkMs = (System.nanoTime() - linkStarted) / 1_000_000
         if (!linked) {
             jobs.forEach { it.cancel() }
-            return Triple(false, false, 0)
+            return Delivery(false, false, false, false, endA.largestSent, linkMs, 0)
         }
 
         val contactB = a.contacts.findByStadeId(b.identity.id)
@@ -230,30 +263,41 @@ class LargeStickerDeliveryTest {
             Clock.System.now().toEpochMilliseconds()
         )
 
+        val arrivalStarted = System.nanoTime()
         val arrived = withTimeoutOrNull(30_000) {
             while (b.db.stadeDbQueries.selectMessages(a.identity.id).executeAsList().isEmpty()) delay(25)
             true
         } ?: false
+        val arrivalMs = (System.nanoTime() - arrivalStarted) / 1_000_000
 
         val stillUp = a.engine.connectedContacts.value.isNotEmpty() &&
             b.engine.connectedContacts.value.isNotEmpty()
         jobs.forEach { it.cancel() }
-        return Triple(queued && arrived, stillUp, endA.largestSent)
+        return Delivery(true, queued, arrived, stillUp, endA.largestSent, linkMs, arrivalMs)
+    }
+
+    @Test
+    fun aStickerArrivesWhenTheContactWriteRunsOnASlowThread() = runTest {
+        val result = deliver(this, 40_000, SlowWork(250))
+        println("slow contact write: $result")
+        assertTrue(result.linked, "the session must link when the contact write takes real time: $result")
+        assertTrue(result.delivered, "the sticker must arrive when the contact write takes real time: $result")
+        assertTrue(result.stillUp, "the session must survive when the contact write takes real time: $result")
     }
 
     @Test
     fun aSmallStickerIsDeliveredAndTheSessionSurvives() = runTest {
-        val (delivered, stillUp, largest) = deliver(this, 40_000)
-        println("small sticker: delivered=$delivered sessionAlive=$stillUp largestFrame=$largest")
-        assertTrue(delivered, "a small sticker must arrive")
-        assertTrue(stillUp, "the session must survive a small sticker")
+        val result = deliver(this, 40_000)
+        println("small sticker: $result")
+        assertTrue(result.delivered, "a small sticker must arrive: $result")
+        assertTrue(result.stillUp, "the session must survive a small sticker: $result")
     }
 
     @Test
     fun aFullSizeStickerIsDeliveredAndTheSessionSurvives() = runTest {
-        val (delivered, stillUp, largest) = deliver(this, dev.stade.message.MAX_ATTACHMENT_BYTES)
-        println("full sticker: delivered=$delivered sessionAlive=$stillUp largestFrame=$largest")
-        assertTrue(stillUp, "sending a full-size sticker must not drop the connection")
-        assertTrue(delivered, "a full-size sticker must arrive")
+        val result = deliver(this, dev.stade.message.MAX_ATTACHMENT_BYTES)
+        println("full sticker: $result")
+        assertTrue(result.stillUp, "sending a full-size sticker must not drop the connection: $result")
+        assertTrue(result.delivered, "a full-size sticker must arrive: $result")
     }
 }
