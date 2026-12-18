@@ -83,6 +83,7 @@ internal class HelloNode(name: String) {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     val db: StadeDb
     val contacts: ContactManager
+    val messages: MessageManager
     val engine: SyncEngine
     val stadiums: StadiumManager
     val identity: LocalIdentity = syntheticIdentity(name)
@@ -92,7 +93,7 @@ internal class HelloNode(name: String) {
         StadeDb.Schema.create(driver)
         db = StadeDb(driver)
         contacts = ContactManager(db, helloCrypto)
-        val messages = MessageManager(db, helloCrypto)
+        messages = MessageManager(db, helloCrypto)
         stadiums = StadiumManager(db, helloCrypto)
         engine = SyncEngine(
             helloCrypto, helloPq, contacts, messages, RatchetSessions(helloCrypto, helloPq, contacts),

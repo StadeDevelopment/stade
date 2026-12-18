@@ -1,5 +1,6 @@
 package dev.stade.sync
 
+import dev.stade.contact.PROMOTE_TO_CONTACT_PREFIX
 import dev.stade.stadium.PendingStadiumJoin
 import dev.stade.stadium.STD_JOIN_PREFIX
 import dev.stade.stadium.StadiumInfo
@@ -22,6 +23,33 @@ class StadiumAdmissionTest {
         val stadium = host.stadiums.createStadium(host.identity.id, host.identity.id, "room")
         guest.stadiums.storePendingJoin(host.identity.id, PendingStadiumJoin(stadium.id, stadium.name, stadium.inviteToken))
         lab.expect(guest, host)
+        return stadium
+    }
+
+    private fun send(from: HelloNode, to: HelloNode, body: String) = runBlocking {
+        val peer = assertNotNull(from.contacts.findByStadeId(to.identity.id))
+        assertTrue(from.engine.queueOutgoing(from.identity, peer, from.messages.newId(), body, System.currentTimeMillis()))
+    }
+
+    private fun released(host: HelloNode, contactId: String): Boolean = synchronized(host.events) {
+        host.events.any { it is SyncEngine.SyncEvent.StadiumContactReleased && it.contactId == contactId }
+    }
+
+    private fun eventually(waitMs: Long, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return true
+            Thread.sleep(25)
+        }
+        return condition()
+    }
+
+    private fun subscribed(host: HelloNode, guest: HelloNode): StadiumInfo {
+        val stadium = joining(guest, host)
+        host.engine.invitesOpenProvider = { false }
+        host.engine.stadiumAdmissionProvider = { true }
+        assertTrue(lab.pair(guest, host))
+        assertEquals(1, host.contacts.findByStadeId(guest.identity.id)?.kind)
         return stadium
     }
 
@@ -124,5 +152,52 @@ class StadiumAdmissionTest {
         host.engine.stadiumAdmissionProvider = { false }
         assertTrue(lab.pair(guest, host))
         assertEquals(0, host.contacts.findByStadeId(guest.identity.id)?.kind)
+    }
+
+    @Test
+    fun `an invalid join token releases the hidden subscriber the stadium link admitted`() {
+        val host = lab.node("host")
+        val guest = lab.node("guest")
+        val stadium = subscribed(host, guest)
+        val subscriber = assertNotNull(host.contacts.findByStadeId(guest.identity.id))
+        send(guest, host, "$STD_JOIN_PREFIX${stadium.id}:${"0".repeat(32)}")
+        assertTrue(eventually(15_000) { released(host, subscriber.id) }, "a joiner with a wrong token must not keep a hidden contact")
+        assertTrue(host.stadiums.stadiumsForContact(subscriber.id).isEmpty())
+    }
+
+    @Test
+    fun `a subscriber without stadium membership cannot promote itself to a direct contact`() {
+        val host = lab.node("host")
+        val guest = lab.node("guest")
+        subscribed(host, guest)
+        send(guest, host, PROMOTE_TO_CONTACT_PREFIX)
+        assertFalse(eventually(5_000) { host.contacts.findByStadeId(guest.identity.id)?.kind == 0 }, "a token-less claim must not become a direct contact")
+    }
+
+    @Test
+    fun `a member admitted with the right token can still be promoted to a direct contact`() {
+        val host = lab.node("host")
+        val guest = lab.node("guest")
+        val stadium = subscribed(host, guest)
+        val subscriber = assertNotNull(host.contacts.findByStadeId(guest.identity.id))
+        send(guest, host, "$STD_JOIN_PREFIX${stadium.id}:${stadium.inviteToken}")
+        assertTrue(eventually(15_000) { host.stadiums.stadiumsForContact(subscriber.id).isNotEmpty() })
+        send(guest, host, PROMOTE_TO_CONTACT_PREFIX)
+        assertTrue(eventually(15_000) { host.contacts.findByStadeId(guest.identity.id)?.kind == 0 })
+        assertFalse(released(host, subscriber.id))
+    }
+
+    @Test
+    fun `a direct contact sending a wrong join token is never released`() {
+        val host = lab.node("host")
+        val friend = lab.node("friend")
+        lab.befriend(friend, host)
+        val stadium = host.stadiums.createStadium(host.identity.id, host.identity.id, "room")
+        assertTrue(lab.pair(friend, host))
+        val direct = assertNotNull(host.contacts.findByStadeId(friend.identity.id))
+        send(friend, host, "$STD_JOIN_PREFIX${stadium.id}:${"0".repeat(32)}")
+        Thread.sleep(3_000)
+        assertFalse(released(host, direct.id))
+        assertEquals(0, host.contacts.findByStadeId(friend.identity.id)?.kind)
     }
 }
