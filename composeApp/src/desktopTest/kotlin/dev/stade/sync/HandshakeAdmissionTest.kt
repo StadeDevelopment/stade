@@ -116,6 +116,19 @@ class HandshakeAdmissionTest {
     }
 
     @Test
+    fun `a dialer with every own window closed completes only when it carries the invite identity`() {
+        val inviter = lab.node("inviter")
+        val anonymousDialer = lab.node("anonymous-dialer")
+        inviter.engine.invitesOpenProvider = { true }
+        assertFalse(lab.pair(anonymousDialer, inviter, waitMs = 8_000), "a dial without the invite identity must not become a contact while the dialer window is closed")
+        assertNull(runBlocking { anonymousDialer.contacts.findByStadeId(inviter.identity.id) })
+        val invitedDialer = lab.node("invited-dialer")
+        lab.expect(invitedDialer, inviter)
+        assertTrue(lab.pair(invitedDialer, inviter), "a dial that carries the invite identity must complete with the dialer window closed")
+        assertNotNull(runBlocking { invitedDialer.contacts.findByStadeId(inviter.identity.id) })
+    }
+
+    @Test
     fun `a stranger claiming a known contact id on another protocol version gets no HELLO`() {
         val responder = lab.node("responder")
         val friend = lab.node("friend")

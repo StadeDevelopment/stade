@@ -1,5 +1,6 @@
 ﻿package dev.stade.ui.screens
 
+import dev.stade.ui.expectedPeer
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -761,7 +762,7 @@ fun ChatScreen(
                             else -> {
                                 container.sync.unforget(contact.id)
                                 container.contacts.setAddresses(contact.id, parsed.addresses)
-                                container.connections.queueDial(parsed.addresses)
+                                container.connections.queueDial(parsed.addresses, parsed.expectedPeer())
                                 showNotification(strings.connectionInfoUpdated, NotificationKind.Success)
                             }
                         }

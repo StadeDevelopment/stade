@@ -66,6 +66,7 @@ import dev.stade.share.isShareSheetSupported
 import dev.stade.share.shareFile
 import dev.stade.transport.TransportType
 import dev.stade.ui.i18n.LocalStrings
+import dev.stade.ui.expectedPeer
 import dev.stade.ui.promoteOrAlreadyAdded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -398,7 +399,7 @@ fun AddContactScreen(
                                     statusSticky = true
                                 } else {
                                     val lanOnly = addrs.none { it.startsWith("tor://") }
-                                    container.connections.queueDial(addrs)
+                                    container.connections.queueDial(addrs, parsed.expectedPeer())
                                     dialingTargetAddrs = addrs.toSet()
                                     status = if (lanOnly)
                                         strings.inviteAccepted(parsed.nickname, addrs.size) +
