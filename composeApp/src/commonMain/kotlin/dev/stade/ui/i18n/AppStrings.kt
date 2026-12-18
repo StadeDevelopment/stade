@@ -247,6 +247,8 @@ abstract class AppStrings {
     abstract val inviteWindowOpenFailed: String
     abstract val inviteWindowCloseFailed: String
     abstract val inviteWindowUnavailable: String
+    abstract fun inviteClosedRadarOpen(minutes: Int): String
+    abstract fun radarAdmissionOpenFor(minutes: Int): String
     abstract val stadiumAdmissionOpenFailed: String
     abstract val yourStadeId: String
     abstract val step2Title: String

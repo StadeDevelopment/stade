@@ -262,6 +262,10 @@ object EnglishStrings : AppStrings() {
     override val inviteWindowOpenFailed = "Could not open your invite. Nothing was copied or shared. Try again."
     override val inviteWindowCloseFailed = "Could not close your invite. Try again."
     override val inviteWindowUnavailable = "Your invite state could not be read. New contacts are not accepted."
+    override fun inviteClosedRadarOpen(minutes: Int) =
+        "Your personal invite is closed. Because of Radar, new connections are accepted for $minutes more min. Anyone who has your address can add you until then."
+    override fun radarAdmissionOpenFor(minutes: Int) =
+        "Because of Radar, new connections are accepted for $minutes more min."
     override val stadiumAdmissionOpenFailed = "Could not open joining for this Stadium link. Try again."
     override fun inviteCodeCopied(length: Int) =
         "Invite code copied ($length characters) — send to the other party"

@@ -107,10 +107,12 @@ fun AddContactScreen(
     var inviteWindowTick by remember { mutableStateOf(0) }
     var inviteWindow by remember { mutableStateOf<AdmissionWindowState>(AdmissionWindowState.Closed) }
     var nowMs by remember { mutableStateOf(Clock.System.now().toEpochMilliseconds()) }
+    var radarRemainingMs by remember { mutableStateOf(0L) }
     LaunchedEffect(inviteWindowTick) {
         while (true) {
             nowMs = Clock.System.now().toEpochMilliseconds()
             inviteWindow = withContext(Dispatchers.Default) { container.personalInvites.state(nowMs) }
+            radarRemainingMs = container.radarExchange.remainingMs()
             delay(30_000)
         }
     }
@@ -269,6 +271,7 @@ fun AddContactScreen(
                 InviteWindowStatusRow(
                     state = inviteWindow,
                     nowMs = nowMs,
+                    radarRemainingMs = radarRemainingMs,
                     onClose = {
                         scope.launch {
                             val closed = withContext(Dispatchers.Default) { container.personalInvites.close() }
@@ -509,34 +512,29 @@ private fun StepCard(
 private fun InviteWindowStatusRow(
     state: AdmissionWindowState,
     nowMs: Long,
+    radarRemainingMs: Long,
     onClose: () -> Unit
 ) {
     val strings = LocalStrings.current
-    when (state) {
-        is AdmissionWindowState.Open -> {
-            val remainingMinutes = ((state.closesAtMs - nowMs).coerceAtLeast(0L) + 59_999L) / 60_000L
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    strings.inviteWindowOpenFor((remainingMinutes / 60).toInt(), (remainingMinutes % 60).toInt()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = onClose) { Text(strings.inviteWindowCloseAction) }
+    val lines = inviteStatusLines(strings, state, nowMs, radarRemainingMs)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        lines.forEachIndexed { index, line ->
+            val color = when (line.tone) {
+                InviteStatusTone.Open -> MaterialTheme.colorScheme.primary
+                InviteStatusTone.Hint -> MaterialTheme.colorScheme.onSurfaceVariant
+                InviteStatusTone.Error -> MaterialTheme.colorScheme.error
+            }
+            if (index == 0 && state is AdmissionWindowState.Open) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(line.text, style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClose) { Text(strings.inviteWindowCloseAction) }
+                }
+            } else {
+                Text(line.text, style = MaterialTheme.typography.labelSmall, color = color)
             }
         }
-        AdmissionWindowState.Closed -> Text(
-            strings.inviteWindowClosedHint,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        AdmissionWindowState.Unavailable -> Text(
-            strings.inviteWindowUnavailable,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.error
-        )
     }
 }

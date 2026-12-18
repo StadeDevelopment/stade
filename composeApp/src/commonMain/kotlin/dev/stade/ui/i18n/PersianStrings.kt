@@ -257,6 +257,10 @@ object PersianStrings : AppStrings() {
     override val inviteWindowOpenFailed = "باز کردن دعوت ممکن نشد. چیزی رونوشت یا هم‌رسانی نشد. دوباره تلاش کنید."
     override val inviteWindowCloseFailed = "بستن دعوت ممکن نشد. دوباره تلاش کنید."
     override val inviteWindowUnavailable = "وضعیت دعوت شما خوانده نشد. مخاطب تازه پذیرفته نمی‌شود."
+    override fun inviteClosedRadarOpen(minutes: Int) =
+        "دعوت شخصی شما بسته است. به‌خاطر رادار، اتصال‌های تازه تا $minutes دقیقهٔ دیگر پذیرفته می‌شوند. تا آن زمان هر کس نشانی شما را داشته باشد می‌تواند شما را اضافه کند."
+    override fun radarAdmissionOpenFor(minutes: Int) =
+        "به‌خاطر رادار، اتصال‌های تازه تا $minutes دقیقهٔ دیگر پذیرفته می‌شوند."
     override val stadiumAdmissionOpenFailed = "باز کردن پیوستن برای پیوند این استادیوم ممکن نشد. دوباره تلاش کنید."
     override fun inviteCodeCopied(length: Int) =
         "کد دعوت رونوشت شد ($length نویسه) — برای طرف مقابل بفرستید"

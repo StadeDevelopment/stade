@@ -257,6 +257,10 @@ object ArabicStrings : AppStrings() {
     override val inviteWindowOpenFailed = "تعذّر فتح دعوتك. لم يُنسخ أو يُشارك أي شيء. حاول مجددًا."
     override val inviteWindowCloseFailed = "تعذّر إغلاق دعوتك. حاول مجددًا."
     override val inviteWindowUnavailable = "تعذّرت قراءة حالة دعوتك. لا تُقبل جهات اتصال جديدة."
+    override fun inviteClosedRadarOpen(minutes: Int) =
+        "دعوتك الشخصية مغلقة. بسبب الرادار، تُقبل الاتصالات الجديدة لمدة $minutes د أخرى. يمكن لأي شخص لديه عنوانك إضافتك حتى ذلك الحين."
+    override fun radarAdmissionOpenFor(minutes: Int) =
+        "بسبب الرادار، تُقبل الاتصالات الجديدة لمدة $minutes د أخرى."
     override val stadiumAdmissionOpenFailed = "تعذّر فتح الانضمام لرابط هذا الملعب. حاول مجددًا."
     override fun inviteCodeCopied(length: Int) =
         "نُسخ رمز الدعوة ($length حرفًا) — أرسله إلى الطرف الآخر"

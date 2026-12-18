@@ -261,6 +261,10 @@ object TurkishStrings : AppStrings() {
     override val inviteWindowOpenFailed = "Davetin açılamadı. Hiçbir şey kopyalanmadı veya paylaşılmadı. Tekrar dene."
     override val inviteWindowCloseFailed = "Davetin kapatılamadı. Tekrar dene."
     override val inviteWindowUnavailable = "Davet durumun okunamadı. Yeni kişiler kabul edilmiyor."
+    override fun inviteClosedRadarOpen(minutes: Int) =
+        "Kişisel davetin kapalı. Radar nedeniyle yeni bağlantı kabulü $minutes dakika daha açık. Bu süre içinde adresin olan herkes seni ekleyebilir."
+    override fun radarAdmissionOpenFor(minutes: Int) =
+        "Radar nedeniyle yeni bağlantı kabulü $minutes dakika daha açık."
     override val stadiumAdmissionOpenFailed = "Bu Stadyum bağlantısı için katılım açılamadı. Tekrar dene."
     override fun inviteCodeCopied(length: Int) =
         "Davet kodu kopyalandı ($length karakter) — karşı tarafa gönder"

@@ -24,6 +24,12 @@ class RadarExchangeWindow(
     }
 
     @Synchronized
+    fun remainingMs(): Long {
+        val closesAt = closesAtMs ?: return 0L
+        return if (broadcasting) (closesAt - clock()).coerceAtLeast(0L) else 0L
+    }
+
+    @Synchronized
     fun broadcastingChanged(active: Boolean) {
         broadcasting = active
         if (!active) closesAtMs = null

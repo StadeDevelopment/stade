@@ -257,6 +257,10 @@ object KoreanStrings : AppStrings() {
     override val inviteWindowOpenFailed = "초대를 열 수 없습니다. 아무것도 복사하거나 공유하지 않았습니다. 다시 시도하세요."
     override val inviteWindowCloseFailed = "초대를 닫을 수 없습니다. 다시 시도하세요."
     override val inviteWindowUnavailable = "초대 상태를 읽을 수 없습니다. 새 연락처를 받지 않습니다."
+    override fun inviteClosedRadarOpen(minutes: Int) =
+        "개인 초대가 닫혀 있습니다. 레이더 때문에 앞으로 ${minutes}분 동안 새 연결을 받습니다. 그때까지 내 주소를 가진 누구나 나를 추가할 수 있습니다."
+    override fun radarAdmissionOpenFor(minutes: Int) =
+        "레이더 때문에 앞으로 ${minutes}분 동안 새 연결을 받습니다."
     override val stadiumAdmissionOpenFailed = "이 스타디움 링크의 참여를 열 수 없습니다. 다시 시도하세요."
     override fun inviteCodeCopied(length: Int) =
         "초대 코드를 복사했습니다 (${length}자) — 상대방에게 보내세요"
