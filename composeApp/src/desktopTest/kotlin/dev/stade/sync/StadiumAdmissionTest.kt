@@ -64,7 +64,7 @@ class StadiumAdmissionTest {
         host.engine.stadiumAdmissionProvider = { true }
         lab.attempt(stranger, host)
         assertNull(host.contacts.findByStadeId(stranger.identity.id), "a stadium link must not add personal contacts")
-        assertFalse(stranger.connectedTo(host))
+        assertFalse(host.connectedTo(stranger), "the host must not keep a session with a newcomer that made no stadium claim")
     }
 
     @Test
