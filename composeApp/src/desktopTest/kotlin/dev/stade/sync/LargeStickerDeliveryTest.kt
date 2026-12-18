@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Clock
@@ -187,7 +188,7 @@ class LargeStickerDeliveryTest {
     }
 
     @Test
-    fun authenticatedStadiumClaimDoesNotAssignRemoteContactKind() = runTest {
+    fun authenticatedStadiumClaimDoesNotAssignRemoteContactKind() = runBlocking {
         val guest = Node("guest").also { nodes += it }
         val host = Node("host").also { nodes += it }
         host.engine.invitesOpenProvider = { true }
@@ -277,7 +278,7 @@ class LargeStickerDeliveryTest {
     }
 
     @Test
-    fun aStickerArrivesWhenTheContactWriteRunsOnASlowThread() = runTest {
+    fun aStickerArrivesWhenTheContactWriteRunsOnASlowThread() = runBlocking {
         val result = deliver(this, 40_000, SlowWork(250))
         println("slow contact write: $result")
         assertTrue(result.linked, "the session must link when the contact write takes real time: $result")
@@ -286,7 +287,7 @@ class LargeStickerDeliveryTest {
     }
 
     @Test
-    fun aSmallStickerIsDeliveredAndTheSessionSurvives() = runTest {
+    fun aSmallStickerIsDeliveredAndTheSessionSurvives() = runBlocking {
         val result = deliver(this, 40_000)
         println("small sticker: $result")
         assertTrue(result.delivered, "a small sticker must arrive: $result")
@@ -294,7 +295,7 @@ class LargeStickerDeliveryTest {
     }
 
     @Test
-    fun aFullSizeStickerIsDeliveredAndTheSessionSurvives() = runTest {
+    fun aFullSizeStickerIsDeliveredAndTheSessionSurvives() = runBlocking {
         val result = deliver(this, dev.stade.message.MAX_ATTACHMENT_BYTES)
         println("full sticker: $result")
         assertTrue(result.stillUp, "sending a full-size sticker must not drop the connection: $result")
