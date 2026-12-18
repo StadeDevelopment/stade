@@ -10,6 +10,7 @@ import dev.stade.db.StadeDb
 import dev.stade.identity.LocalIdentity
 import dev.stade.identity.StadeId
 import dev.stade.message.MessageManager
+import dev.stade.stadium.StadiumManager
 import dev.stade.transport.Connection
 import dev.stade.transport.ExpectedPeer
 import dev.stade.vanish.VanishManager
@@ -31,11 +32,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private val helloCrypto = platformCrypto()
-private val helloPq = platformPq()
-private val helloJson = Json { ignoreUnknownKeys = true }
+internal val helloCrypto = platformCrypto()
+internal val helloPq = platformPq()
+internal val helloJson = Json { ignoreUnknownKeys = true }
 
-private class HelloWireEnd(
+internal class HelloWireEnd(
     private val outgoing: Channel<ByteArray>,
     private val incoming: Channel<ByteArray>,
     override val remoteAddress: String
@@ -55,14 +56,14 @@ private class HelloWireEnd(
     }
 }
 
-private class HelloWire(dialerAddress: String, listenerAddress: String) {
+internal class HelloWire(dialerAddress: String, listenerAddress: String) {
     private val toListener = Channel<ByteArray>(Channel.UNLIMITED)
     private val toDialer = Channel<ByteArray>(Channel.UNLIMITED)
     val dialer = HelloWireEnd(toListener, toDialer, listenerAddress)
     val listener = HelloWireEnd(toDialer, toListener, dialerAddress)
 }
 
-private fun syntheticIdentity(name: String): LocalIdentity {
+internal fun syntheticIdentity(name: String): LocalIdentity {
     val sign = helloCrypto.generateSigningKeyPair()
     val dh = helloCrypto.generateAgreementKeyPair()
     val kem = helloPq.generateMlKemKeyPair()
@@ -78,11 +79,12 @@ private fun syntheticIdentity(name: String): LocalIdentity {
     )
 }
 
-private class HelloNode(name: String) {
+internal class HelloNode(name: String) {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     val db: StadeDb
     val contacts: ContactManager
     val engine: SyncEngine
+    val stadiums: StadiumManager
     val identity: LocalIdentity = syntheticIdentity(name)
     val events = Collections.synchronizedList(mutableListOf<SyncEngine.SyncEvent>())
 
@@ -91,9 +93,11 @@ private class HelloNode(name: String) {
         db = StadeDb(driver)
         contacts = ContactManager(db, helloCrypto)
         val messages = MessageManager(db, helloCrypto)
+        stadiums = StadiumManager(db, helloCrypto)
         engine = SyncEngine(
             helloCrypto, helloPq, contacts, messages, RatchetSessions(helloCrypto, helloPq, contacts),
-            Outbox(db, helloCrypto), HandshakeService(helloCrypto, helloPq), VanishManager(db, messages)
+            Outbox(db, helloCrypto), HandshakeService(helloCrypto, helloPq), VanishManager(db, messages),
+            stadiumManager = stadiums
         )
         db.stadeDbQueries.insertIdentity(
             identity.id, identity.nickname, identity.publicSigningKey, identity.privateSigningKey,
