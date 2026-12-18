@@ -1,24 +1,36 @@
 package dev.stade.contact
 
-import kotlinx.datetime.Clock
+import kotlin.time.TimeSource
 
 const val RADAR_EXCHANGE_WINDOW_MS = 10L * 60 * 1000
 
+private val radarClockOrigin = TimeSource.Monotonic.markNow()
+
 class RadarExchangeWindow(
-    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() }
+    private val clock: () -> Long = { radarClockOrigin.elapsedNow().inWholeMilliseconds }
 ) {
-    @Volatile private var closesAtMs = 0L
+    private var closesAtMs: Long? = null
+    private var broadcasting = true
 
+    @Synchronized
     fun noteInviteServed() {
-        closesAtMs = clock() + RADAR_EXCHANGE_WINDOW_MS
+        if (broadcasting) closesAtMs = clock() + RADAR_EXCHANGE_WINDOW_MS
     }
 
-    fun isOpen(): Boolean = clock() < closesAtMs
+    @Synchronized
+    fun isOpen(): Boolean {
+        val closesAt = closesAtMs ?: return false
+        return broadcasting && clock() < closesAt
+    }
 
+    @Synchronized
     fun broadcastingChanged(active: Boolean) {
+        broadcasting = active
+        if (!active) closesAtMs = null
     }
 
+    @Synchronized
     fun close() {
-        closesAtMs = 0L
+        closesAtMs = null
     }
 }

@@ -196,12 +196,14 @@ fun StadeRadarScreen(
     }
 
     val foreground by container.isAppInForeground.collectAsState()
+    val radarBroadcasting = !invisible && !showIntro
+    LaunchedEffect(radarBroadcasting) { container.radarExchange.broadcastingChanged(radarBroadcasting) }
     val session = rememberRadarSession(
         nickname = if (anonymous) "" else owner.nickname,
         fingerprint = if (anonymous) "" else ownFingerprint,
         paletteIndex = if (anonymous) -1 else ownPalette,
         active = foreground,
-        broadcasting = !invisible && !showIntro,
+        broadcasting = radarBroadcasting,
         inviteProvider = {
             container.radarExchange.noteInviteServed()
             inviteBytes

@@ -17,26 +17,43 @@ sealed class AdmissionWindowState {
     data object Unavailable : AdmissionWindowState()
 }
 
+private val admissionWindowLock = Any()
+
 class AdmissionWindow(
     private val db: StadeDb,
     private val key: String,
     val lengthMs: Long
 ) {
-    fun open(nowMs: Long = Clock.System.now().toEpochMilliseconds()): Boolean = store(nowMs + lengthMs)
+    private val openedKey = "$key.opened"
 
-    fun close(): Boolean = store(0L)
+    fun open(nowMs: Long = Clock.System.now().toEpochMilliseconds()): Boolean = synchronized(admissionWindowLock) {
+        store(openedKey, nowMs) && store(key, nowMs + lengthMs)
+    }
 
-    fun state(nowMs: Long = Clock.System.now().toEpochMilliseconds()): AdmissionWindowState {
-        val raw = try {
-            db.stadeDbQueries.getKv(key).executeAsOneOrNull()
+    fun close(): Boolean = synchronized(admissionWindowLock) { store(key, 0L) }
+
+    fun state(nowMs: Long = Clock.System.now().toEpochMilliseconds()): AdmissionWindowState = synchronized(admissionWindowLock) {
+        val stored = try {
+            read(key)
+        } catch (_: Exception) {
+            return AdmissionWindowState.Unavailable
+        } ?: return AdmissionWindowState.Closed
+        if (stored <= nowMs) {
+            if (stored != 0L) store(key, 0L)
+            return AdmissionWindowState.Closed
+        }
+        val openedAt = try {
+            read(openedKey)
         } catch (_: Exception) {
             return AdmissionWindowState.Unavailable
         }
-        val stored = raw?.decodeToString()?.toLongOrNull() ?: return AdmissionWindowState.Closed
-        if (stored <= nowMs) return AdmissionWindowState.Closed
+        if (openedAt != null && nowMs < openedAt) {
+            store(key, 0L)
+            return AdmissionWindowState.Closed
+        }
         val latest = nowMs + lengthMs
         if (stored <= latest) return AdmissionWindowState.Open(stored)
-        return if (store(latest)) AdmissionWindowState.Open(latest) else AdmissionWindowState.Unavailable
+        return if (store(key, latest)) AdmissionWindowState.Open(latest) else AdmissionWindowState.Unavailable
     }
 
     fun isOpen(nowMs: Long = Clock.System.now().toEpochMilliseconds()): Boolean =
@@ -46,8 +63,11 @@ class AdmissionWindow(
             AdmissionWindowState.Unavailable -> throw IllegalStateException("admission window unavailable")
         }
 
-    private fun store(untilMs: Long): Boolean = try {
-        db.stadeDbQueries.putKv(key, untilMs.toString().encodeToByteArray())
+    private fun read(name: String): Long? =
+        db.stadeDbQueries.getKv(name).executeAsOneOrNull()?.decodeToString()?.toLongOrNull()
+
+    private fun store(name: String, value: Long): Boolean = try {
+        db.stadeDbQueries.putKv(name, value.toString().encodeToByteArray())
         true
     } catch (_: Exception) {
         false
