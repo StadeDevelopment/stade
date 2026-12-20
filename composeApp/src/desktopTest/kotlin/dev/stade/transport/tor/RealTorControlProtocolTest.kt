@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 
 class RealTorControlProtocolTest {
 
-    private val pinnedExecutableSha256 = "7d5a89b6cec99aab47420040ad86dd5fd5174192e71b6c201b0b10170ba57ebb"
-    private val pinnedLibeventSha256 = "6dde3faf59255b7cf0cc20d0b3cdf78622266fbf13c534300b8884c76d89b739"
+    private val pinnedExecutableSha256 = "4dff5c07436c790db0f9ad1ad592db969afc4c638d5400d4d6b1e4ff5589ca46"
+    private val pinnedLibeventSha256 = "1f460c70961abd268efe33334b71804c895ae2f52df1a6b58bf63dea86332f54"
 
     private fun sha256(file: File): String =
         MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }

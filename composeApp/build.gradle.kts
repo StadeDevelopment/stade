@@ -2,8 +2,13 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.util.Properties
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
-val appVersion = "27.0.0"
+val appVersion = "27.0.1"
 val appVersionCode = 35
 
 val appVersionSource = file("src/commonMain/kotlin/dev/stade/AppVersion.kt")
@@ -402,6 +407,7 @@ compose.desktop {
                 bundleID = "dev.stade.app"
                 packageVersion = macAppVersion
                 packageBuildVersion = appVersionCode.toString()
+                entitlementsFile.set(project.file("macos/Stade.entitlements"))
             }
         }
     }
@@ -510,6 +516,58 @@ val torPlatforms = listOf(
 
 val torBinariesRoot = layout.buildDirectory.dir("torBinaries/tor")
 
+val torSignedMacArchives = mapOf(
+    "macos-aarch64" to "tor.signed.macos.aarch64.sha256",
+    "macos-x86_64" to "tor.signed.macos.x86_64.sha256"
+)
+
+fun signedMacTorSha256(platformKey: String): String? = torSignedMacArchives[platformKey]?.let { property ->
+    providers.gradleProperty(property).orNull?.trim()?.takeIf { it.isNotEmpty() }
+        ?: throw GradleException("Signed macOS Tor for $platformKey has no pinned SHA-256. Set $property in gradle.properties")
+}
+
+fun overlaySignedMacTor(platformKey: String, targetDir: File) {
+    val expected = signedMacTorSha256(platformKey) ?: return
+    val name = "tor-$torBundleVersion-$platformKey-developer-id.tar.gz"
+    val archive = File.createTempFile("tor-signed-$platformKey-", ".tar.gz")
+    try {
+        val localDir = providers.gradleProperty("torSignedArchiveDir").orNull
+        if (localDir != null) {
+            File(localDir, name).copyTo(archive, overwrite = true)
+        } else {
+            val baseUrl = providers.gradleProperty("tor.signed.macos.baseUrl").get()
+            logger.lifecycle("Downloading $baseUrl/$name")
+            URI("$baseUrl/$name").toURL().openStream().use { input ->
+                archive.outputStream().use { out -> input.copyTo(out) }
+            }
+        }
+        val actualSha = MessageDigest.getInstance("SHA-256")
+            .digest(archive.readBytes())
+            .joinToString("") { byte -> "%02x".format(byte) }
+        if (!expected.equals(actualSha, ignoreCase = true)) {
+            throw GradleException("Signed macOS Tor $platformKey hash mismatch. expected=$expected actual=$actualSha")
+        }
+        val signedEntries = mutableListOf<String>()
+        tarTree(resources.gzip(archive)).visit {
+            if (!isDirectory) {
+                val path = relativePath.pathString
+                if (!targetDir.resolve(path).isFile) {
+                    throw GradleException("Signed macOS Tor $platformKey adds $path, which the Tor bundle does not contain")
+                }
+                signedEntries += path
+            }
+        }
+        if (signedEntries.isEmpty()) throw GradleException("Signed macOS Tor $platformKey is empty")
+        copy {
+            from(tarTree(resources.gzip(archive)))
+            into(targetDir)
+        }
+        targetDir.resolve(".signed-$expected").writeText(actualSha)
+    } finally {
+        archive.delete()
+    }
+}
+
 val downloadTorBinaries by tasks.registering {
     group = "tor"
     description = "Downloads and extracts the Tor Expert Bundle for each desktop platform."
@@ -520,7 +578,8 @@ val downloadTorBinaries by tasks.registering {
         val rootDir = outRoot.get().asFile
         torPlatforms.all { plat ->
             rootDir.resolve("${plat.key}/.ok-$torBundleVersion").exists() &&
-                rootDir.resolve("${plat.key}/.bundle-version").exists()
+                rootDir.resolve("${plat.key}/.bundle-version").exists() &&
+                (signedMacTorSha256(plat.key)?.let { rootDir.resolve("${plat.key}/.signed-$it").exists() } ?: true)
         }
     }
     doLast {
@@ -530,7 +589,8 @@ val downloadTorBinaries by tasks.registering {
             val targetDir = rootDir.resolve(plat.key)
             val marker = targetDir.resolve(".ok-$torBundleVersion")
             val versionFile = targetDir.resolve(".bundle-version")
-            if (marker.exists()) {
+            val signedReady = signedMacTorSha256(plat.key)?.let { targetDir.resolve(".signed-$it").exists() } ?: true
+            if (marker.exists() && signedReady) {
                 if (!versionFile.exists()) versionFile.writeText(torBundleVersion)
                 return@forEach
             }
@@ -557,6 +617,7 @@ val downloadTorBinaries by tasks.registering {
                     from(tarTree(resources.gzip(tmp)))
                     into(targetDir)
                 }
+                overlaySignedMacTor(plat.key, targetDir)
                 versionFile.writeText(torBundleVersion)
                 marker.writeText(actualSha)
             } finally {
@@ -741,5 +802,68 @@ dependencies {
     constraints {
         add("androidMainImplementation", "androidx.autofill:autofill:${libs.versions.androidx.autofill.get()}")
         add("androidMainImplementation", "androidx.customview:customview:${libs.versions.androidx.customview.get()}")
+    }
+}
+
+val appProvisioningProfile = project.file("macos/Stade.provisionprofile")
+
+tasks.withType<AbstractJPackageTask>().matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
+    inputs.file(appProvisioningProfile)
+    doLast {
+        if (!System.getProperty("os.name").orEmpty().lowercase().contains("mac")) return@doLast
+        val bundle = destinationDir.get().asFile.resolve("Stade.app/Contents")
+        require(bundle.isDirectory) { "The macOS app bundle was not produced" }
+        appProvisioningProfile.copyTo(bundle.resolve("embedded.provisionprofile"), overwrite = true)
+        restoreSignedMacTor(bundle.resolve("app"))
+    }
+}
+
+fun restoreSignedMacTor(appDirectory: File) {
+    val sourceRoot = torBinariesRoot.get().asFile
+    val signedPlatforms = torSignedMacArchives.keys.filter { sourceRoot.resolve(it).isDirectory }
+    appDirectory.listFiles { file -> file.name.endsWith(".jar") }.orEmpty().forEach { jar ->
+        val replacements = mutableMapOf<String, ByteArray>()
+        ZipFile(jar).use { zip ->
+            zip.entries().asSequence().filter { !it.isDirectory }.forEach { entry ->
+                val platform = signedPlatforms.firstOrNull { entry.name.startsWith("tor/$it/") } ?: return@forEach
+                val source = sourceRoot.resolve(entry.name.removePrefix("tor/"))
+                if (!source.isFile) return@forEach
+                val packaged = zip.getInputStream(entry).use { it.readBytes() }
+                val verified = source.readBytes()
+                if (!packaged.contentEquals(verified)) replacements[entry.name] = verified
+            }
+        }
+        if (replacements.isEmpty()) return@forEach
+        val rebuilt = File(jar.parentFile, jar.name + ".rebuilt")
+        ZipFile(jar).use { zip ->
+            ZipOutputStream(rebuilt.outputStream()).use { out ->
+                zip.entries().asSequence().forEach { entry ->
+                    val data = replacements[entry.name] ?: zip.getInputStream(entry).use { it.readBytes() }
+                    val copy = ZipEntry(entry.name)
+                    copy.time = entry.time
+                    copy.method = entry.method
+                    if (entry.method == ZipEntry.STORED) {
+                        val crc = CRC32()
+                        crc.update(data)
+                        copy.size = data.size.toLong()
+                        copy.compressedSize = data.size.toLong()
+                        copy.crc = crc.value
+                    }
+                    out.putNextEntry(copy)
+                    out.write(data)
+                    out.closeEntry()
+                }
+            }
+        }
+        ZipFile(rebuilt).use { zip ->
+            replacements.forEach { (name, data) ->
+                val entry = zip.getEntry(name) ?: throw GradleException("Restored Tor entry $name is missing")
+                if (!zip.getInputStream(entry).use { it.readBytes() }.contentEquals(data)) {
+                    throw GradleException("Restored Tor entry $name differs from the verified signed file")
+                }
+            }
+        }
+        if (!rebuilt.renameTo(jar)) throw GradleException("Cannot replace ${jar.name} with the restored Tor files")
+        logger.lifecycle("Restored ${replacements.size} Developer ID signed Tor files in ${jar.name}")
     }
 }

@@ -71,6 +71,16 @@ jobs:
         shell: bash
         run: python3 .github/scripts/core_release_gate.py packages stade build/core-release/core.json build/final-release/core-packages.json "final/Stade-$VERSION.dmg"
 
+      - name: Verify the Keychain entitlements, the Developer ID profile and a signed launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p keychain-mount
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint keychain-mount "final/Stade-$VERSION.dmg"
+          trap 'hdiutil detach keychain-mount -quiet || true' EXIT
+          python3 .github/scripts/check_macos_keychain_signing.py app keychain-mount/Stade.app
+          python3 .github/scripts/macos_keychain_launch.py keychain-mount/Stade.app
+
       - name: Sign the approved DMG for the in-app updater
         shell: bash
         env:

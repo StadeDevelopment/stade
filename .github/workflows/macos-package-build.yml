@@ -39,6 +39,8 @@ jobs:
         shell: bash
         run: python3 .github/scripts/core_release_gate.py core stade-core build/core-release/core.json
 
+      - name: Check the macOS Keychain signing configuration
+        run: python3 .github/scripts/check_macos_keychain_signing.py config .
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

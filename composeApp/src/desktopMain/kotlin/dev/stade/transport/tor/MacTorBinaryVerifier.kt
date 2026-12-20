@@ -16,17 +16,17 @@ internal object MacTorPins {
     private val macosAarch64 = listOf(
         MacTorPin(
             "tor/tor",
-            "7d5a89b6cec99aab47420040ad86dd5fd5174192e71b6c201b0b10170ba57ebb",
-            MacTorSigning.ADHOC_SIGN_UNSIGNED
+            "4dff5c07436c790db0f9ad1ad592db969afc4c638d5400d4d6b1e4ff5589ca46",
+            MacTorSigning.KEEP_EXISTING_SIGNATURE
         ),
         MacTorPin(
             "tor/libevent-2.1.7.dylib",
-            "6dde3faf59255b7cf0cc20d0b3cdf78622266fbf13c534300b8884c76d89b739",
-            MacTorSigning.ADHOC_SIGN_UNSIGNED
+            "1f460c70961abd268efe33334b71804c895ae2f52df1a6b58bf63dea86332f54",
+            MacTorSigning.KEEP_EXISTING_SIGNATURE
         ),
         MacTorPin(
             "tor/pluggable_transports/lyrebird",
-            "94f64abef19dc481f32e41f87ec5f999ad64f04e37ac779121533f1c5b42c9a1",
+            "dcf82524074e593f4d993c4f3df35c4f2bdde2603eeec6e740746c573622bf42",
             MacTorSigning.KEEP_EXISTING_SIGNATURE
         )
     )
@@ -34,18 +34,18 @@ internal object MacTorPins {
     private val macosX86_64 = listOf(
         MacTorPin(
             "tor/tor",
-            "e249a521aa5b0ff44a39c1dc4b5707ae8cb109d8a26c637b6acbbf6832bf2f14",
-            MacTorSigning.ADHOC_SIGN_UNSIGNED
+            "9dd37b9f85200941c73596a21849153a99a2988f90749a00abd4ee2200791da0",
+            MacTorSigning.KEEP_EXISTING_SIGNATURE
         ),
         MacTorPin(
             "tor/libevent-2.1.7.dylib",
-            "38aea0316e01e1fc52a15941bf523c8bc018ca90655cfa90de568b4a86a82b4b",
-            MacTorSigning.ADHOC_SIGN_UNSIGNED
+            "22b2ad04d27a77ddff3f798ffcbb20e3e448cc17dffeeec6094353ab693685fd",
+            MacTorSigning.KEEP_EXISTING_SIGNATURE
         ),
         MacTorPin(
             "tor/pluggable_transports/lyrebird",
-            "14b953cb65813857b1492d64ce48a4e981d7d5bff9bc67fa3a899c33daa20fcf",
-            MacTorSigning.ADHOC_SIGN_UNSIGNED
+            "bd6ef852268703edda2b0993cb155a8bcec6386d90a6bbf3c4dece6915405204",
+            MacTorSigning.KEEP_EXISTING_SIGNATURE
         )
     )
 

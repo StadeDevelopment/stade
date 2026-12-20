@@ -60,16 +60,27 @@ class MacTorBinarySigningTest {
         }
     }
 
+    private fun signatureOffset(file: File): Long {
+        val bytes = file.readBytes()
+        val buffer = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        var offset = 32
+        repeat(buffer.getInt(16)) {
+            if (buffer.getInt(offset) == 0x1d) return buffer.getInt(offset + 8).toLong() and 0xffffffffL
+            offset += buffer.getInt(offset + 4)
+        }
+        error("no code signature")
+    }
+
     @Test
-    fun `extraction signs only allowlisted unsigned binaries and leaves other content intact`() {
+    fun `extraction keeps every pinned Developer ID binary byte for byte and signs nothing`() {
         val signer = RecordingSigner()
         val layout = TorBinaryLoader.prepare(appRoot, signer, MacTorPins::forBundle)
-        assertEquals(listOf("tor", "libevent-2.1.7.dylib"), signer.signed)
-        for (path in listOf("tor/tor", "tor/libevent-2.1.7.dylib")) {
-            assertTrue(MachOSignatureDelta.onlySignatureAdded(resource(path), bin(path).readBytes()), path)
+        assertTrue(signer.signed.isEmpty())
+        for (path in listOf("tor/tor", "tor/libevent-2.1.7.dylib", "tor/pluggable_transports/lyrebird")) {
+            assertTrue(resource(path).contentEquals(bin(path).readBytes()), path)
             assertTrue(SystemMacCodeSigner.verifiesStrictly(bin(path)), path)
         }
-        for (path in listOf("tor/pluggable_transports/lyrebird", "tor/pluggable_transports/conjure-client", "data/geoip")) {
+        for (path in listOf("tor/pluggable_transports/conjure-client", "data/geoip")) {
             assertTrue(resource(path).contentEquals(bin(path).readBytes()), path)
         }
         assertEquals(bin("tor/tor").canonicalFile, layout.executable.canonicalFile)
@@ -92,19 +103,18 @@ class MacTorBinarySigningTest {
         flipByte(bin("tor/tor"), 4096L)
         val second = RecordingSigner()
         TorBinaryLoader.prepare(appRoot, second, MacTorPins::forBundle)
-        assertEquals(listOf("tor", "libevent-2.1.7.dylib"), second.signed)
-        assertTrue(MachOSignatureDelta.onlySignatureAdded(resource("tor/tor"), bin("tor/tor").readBytes()))
+        assertTrue(second.signed.isEmpty())
+        assertTrue(resource("tor/tor").contentEquals(bin("tor/tor").readBytes()))
     }
 
     @Test
     fun `corrupted signature blob is detected and replaced`() {
         TorBinaryLoader.prepare(appRoot, RecordingSigner(), MacTorPins::forBundle)
         val dylib = bin("tor/libevent-2.1.7.dylib")
-        flipByte(dylib, dylib.length() - 64L)
+        flipByte(dylib, signatureOffset(dylib) + 64L)
         assertFalse(SystemMacCodeSigner.verifiesStrictly(dylib))
-        val second = RecordingSigner()
-        TorBinaryLoader.prepare(appRoot, second, MacTorPins::forBundle)
-        assertTrue(second.signed.isNotEmpty())
+        TorBinaryLoader.prepare(appRoot, RecordingSigner(), MacTorPins::forBundle)
+        assertTrue(resource("tor/libevent-2.1.7.dylib").contentEquals(dylib.readBytes()))
         assertTrue(SystemMacCodeSigner.verifiesStrictly(dylib))
     }
 
@@ -142,42 +152,26 @@ class MacTorBinarySigningTest {
     }
 
     @Test
-    fun `failing codesign fails closed`() {
-        val signer = RecordingSigner(signOutcome = { _, _ -> false })
+    fun `pinned binary whose signature does not verify fails closed`() {
+        val signer = RecordingSigner(verifyOutcome = { file, real -> file.name != "tor" && real.verifiesStrictly(file) })
         assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, MacTorPins::forBundle) }
+        assertTrue(signer.signed.isEmpty())
         assertFalse(bin("tor/tor").exists())
         assertFalse(File(appRoot, "tor/macos-aarch64/bin.staging").exists())
         assertFalse(marker().exists())
     }
 
     @Test
-    fun `signer that alters executable content fails closed`() {
-        val signer = RecordingSigner(signOutcome = { file, real ->
-            val ok = real.signAdhoc(file)
-            flipByte(file, 4096L)
-            ok
-        })
-        val failure = assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, MacTorPins::forBundle) }
-        assertTrue(failure.message!!.contains("outside its code signature"))
-        assertFalse(bin("tor/tor").exists())
-    }
-
-    @Test
-    fun `signature that does not verify after signing fails closed`() {
-        var calls = 0
-        val signer = RecordingSigner(verifyOutcome = { file, real ->
-            calls++
-            if (file.name == "tor" && calls > 1) false else real.verifiesStrictly(file)
-        })
-        assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, MacTorPins::forBundle) }
-        assertFalse(bin("tor/tor").exists())
-    }
-
-    @Test
-    fun `already signed binary on the signing list is not re-signed`() {
-        val signer = RecordingSigner(verifyOutcome = { _, _ -> true })
-        assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, MacTorPins::forBundle) }
+    fun `ad hoc pin on an already signed binary fails closed without re-signing`() {
+        val signer = RecordingSigner()
+        val adhocPins: (String, String) -> List<MacTorPin>? = { platform, version ->
+            MacTorPins.forBundle(platform, version)!!.map {
+                if (it.relativePath == "tor/tor") it.copy(signing = MacTorSigning.ADHOC_SIGN_UNSIGNED) else it
+            }
+        }
+        assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, adhocPins) }
         assertTrue(signer.signed.isEmpty())
+        assertFalse(bin("tor/tor").exists())
     }
 
     @Test
@@ -185,13 +179,15 @@ class MacTorBinarySigningTest {
         TorBinaryLoader.prepare(appRoot, RecordingSigner(), MacTorPins::forBundle)
         flipByte(bin("tor/tor"), 4096L)
         assertFailsWith<MacTorSigningException> {
-            TorBinaryLoader.prepare(appRoot, RecordingSigner(signOutcome = { _, _ -> false }), MacTorPins::forBundle)
+            TorBinaryLoader.prepare(
+                appRoot,
+                RecordingSigner(verifyOutcome = { file, real -> file.name != "tor" && real.verifiesStrictly(file) }),
+                MacTorPins::forBundle
+            )
         }
         assertFalse(marker().exists())
-        val recovered = RecordingSigner()
-        TorBinaryLoader.prepare(appRoot, recovered, MacTorPins::forBundle)
-        assertTrue(recovered.signed.isNotEmpty())
-        assertTrue(MachOSignatureDelta.onlySignatureAdded(resource("tor/tor"), bin("tor/tor").readBytes()))
+        TorBinaryLoader.prepare(appRoot, RecordingSigner(), MacTorPins::forBundle)
+        assertTrue(resource("tor/tor").contentEquals(bin("tor/tor").readBytes()))
     }
 
     @Test
