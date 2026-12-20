@@ -1,5 +1,6 @@
 package dev.stade.licenses
 
+import dev.stade.APP_VERSION
 import java.io.File
 import java.security.MessageDigest
 import kotlin.test.Test
@@ -54,5 +55,13 @@ class OpenSourceLicensesTest {
             assertEquals(name, actual)
         }
         assertTrue(inventory.entries.any { it.name == "Stade Core" && it.license == "GPL-3.0" })
+    }
+
+    @Test
+    fun packagedInventoryNamesTheShippedProductVersion() {
+        val inventory = OpenSourceLicenses.parseInventory(File(bundle, "index.json").readBytes())
+        val product = inventory.entries.filter { it.name == "Stade" }
+        assertEquals(listOf("stade $APP_VERSION"), product.map { it.coordinate })
+        assertTrue(inventory.entries.any { it.name == "Stade Core" && it.coordinate == "stade-core 824034e47f7a1c3993df8bed11c21a822aa5b980" })
     }
 }
