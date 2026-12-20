@@ -844,7 +844,27 @@ tasks.withType<AbstractJPackageTask>().matching { it.name == "createDistributabl
         appProvisioningProfile.copyTo(bundle.resolve("embedded.provisionprofile"), overwrite = true)
         restoreSignedMacTor(bundle.resolve("app"))
         restoreSignedMacOpus(bundle.resolve("app"))
+        resealUnsignedMacBundle(bundle.parentFile)
     }
+}
+
+fun resealUnsignedMacBundle(app: File) {
+    val restricted = listOf("com.apple.application-identifier", "com.apple.developer.team-identifier", "keychain-access-groups")
+    var entitlements = project.file("macos/Stade.entitlements").readText()
+    restricted.forEach { key ->
+        entitlements = entitlements.replace(Regex("\\s*<key>" + Regex.escape(key) + "</key>\\s*<(string|array)>.*?</\\1>", RegexOption.DOT_MATCHES_ALL), "")
+    }
+    restricted.forEach { key -> if (entitlements.contains(key)) throw GradleException("Cannot drop $key from the unsigned build entitlements") }
+    val unsignedEntitlements = layout.buildDirectory.file("macos/unsigned.entitlements").get().asFile
+    unsignedEntitlements.parentFile.mkdirs()
+    unsignedEntitlements.writeText(entitlements)
+    val reseal = ProcessBuilder("/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", "--options", "runtime",
+        "--entitlements", unsignedEntitlements.absolutePath, app.absolutePath).redirectErrorStream(true).start()
+    val output = reseal.inputStream.bufferedReader().readText()
+    if (reseal.waitFor() != 0) throw GradleException("Cannot reseal the unsigned macOS bundle: $output")
+    val verify = ProcessBuilder("/usr/bin/codesign", "--verify", "--deep", "--strict", app.absolutePath).redirectErrorStream(true).start()
+    val verifyOutput = verify.inputStream.bufferedReader().readText()
+    if (verify.waitFor() != 0) throw GradleException("The resealed unsigned macOS bundle does not verify: $verifyOutput")
 }
 
 fun restoreSignedMacOpus(appDirectory: File) {
