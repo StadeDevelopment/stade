@@ -25,4 +25,4 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run desktop tests
-        run: ./gradlew :composeApp:desktopTest --stacktrace
+        run: ./gradlew :composeApp:desktopTest --stacktrace -PstadeOpusNativeDir="$GITHUB_WORKSPACE/native/opus/prebuilt"
