@@ -58,21 +58,32 @@ fun desktopContainer(): AppContainer? = desktopContainerRef
 
 private val foregroundTick = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-private fun readInviteArg(args: Array<String>): String? {
-    val path = args.firstOrNull { it.endsWith(".stadeid", ignoreCase = true) } ?: return null
-    return runCatching {
-        val text = java.io.File(path).readText().trim()
-        if (text.startsWith("STADE2-")) text else null
-    }.getOrNull()
-}
-
 private fun deliverForwardedInvite(invite: String) {
-    val trimmed = invite.trim()
-    if (trimmed.startsWith("STADE2-")) {
+    val valid = validInviteText(invite)
+    if (valid != null) {
         val c = desktopContainer()
-        if (c != null) c.pendingInvite.value = trimmed else pendingInviteAtBoot = trimmed
+        if (c != null) c.pendingInvite.value = valid else pendingInviteAtBoot = valid
     }
     foregroundTick.value = foregroundTick.value + 1
+}
+
+private fun installOpenFileHandler() {
+    runCatching {
+        if (!java.awt.Desktop.isDesktopSupported()) return
+        val desktop = java.awt.Desktop.getDesktop()
+        if (!desktop.isSupported(java.awt.Desktop.Action.APP_OPEN_FILE)) return
+        desktop.setOpenFileHandler { event ->
+            val paths = event.files.map { it.path }
+            Thread({
+                val invite = paths.asSequence().filter { isInviteFilePath(it) }.mapNotNull { readInviteFile(it) }.firstOrNull()
+                if (invite != null) {
+                    deliverForwardedInvite(invite)
+                } else if (paths.any { isInviteFilePath(it) }) {
+                    foregroundTick.value = foregroundTick.value + 1
+                }
+            }, "stade-open-file").apply { isDaemon = true }.start()
+        }
+    }
 }
 
 
@@ -153,12 +164,13 @@ fun main(args: Array<String>) {
     applyLinuxFontRendering()
 
     val singleInstanceRoot = java.io.File(System.getProperty("user.home") ?: ".", ".stade")
-    val initialInvite = readInviteArg(args)
+    val initialInvite = inviteFromArgs(args)
     val isPrimary = SingleInstance.acquireOrForward(singleInstanceRoot, initialInvite) { invite ->
         deliverForwardedInvite(invite)
     }
     if (!isPrimary) return
     if (initialInvite != null) pendingInviteAtBoot = initialInvite
+    installOpenFileHandler()
 
     application {
         val boot = remember {
@@ -197,6 +209,7 @@ fun main(args: Array<String>) {
                 },
                 onContainerCreated = { c ->
                     pendingInviteAtBoot?.let { c.pendingInvite.value = it }
+                    pendingInviteAtBoot = null
                     setDesktopContainer(c)
                 }
             ).also { shutdownBoot.set(it) }
@@ -281,6 +294,7 @@ fun main(args: Array<String>) {
     }
 }
 
+@Volatile
 private var pendingInviteAtBoot: String? = null
 
 private fun deriveNodeId(db: StadeDb): String {

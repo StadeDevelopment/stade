@@ -412,6 +412,14 @@ compose.desktop {
             )
             packageName = "Stade"
             packageVersion = appVersion
+            fileAssociation(
+                mimeType = "application/x-stadeid",
+                extension = "stadeid",
+                description = "Stade invite",
+                linuxIconFile = project.file("src/desktopMain/resources/app_icon_desktop.png"),
+                windowsIconFile = project.file("src/desktopMain/resources/app_icon_desktop.ico"),
+                macOSIconFile = project.file("src/desktopMain/resources/app_icon_desktop.icns")
+            )
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/app_icon_desktop.ico"))
                 menuGroup = "Stade"
