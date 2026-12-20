@@ -11,6 +11,9 @@ PURPOSES = {
     "dev.stade.app": "STADE_VAULT_BINDING,STADE_ONION_PROTECTION",
     "net.wault.app": "WAULT_ONION_PROTECTION",
 }
+VERIFIED_NATIVES = {
+    "dev.stade.app": "dev.stade.audio.OpusCodec",
+}
 HERE = Path(__file__).resolve().parent
 
 
@@ -39,7 +42,8 @@ def main(arguments):
         options = [f"-Xbootclasspath/a:{classes}", "-Djava.system.class.loader=KeychainLaunchProbe",
                    "-Djava.util.prefs.PreferencesFactory=KeychainLaunchProbe$MemoryPreferences",
                    f"-Duser.home={home}", f"-Djava.io.tmpdir={folder}", f"-Dprobe.out={output}",
-                   f"-Dprobe.purposes={purposes}"]
+                   f"-Dprobe.purposes={purposes}",
+                   f"-Dprobe.natives={VERIFIED_NATIVES.get(info.get('CFBundleIdentifier'), '')}"]
         environment = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(home), "TMPDIR": f"{folder}/",
                        "LANG": "en_US.UTF-8", "JAVA_TOOL_OPTIONS": " ".join(options)}
         log = folder / "app.log"

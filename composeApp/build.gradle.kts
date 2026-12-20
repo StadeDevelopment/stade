@@ -129,6 +129,27 @@ fun verifiedOpusNatives(sourceDir: File, manifest: File, prefix: String): Map<St
     }
 }
 
+val opusMacDeveloperIdManifest = rootProject.layout.projectDirectory.file("native/opus/opus-native-macos-developer-id.sha256")
+val opusMacDeveloperIdDir = rootProject.layout.projectDirectory.dir("native/opus/macos-developer-id")
+
+fun isMacBuildHost() = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+
+fun signedMacOpusNatives(verified: Map<String, File>): Map<String, Pair<String, ByteArray>> {
+    val rows = opusMacDeveloperIdManifest.asFile.readLines().filter { it.isNotBlank() }.map { it.trim().split(Regex("\\s+")) }
+    check(rows.isNotEmpty() && rows.all { it.size == 3 && Regex("[0-9a-f]{64}").matches(it[0]) && Regex("[0-9a-f]{64}").matches(it[1]) }) {
+        "Malformed Developer ID signed Opus manifest"
+    }
+    return rows.associate { (signed, original, relative) ->
+        val source = verified[relative] ?: throw GradleException("Signed Opus pin $relative has no verified original")
+        val sourceSha = MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") { "%02x".format(it) }
+        if (sourceSha != original) throw GradleException("Signed Opus pin $relative does not match the verified original")
+        val bytes = opusMacDeveloperIdDir.asFile.resolve(relative).readBytes()
+        val signedSha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        if (signedSha != signed) throw GradleException("Developer ID signed Opus hash mismatch for $relative expected=$signed actual=$signedSha")
+        relative to (signed to bytes)
+    }
+}
+
 val stageAndroidOpusNative by tasks.registering {
     val manifestFile = opusNativeManifest.asFile
     val sourceDir = opusNativeDir.map { file(it) }
@@ -157,6 +178,8 @@ val stageDesktopOpusNative by tasks.registering {
     val sourceDir = opusNativeDir.map { file(it) }
     val outputDir = layout.buildDirectory.dir("opusNative/desktop")
     inputs.file(manifestFile)
+    inputs.file(opusMacDeveloperIdManifest)
+    inputs.dir(opusMacDeveloperIdDir)
     inputs.property("opusNativeDir", sourceDir.map { it.absolutePath }.orElse(""))
     outputs.dir(outputDir)
     doLast {
@@ -170,10 +193,15 @@ val stageDesktopOpusNative by tasks.registering {
             destination.parentFile.mkdirs()
             file.copyTo(destination, overwrite = true)
         }
+        val signedMac = if (isMacBuildHost()) signedMacOpusNatives(verified) else emptyMap()
+        signedMac.forEach { (relative, signed) -> root.resolve(relative).writeBytes(signed.second) }
         root.mkdirs()
         root.resolve("opus-native.sha256").writeText(
             manifestFile.readLines().filter { line -> verified.keys.any { line.trim().endsWith("  $it") && it.startsWith("desktop/") } }
-                .joinToString("\n", postfix = "\n")
+                .joinToString("\n", postfix = "\n") { line ->
+                    val relative = line.trim().split(Regex("\\s+")).last()
+                    signedMac[relative]?.let { "${it.first}  $relative" } ?: line
+                }
         )
     }
 }
@@ -815,21 +843,42 @@ tasks.withType<AbstractJPackageTask>().matching { it.name == "createDistributabl
         require(bundle.isDirectory) { "The macOS app bundle was not produced" }
         appProvisioningProfile.copyTo(bundle.resolve("embedded.provisionprofile"), overwrite = true)
         restoreSignedMacTor(bundle.resolve("app"))
+        restoreSignedMacOpus(bundle.resolve("app"))
+    }
+}
+
+fun restoreSignedMacOpus(appDirectory: File) {
+    val staged = layout.buildDirectory.dir("opusNative/desktop").get().asFile
+    val signed = opusMacDeveloperIdManifest.asFile.readLines().filter { it.isNotBlank() }.associate { line ->
+        val parts = line.trim().split(Regex("\\s+"))
+        "dev/stade/audio/native/${parts[2]}" to parts[0]
+    }
+    restoreVerifiedJarEntries(appDirectory, "Opus") { name ->
+        val expected = signed[name] ?: return@restoreVerifiedJarEntries null
+        val bytes = staged.resolve(name).readBytes()
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        if (actual != expected) throw GradleException("Staged Opus file $name is not the Developer ID signed build")
+        bytes
     }
 }
 
 fun restoreSignedMacTor(appDirectory: File) {
     val sourceRoot = torBinariesRoot.get().asFile
     val signedPlatforms = torSignedMacArchives.keys.filter { sourceRoot.resolve(it).isDirectory }
+    restoreVerifiedJarEntries(appDirectory, "Tor") { name ->
+        signedPlatforms.firstOrNull { name.startsWith("tor/$it/") } ?: return@restoreVerifiedJarEntries null
+        val source = sourceRoot.resolve(name.removePrefix("tor/"))
+        if (source.isFile) source.readBytes() else null
+    }
+}
+
+fun restoreVerifiedJarEntries(appDirectory: File, label: String, verifiedBytes: (String) -> ByteArray?) {
     appDirectory.listFiles { file -> file.name.endsWith(".jar") }.orEmpty().forEach { jar ->
         val replacements = mutableMapOf<String, ByteArray>()
         ZipFile(jar).use { zip ->
             zip.entries().asSequence().filter { !it.isDirectory }.forEach { entry ->
-                val platform = signedPlatforms.firstOrNull { entry.name.startsWith("tor/$it/") } ?: return@forEach
-                val source = sourceRoot.resolve(entry.name.removePrefix("tor/"))
-                if (!source.isFile) return@forEach
+                val verified = verifiedBytes(entry.name) ?: return@forEach
                 val packaged = zip.getInputStream(entry).use { it.readBytes() }
-                val verified = source.readBytes()
                 if (!packaged.contentEquals(verified)) replacements[entry.name] = verified
             }
         }
@@ -857,13 +906,13 @@ fun restoreSignedMacTor(appDirectory: File) {
         }
         ZipFile(rebuilt).use { zip ->
             replacements.forEach { (name, data) ->
-                val entry = zip.getEntry(name) ?: throw GradleException("Restored Tor entry $name is missing")
+                val entry = zip.getEntry(name) ?: throw GradleException("Restored $label entry $name is missing")
                 if (!zip.getInputStream(entry).use { it.readBytes() }.contentEquals(data)) {
-                    throw GradleException("Restored Tor entry $name differs from the verified signed file")
+                    throw GradleException("Restored $label entry $name differs from the verified signed file")
                 }
             }
         }
-        if (!rebuilt.renameTo(jar)) throw GradleException("Cannot replace ${jar.name} with the restored Tor files")
-        logger.lifecycle("Restored ${replacements.size} Developer ID signed Tor files in ${jar.name}")
+        if (!rebuilt.renameTo(jar)) throw GradleException("Cannot replace ${jar.name} with the restored $label files")
+        logger.lifecycle("Restored ${replacements.size} Developer ID signed $label files in ${jar.name}")
     }
 }

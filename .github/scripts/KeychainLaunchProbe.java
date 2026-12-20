@@ -45,6 +45,11 @@ public final class KeychainLaunchProbe extends ClassLoader {
             for (String purpose : System.getProperty("probe.purposes").split(",")) {
                 passed &= roundTrip(purpose);
             }
+            for (String codec : System.getProperty("probe.natives", "").split(",")) {
+                if (!codec.isEmpty()) {
+                    passed &= nativeLoads(codec);
+                }
+            }
         } catch (Throwable failure) {
             record("ERROR " + failure.getClass().getSimpleName() + " " + failure.getMessage());
             passed = false;
@@ -83,6 +88,13 @@ public final class KeychainLaunchProbe extends ClassLoader {
             Thread.sleep(500);
         }
         throw new IllegalStateException("no window was shown");
+    }
+
+    private static boolean nativeLoads(String name) throws Exception {
+        Object codec = Class.forName(name, true, ClassLoader.getSystemClassLoader()).getField("INSTANCE").get(null);
+        boolean loaded = (Boolean) codec.getClass().getMethod("isAvailable").invoke(codec);
+        record("NATIVE " + name + (loaded ? " loaded" : " refused"));
+        return loaded;
     }
 
     private static boolean roundTrip(String name) throws Exception {
