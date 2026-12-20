@@ -5,5 +5,12 @@
   "core_library_sha256": "f6cc22f011ec8b99c27cc8941eed779068b36b9a005aa6c21fd818291a23aae6",
   "core_library_code_sha256": "decc4dfa994b0a94907eabe2ace2e91b472b9f5b8231d6d4682a5d842d46e533",
   "basis": "Developer ID signed, notarized and stapled from the verified local v27.0.0 build; the macOS Package Build of the tag did not produce a usable verification DMG"
+ },
+ "v27.0.1": {
+  "dmg": "Stade-27.0.1.dmg",
+  "dmg_sha256": "bf9aefc11d39f995c3f4ce32df53497b6424de2b9ddb6ecfea94c1fb7910461d",
+  "core_library_sha256": "f6cc22f011ec8b99c27cc8941eed779068b36b9a005aa6c21fd818291a23aae6",
+  "core_library_code_sha256": "decc4dfa994b0a94907eabe2ace2e91b472b9f5b8231d6d4682a5d842d46e533",
+  "basis": "Developer ID signed, notarized and stapled from the verified local v27.0.1 build with the Frozen Core library; the tag's macOS Package Build links a Core library built on the runner, which is not byte-identical to the Frozen Core"
  }
 }
