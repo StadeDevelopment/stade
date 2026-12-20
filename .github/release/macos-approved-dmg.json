@@ -1,0 +1,9 @@
+{
+ "v27.0.0": {
+  "dmg": "Stade-27.0.0.dmg",
+  "dmg_sha256": "af4b0461de19f85c85e62e92052b55b79274eb2f6e0f2f162a66c6b8087af431",
+  "core_library_sha256": "f6cc22f011ec8b99c27cc8941eed779068b36b9a005aa6c21fd818291a23aae6",
+  "core_library_code_sha256": "decc4dfa994b0a94907eabe2ace2e91b472b9f5b8231d6d4682a5d842d46e533",
+  "basis": "Developer ID signed, notarized and stapled from the verified local v27.0.0 build; the macOS Package Build of the tag did not produce a usable verification DMG"
+ }
+}

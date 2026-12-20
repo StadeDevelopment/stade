@@ -38,6 +38,9 @@ CORE_MARKERS = (b"CoreProductCrypto", b"dev/stade/core/PackagedCoreNative")
 LEGACY_MARKERS = (b"JvmCrypto", b"JvmPqCrypto")
 MINIMUM_PACKAGE_BYTES = 10 * 1024 * 1024
 OLE_SIGNATURE = bytes.fromhex("d0cf11e0a1b11ae1")
+MACH_O_64_MAGIC = 0xFEEDFACF
+LC_SEGMENT_64 = 0x19
+LC_CODE_SIGNATURE = 0x1D
 SMOKE_SOURCE = Path(__file__).resolve().parent / "CoreSmoke.java"
 
 
@@ -95,6 +98,38 @@ def machine(path):
         return machine_of(data)
     except struct.error:
         return "unparsable"
+
+
+def mach_o_code_identity(data):
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "libstade_core_ffi.dylib"
+        copy.write_bytes(data)
+        checked = subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(copy)], capture_output=True, text=True)
+        require(checked.returncode == 0, "Core library code signature is invalid")
+        subprocess.run(["/usr/bin/codesign", "--remove-signature", str(copy)], check=True, capture_output=True)
+        stripped = bytearray(copy.read_bytes())
+    magic, _, _, _, commands, _, _, _ = struct.unpack_from("<IiiIIIII", stripped, 0)
+    require(magic == MACH_O_64_MAGIC, "Core library is not a 64-bit Mach-O file")
+    position, linkedit = 32, 0
+    for _ in range(commands):
+        command, size = struct.unpack_from("<II", stripped, position)
+        require(command != LC_CODE_SIGNATURE, "Core library still carries a code signature")
+        if command == LC_SEGMENT_64 and stripped[position + 8:position + 24].rstrip(b"\0") == b"__LINKEDIT":
+            vmsize, _, filesize = struct.unpack_from("<QQQ", stripped, position + 32)
+            require(vmsize >= filesize, "Core library __LINKEDIT mapping is smaller than its contents")
+            struct.pack_into("<Q", stripped, position + 32, 0)
+            linkedit += 1
+        position += size
+    require(linkedit == 1, "Core library has no single __LINKEDIT segment")
+    return hashlib.sha256(stripped).hexdigest()
+
+
+def seal_macos_library(library):
+    linker_code = mach_o_code_identity(library.read_bytes())
+    subprocess.run(["/usr/bin/codesign", "--remove-signature", str(library)], check=True, capture_output=True)
+    subprocess.run(["/usr/bin/codesign", "--sign", "-", "--options", "runtime", "--force", str(library)], check=True,
+                   capture_output=True)
+    require(mach_o_code_identity(library.read_bytes()) == linker_code, "ad-hoc runtime signature changed the Core code")
 
 
 def library_exports(library, target):
@@ -157,6 +192,8 @@ def build_core(core, report_path):
     bindings = generated / "dev/stade/core/stade_core_ffi.kt"
     loader = generated / "dev/stade/core/PackagedCoreNative.kt"
     shutil.copyfile(core / "kotlin/PackagedCoreNative.kt", loader)
+    if target == "macos":
+        seal_macos_library(library)
     exports = sorted(s for s in library_exports(library, target) if s.lower().startswith(("ffi_", "uniffi_")))
     report = {
         "frozen_core_revision": FROZEN_CORE_REVISION, "core_public_commit": commit, "core_tree": tree,
@@ -166,6 +203,8 @@ def build_core(core, report_path):
         "rustc": subprocess.check_output(["rustc", f"+{RUST}", "--version"], text=True).strip(), "uniffi": UNIFFI,
         "rustflags": environment.get("RUSTFLAGS", ""),
     }
+    if target == "macos":
+        report["library_code_sha256"] = mach_o_code_identity(library.read_bytes())
     Path(report_path).parent.mkdir(parents=True, exist_ok=True)
     Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     print(json.dumps(report, indent=1, sort_keys=True))
@@ -178,6 +217,27 @@ def build_core(core, report_path):
         f"revision={FROZEN_CORE_REVISION}", f"rust={report['rustc']}", f"uniffi={UNIFFI}",
         f"library_sha256={report['library_sha256']}", f"bindings_sha256={BINDINGS_SHA256}",
         f"loader_sha256={LOADER_SHA256}", f"cargo_lock_sha256={CARGO_LOCK_SHA256}"]) + "\n")
+
+
+def approved_core(record_path, tag, report_path):
+    record = json.loads(Path(record_path).read_text()).get(tag)
+    require(record is not None, f"no approved macOS Core record for {tag}")
+    target = current_target()
+    require(target == "macos", "approved Core records describe macOS packages only")
+    library, code = record.get("core_library_sha256", ""), record.get("core_library_code_sha256", "")
+    require(all(len(value) == 64 and set(value) <= set("0123456789abcdef") for value in (library, code)),
+            "approved Core record hashes are malformed")
+    report = {
+        "frozen_core_revision": FROZEN_CORE_REVISION, "core_public_commit": CORE_PUBLIC_COMMIT, "core_tree": CORE_TREE,
+        "core_source_archive_sha256": CORE_SOURCE_ARCHIVE_SHA256, "cargo_lock_sha256": CARGO_LOCK_SHA256,
+        "target": target, "machine": TARGETS[target]["machine"], "library": TARGETS[target]["library"],
+        "library_sha256": library, "library_code_sha256": code, "bindings_sha256": BINDINGS_SHA256,
+        "loader_sha256": LOADER_SHA256, "ffi_exports": FFI_EXPORTS, "uniffi": UNIFFI,
+        "source": f"approved release record {Path(record_path).name} for {tag}",
+    }
+    Path(report_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    print(json.dumps(report, indent=1, sort_keys=True))
 
 
 def load_core_report(path, target):
@@ -290,7 +350,7 @@ def content_manifest(root):
 def scan_application(root, product, target, core):
     failures = []
     expected = TARGETS[target]
-    natives, core_libraries, provenance, tor, crypto = {}, {}, [], set(), []
+    natives, core_libraries, core_codes, provenance, tor, crypto = {}, {}, {}, [], set(), []
     for path in (p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
         kind = machine(path)
         if kind:
@@ -301,7 +361,10 @@ def scan_application(root, product, target, core):
                 leaf = name.rsplit("/", 1)[-1]
                 if name.startswith("stade-core-native/"):
                     if leaf == expected["library"]:
-                        core_libraries[f"{jar.name}!/{name}"] = hashlib.sha256(archive.read(name)).hexdigest()
+                        library_bytes = archive.read(name)
+                        core_libraries[f"{jar.name}!/{name}"] = hashlib.sha256(library_bytes).hexdigest()
+                        if target == "macos" and core.get("library_code_sha256"):
+                            core_codes[f"{jar.name}!/{name}"] = mach_o_code_identity(library_bytes)
                     elif leaf == "provenance.properties":
                         provenance.append(archive.read(name).decode())
                     elif leaf.startswith(("stade_core_ffi", "libstade_core_ffi")):
@@ -316,7 +379,8 @@ def scan_application(root, product, target, core):
                     crypto.append(archive.read(name))
     if len(core_libraries) != 1:
         failures.append(f"expected one packaged Core library, found {len(core_libraries)}")
-    elif next(iter(core_libraries.values())) != core["library_sha256"]:
+    elif next(iter(core_libraries.values())) != core["library_sha256"] and \
+            list(core_codes.values()) != [core.get("library_code_sha256")]:
         failures.append("packaged Core library is not the library built from the verified Core source")
     if len(provenance) != 1 or f"library_sha256={core['library_sha256']}" not in provenance[0].splitlines() \
             or f"revision={FROZEN_CORE_REVISION}" not in provenance[0].splitlines():
@@ -331,7 +395,7 @@ def scan_application(root, product, target, core):
     foreign = sorted(name for name, kind in natives.items() if kind not in allowed and not name.endswith(".jar"))
     if foreign:
         failures.append(f"native files for another architecture {foreign[:5]}")
-    return {"core_libraries": core_libraries, "tor_platforms": sorted(tor), "native_architectures": natives}, failures
+    return {"core_libraries": core_libraries, "core_library_code": core_codes, "tor_platforms": sorted(tor), "native_architectures": natives}, failures
 
 
 def launcher(root):
@@ -470,11 +534,13 @@ def main(arguments):
             build_core(Path(arguments[1]), arguments[2])
         elif arguments[:1] == ["packages"] and len(arguments) >= 4:
             verify_packages(arguments[1], arguments[2], arguments[3], arguments[4:])
+        elif arguments[:1] == ["approved-core"] and len(arguments) == 4:
+            approved_core(arguments[1], arguments[2], arguments[3])
         elif arguments[:1] == ["release-files"] and len(arguments) >= 2:
             verify_manifest(arguments[1], arguments[2:])
         else:
             raise GateFailure("usage: core <core-dir> <report> | packages <product> <core-report> <report> <files...> | "
-                              "release-files <report> <files...>")
+                              "release-files <report> <files...> | approved-core <record> <tag> <report>")
     except (GateFailure, subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         print(f"CORE_RELEASE_GATE_BLOCKED {error}", file=sys.stderr)
         return 2

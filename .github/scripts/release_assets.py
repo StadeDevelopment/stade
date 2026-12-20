@@ -14,6 +14,8 @@ LC_SEGMENT_64 = 0x19
 SIGNATURE_DIRECTORY = "_CodeSignature"
 SIGNATURE_SUFFIX = ".sig"
 HEX64 = re.compile(r"[0-9a-f]{64}")
+CORE_NATIVE_CHECKSUM = "stade-core-native/sha256.txt"
+CORE_NATIVE_LIBRARY = "stade-core-native/libstade_core_ffi.dylib"
 
 
 class Rejected(Exception):
@@ -101,15 +103,29 @@ def jar_rows(path):
         return [(info.filename, info.compress_type, info.date_time, archive.read(info)) for info in archive.infolist()]
 
 
+def core_checksum_follows_library(checksum, checksum_after, library, folder):
+    if library is None:
+        return False
+    data, data_after = library
+    return (checksum.decode("ascii", "replace").strip() == hashlib.sha256(data).hexdigest()
+            and checksum_after.decode("ascii", "replace").strip() == hashlib.sha256(data_after).hexdigest()
+            and is_macho(data) and is_macho(data_after) and signature_only(data, data_after, folder))
+
+
 def compare_jar(before, after, folder, notes):
     left, right = jar_rows(before), jar_rows(after)
     if [r[0] for r in left] != [r[0] for r in right]:
         return ["entry names or order changed"]
     problems = []
+    libraries = {name: (data, data_after) for (name, _, _, data), (_, _, _, data_after) in zip(left, right)
+                 if name == CORE_NATIVE_LIBRARY}
     for (name, method, stamp, data), (_, method_after, stamp_after, data_after) in zip(left, right):
         if (method, stamp) != (method_after, stamp_after):
             problems.append(f"{name}: compression or timestamp changed")
         if data == data_after:
+            continue
+        if name == CORE_NATIVE_CHECKSUM and core_checksum_follows_library(data, data_after, libraries.get(CORE_NATIVE_LIBRARY), folder):
+            notes.append(f"{before.name}!/{name}")
             continue
         if is_macho(data) and is_macho(data_after) and signature_only(data, data_after, folder):
             notes.append(f"{before.name}!/{name}")
@@ -199,8 +215,7 @@ def single_app(mount):
     return apps[0]
 
 
-def final_dmg(product, version, dmg, approved, team, ci_dmg, report_path):
-    dmg, ci_dmg = Path(dmg), Path(ci_dmg)
+def approved_notarized_dmg(product, version, dmg, approved, team):
     require(HEX64.fullmatch(approved or "") is not None, "APPROVAL_MISSING")
     require(re.fullmatch(r"[A-Z0-9]{10}", team or "") is not None, "TEAM_MISSING")
     require(dmg.name == f"{product}-{version}.dmg", "DMG_NAME")
@@ -208,6 +223,24 @@ def final_dmg(product, version, dmg, approved, team, ci_dmg, report_path):
     require(actual == approved, "APPROVAL_HASH_MISMATCH")
     verify_developer_id(dmg, team, hardened_runtime=False)
     verify_notarized(dmg)
+    return actual
+
+
+def published_dmg(product, version, dmg, approved, team, report_path):
+    dmg = Path(dmg)
+    actual = approved_notarized_dmg(product, version, dmg, approved, team)
+    with mounted(dmg) as final_mount:
+        app = single_app(final_mount)
+        facts = verify_developer_id(app, team, hardened_runtime=True)
+    report = {"status": "PASS", "product": product, "version": version, "team": team, "approved_sha256": approved,
+              "app_authority": facts["authorities"][0], "app_flags": facts["flags"],
+              "packages": {".dmg": {"name": dmg.name, "sha256": actual, "size": dmg.stat().st_size}}, "signatures": {}}
+    Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+
+
+def final_dmg(product, version, dmg, approved, team, ci_dmg, report_path):
+    dmg, ci_dmg = Path(dmg), Path(ci_dmg)
+    actual = approved_notarized_dmg(product, version, dmg, approved, team)
     with mounted(dmg) as final_mount, mounted(ci_dmg) as ci_mount:
         app, ci_app = single_app(final_mount), single_app(ci_mount)
         require(app.name == ci_app.name, "DMG_LAYOUT")
@@ -298,6 +331,8 @@ def main(arguments):
         command = arguments[:1]
         if command == ["final-dmg"] and len(arguments) == 8:
             final_dmg(*arguments[1:])
+        elif command == ["published-dmg"] and len(arguments) == 7:
+            published_dmg(*arguments[1:])
         elif command == ["updater-key"] and len(arguments) == 2:
             print(updater_key(arguments[1]))
         elif command == ["record-signature"] and len(arguments) == 5:
