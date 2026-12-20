@@ -296,8 +296,7 @@ fun main(args: Array<String>) {
                         windowState.isMinimized = false
                         java.awt.EventQueue.invokeLater {
                             runCatching {
-                                window.toFront()
-                                window.requestFocus()
+                                bringToFrontKeepingContentFocus(window)
                             }
                         }
                     }
