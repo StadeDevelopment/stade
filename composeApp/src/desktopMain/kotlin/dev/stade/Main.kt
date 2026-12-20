@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import dev.stade.transport.tor.desktopOnionKeyProtection
 import dev.stade.transport.tor.TorBinaryLoader
 import dev.stade.ui.StadeApp
 import java.security.SecureRandom
+import kotlinx.coroutines.launch
 import stade.composeapp.generated.resources.Res
 import stade.composeapp.generated.resources.app_icon_desktop
 import org.jetbrains.compose.resources.painterResource
@@ -57,6 +59,10 @@ fun setDesktopContainer(container: AppContainer?) {
 fun desktopContainer(): AppContainer? = desktopContainerRef
 
 private val foregroundTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+private val desktopLockScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+private const val BACKGROUND_LOCK_TICK_MILLIS = 1_000L
 
 private fun deliverForwardedInvite(invite: String) {
     val valid = validInviteText(invite)
@@ -207,6 +213,7 @@ fun main(args: Array<String>) {
                         )
                     )
                 },
+                elapsedMillis = SleepAwareElapsedClock(),
                 onContainerCreated = { c ->
                     pendingInviteAtBoot?.let { c.pendingInvite.value = it }
                     pendingInviteAtBoot = null
@@ -257,14 +264,29 @@ fun main(args: Array<String>) {
                 applyDarkTitleBar(window)
             }
 
-            LaunchedEffect(visible) {
-                desktopContainer()?.isAppInForeground?.value = visible
+            val backgroundLock = remember(boot) {
+                DesktopBackgroundLock(
+                    enteredBackground = { boot.enteredBackground() },
+                    backgroundLockDue = { boot.backgroundLockDue() },
+                    foregroundLockDue = { boot.foregroundLockDue() },
+                    lockNow = {
+                        boot.activeContainer()?.stopUserAccess()
+                        desktopLockScope.launch { boot.lockDown() }
+                    },
+                    setForeground = { foreground -> desktopContainer()?.isAppInForeground?.value = foreground }
+                )
             }
-            LaunchedEffect(windowState.isMinimized) {
-                if (windowState.isMinimized) {
-                    desktopContainer()?.isAppInForeground?.value = false
-                } else if (visible) {
-                    desktopContainer()?.isAppInForeground?.value = true
+            DisposableEffect(backgroundLock) {
+                val listeners = backgroundLock.installSystemListeners()
+                onDispose { listeners.close() }
+            }
+            LaunchedEffect(visible, windowState.isMinimized) {
+                if (!visible || windowState.isMinimized) backgroundLock.hidden() else backgroundLock.shown()
+            }
+            LaunchedEffect(backgroundLock) {
+                while (true) {
+                    kotlinx.coroutines.delay(BACKGROUND_LOCK_TICK_MILLIS)
+                    backgroundLock.tick()
                 }
             }
             LaunchedEffect(Unit) {

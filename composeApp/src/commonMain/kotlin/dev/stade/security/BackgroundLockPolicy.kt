@@ -86,6 +86,14 @@ class BackgroundLockPolicy(
 
     @Synchronized fun foregroundLockDue(): Boolean = unlocked && !returnedToForeground()
 
+    @Synchronized fun backgroundLockDue(): Boolean {
+        val deadline = deadlineAt
+        if (!unlocked || !inBackground || deadline == null) return false
+        if (elapsedMillis() < deadline) return false
+        locked()
+        return true
+    }
+
     private fun resetBackground() {
         inBackground = false
         deadlineAt = null

@@ -37,6 +37,8 @@ class BootContext(
 
     fun foregroundLockDue(): Boolean = backgroundLock.foregroundLockDue()
 
+    fun backgroundLockDue(): Boolean = backgroundLock.backgroundLockDue()
+
     suspend fun lockDown() {
         val target = synchronized(lock) { active }
         finishLock(target)
