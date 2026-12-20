@@ -1,6 +1,7 @@
 import contextlib
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -16,6 +17,14 @@ SIGNATURE_SUFFIX = ".sig"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 CORE_NATIVE_CHECKSUM = "stade-core-native/sha256.txt"
 CORE_NATIVE_LIBRARY = "stade-core-native/libstade_core_ffi.dylib"
+CORE_NATIVE_PROVENANCE = "stade-core-native/provenance.properties"
+CORE_NATIVE_ENTRIES = (CORE_NATIVE_LIBRARY, CORE_NATIVE_CHECKSUM, CORE_NATIVE_PROVENANCE)
+CONTENT_HASHED_JAR = re.compile(r"(Contents/app/[^/]+)-[0-9a-f]{24,32}\.jar")
+RUNTIME_IMAGE = "Contents/runtime/Contents/Home/lib/modules"
+JLINK_GENERATED_CLASS = re.compile(
+    r"java\.base/(java/lang/invoke/(?:BoundMethodHandle\$Species_[A-Z]+|DelegatingMethodHandle\$Holder|"
+    r"DirectMethodHandle\$Holder|Invokers\$Holder|LambdaForm\$Holder))\.class")
+LOCAL_BUILD_BASIS = "approved local build with the Frozen Core"
 
 
 class Rejected(Exception):
@@ -112,17 +121,56 @@ def core_checksum_follows_library(checksum, checksum_after, library, folder):
             and is_macho(data) and is_macho(data_after) and signature_only(data, data_after, folder))
 
 
-def compare_jar(before, after, folder, notes):
+def core_code_identity(data, folder):
+    path = Path(tempfile.mkstemp(dir=folder)[1])
+    path.write_bytes(data)
+    checked = run(["/usr/bin/codesign", "--verify", "--strict", path])
+    path.unlink()
+    if checked.returncode != 0:
+        return None
+    return normalised_unsigned(data, folder)[0]
+
+
+def provenance_rows(data):
+    rows = {}
+    for line in data.decode("utf-8", "replace").splitlines():
+        if line.strip():
+            key, _, value = line.partition("=")
+            rows[key] = value
+    return rows
+
+
+def frozen_core_entry(name, data, data_after, entries_after, frozen, folder):
+    library = entries_after.get(CORE_NATIVE_LIBRARY)
+    if library is None or not is_macho(library) or core_code_identity(library, folder) != frozen["code_sha256"]:
+        return False
+    if name == CORE_NATIVE_LIBRARY:
+        return is_macho(data)
+    if name == CORE_NATIVE_CHECKSUM:
+        return data_after.decode("ascii", "replace").strip() == hashlib.sha256(library).hexdigest()
+    before, after = provenance_rows(data), provenance_rows(data_after)
+    return (set(before) == set(after) and after.get("library_sha256") == frozen["library_sha256"]
+            and all(before[key] == after[key] for key in before if key != "library_sha256"))
+
+
+def compare_jar(before, after, folder, notes, frozen=None):
     left, right = jar_rows(before), jar_rows(after)
     if [r[0] for r in left] != [r[0] for r in right]:
         return ["entry names or order changed"]
     problems = []
     libraries = {name: (data, data_after) for (name, _, _, data), (_, _, _, data_after) in zip(left, right)
                  if name == CORE_NATIVE_LIBRARY}
+    entries_after = {name: data_after for name, _, _, data_after in right}
     for (name, method, stamp, data), (_, method_after, stamp_after, data_after) in zip(left, right):
-        if (method, stamp) != (method_after, stamp_after):
+        if method != method_after or (frozen is None and stamp != stamp_after):
             problems.append(f"{name}: compression or timestamp changed")
         if data == data_after:
+            continue
+        if frozen is not None and name in CORE_NATIVE_ENTRIES:
+            if frozen_core_entry(name, data, data_after, entries_after, frozen, folder):
+                notes.append(f"frozen-core {before.name}!/{name}")
+                continue
+            problems.append(f"{name}: not the approved Frozen Core")
             continue
         if name == CORE_NATIVE_CHECKSUM and core_checksum_follows_library(data, data_after, libraries.get(CORE_NATIVE_LIBRARY), folder):
             notes.append(f"{before.name}!/{name}")
@@ -134,9 +182,86 @@ def compare_jar(before, after, folder, notes):
     return problems
 
 
-def compare_bundles(before_root, after_root):
+def renamed_jars(before, after):
+    def stems(names):
+        found = {}
+        for name in names:
+            matched = CONTENT_HASHED_JAR.fullmatch(name)
+            if matched:
+                found.setdefault(matched.group(1), []).append(name)
+        return found
+    only_before, only_after = stems(set(before) - set(after)), stems(set(after) - set(before))
+    return {names[0]: only_after[stem][0] for stem, names in only_before.items()
+            if len(names) == 1 and len(only_after.get(stem, [])) == 1}
+
+
+def renamed_text(data, renamed):
+    text = data.decode("utf-8")
+    for old, new in renamed.items():
+        text = text.replace(Path(old).name, Path(new).name)
+    return text.encode("utf-8")
+
+
+def class_name(data):
+    if data[:4] != b"\xca\xfe\xba\xbe":
+        return None
+    count, cursor, pool = int.from_bytes(data[8:10], "big"), 10, {}
+    index = 1
+    while index < count:
+        tag = data[cursor]
+        if tag == 1:
+            length = int.from_bytes(data[cursor + 1:cursor + 3], "big")
+            pool[index] = data[cursor + 3:cursor + 3 + length]
+            cursor += 3 + length
+        elif tag in (7, 8, 16, 19, 20):
+            pool[index] = int.from_bytes(data[cursor + 1:cursor + 3], "big")
+            cursor += 3
+        elif tag == 15:
+            cursor += 4
+        elif tag in (3, 4, 9, 10, 11, 12, 17, 18):
+            cursor += 5
+        elif tag in (5, 6):
+            cursor += 9
+            index += 1
+        else:
+            return None
+        index += 1
+    this_class = pool.get(int.from_bytes(data[cursor + 2:cursor + 4], "big"))
+    name = pool.get(this_class) if isinstance(this_class, int) else None
+    return name.decode("utf-8", "replace") if isinstance(name, bytes) else None
+
+
+def runtime_image_entries(path):
+    jimage = Path(os.environ.get("JAVA_HOME", "")) / "bin/jimage"
+    require(jimage.is_file(), "RUNTIME_IMAGE_UNVERIFIABLE")
+    with tempfile.TemporaryDirectory() as folder:
+        extracted = run([jimage, "extract", "--dir", folder, path])
+        require(extracted.returncode == 0, "RUNTIME_IMAGE_UNVERIFIABLE")
+        return {item.relative_to(folder).as_posix(): item.read_bytes() for item in Path(folder).rglob("*") if item.is_file()}
+
+
+def compare_runtime_images(before, after, notes):
+    left, right = runtime_image_entries(before), runtime_image_entries(after)
+    if set(left) != set(right):
+        return ["runtime image resources added or removed"]
+    problems = []
+    for name in sorted(left):
+        if left[name] == right[name]:
+            continue
+        generated = JLINK_GENERATED_CLASS.fullmatch(name)
+        if generated and class_name(left[name]) == class_name(right[name]) == generated.group(1):
+            notes.append(name)
+            continue
+        problems.append(f"runtime image {name} changed")
+    return problems
+
+
+def compare_bundles(before_root, after_root, frozen=None):
     before, after = bundle_files(before_root), bundle_files(after_root)
-    report = {"signature_only": [], "identical": 0, "problems": []}
+    report = {"signature_only": [], "identical": 0, "problems": [], "renamed": {}, "frozen_core": [], "runtime_generated": []}
+    if frozen is not None:
+        report["renamed"] = renamed_jars(before, after)
+        before = {report["renamed"].get(name, name): row for name, row in before.items()}
     with tempfile.TemporaryDirectory() as folder:
         for relative in sorted(set(before) | set(after)):
             in_signature = SIGNATURE_DIRECTORY in relative.split("/") or relative == "Contents/CodeResources"
@@ -155,10 +280,15 @@ def compare_bundles(before_root, after_root):
             data, data_after = left.read_bytes(), right.read_bytes()
             if data == data_after:
                 report["identical"] += 1
+            elif frozen is not None and relative.endswith(".cfg") and renamed_text(data, report["renamed"]) == data_after:
+                report["identical"] += 1
+            elif frozen is not None and relative == RUNTIME_IMAGE:
+                report["problems"] += compare_runtime_images(left, right, report["runtime_generated"])
             elif relative.endswith(".jar"):
                 notes = []
-                report["problems"] += [f"{relative}: {p}" for p in compare_jar(left, right, folder, notes)]
-                report["signature_only"] += notes
+                report["problems"] += [f"{relative}: {p}" for p in compare_jar(left, right, folder, notes, frozen)]
+                report["frozen_core"] += [note for note in notes if note.startswith("frozen-core ")]
+                report["signature_only"] += [note for note in notes if not note.startswith("frozen-core ")]
             elif is_macho(data) and is_macho(data_after) and signature_only(data, data_after, folder):
                 report["signature_only"].append(relative)
             else:
@@ -238,18 +368,36 @@ def published_dmg(product, version, dmg, approved, team, report_path):
     Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
 
 
-def final_dmg(product, version, dmg, approved, team, ci_dmg, report_path):
+def approved_local_build(record_path, tag, dmg, approved):
+    try:
+        row = json.loads(Path(record_path).read_text()).get(tag)
+    except (OSError, ValueError, AttributeError):
+        row = None
+    require(isinstance(row, dict), "APPROVAL_RECORD_MISSING")
+    library, code = row.get("core_library_sha256", ""), row.get("core_library_code_sha256", "")
+    require(row.get("dmg") == dmg.name and row.get("dmg_sha256") == approved, "APPROVAL_RECORD_MISMATCH")
+    require(HEX64.fullmatch(library or "") is not None and HEX64.fullmatch(code or "") is not None, "APPROVAL_RECORD_MISMATCH")
+    return {"library_sha256": library, "code_sha256": code}
+
+
+def final_dmg(product, version, dmg, approved, team, ci_dmg, report_path, record_path=None, tag=None):
     dmg, ci_dmg = Path(dmg), Path(ci_dmg)
     actual = approved_notarized_dmg(product, version, dmg, approved, team)
+    frozen = approved_local_build(record_path, tag, dmg, approved) if record_path is not None else None
     with mounted(dmg) as final_mount, mounted(ci_dmg) as ci_mount:
         app, ci_app = single_app(final_mount), single_app(ci_mount)
         require(app.name == ci_app.name, "DMG_LAYOUT")
         facts = verify_developer_id(app, team, hardened_runtime=True)
-        mapping = compare_bundles(ci_app, app)
+        mapping = compare_bundles(ci_app, app, frozen)
     require(mapping["status"] == "PASS", "CONTENT_CHANGED")
+    summary = {"identical": mapping["identical"], "signature_only": len(mapping["signature_only"])}
+    if frozen is not None:
+        require(len(mapping["frozen_core"]) == len(CORE_NATIVE_ENTRIES), "CONTENT_CHANGED")
+        summary.update(basis=LOCAL_BUILD_BASIS, renamed=len(mapping["renamed"]), frozen_core_entries=len(mapping["frozen_core"]),
+                       runtime_generated_classes=len(mapping["runtime_generated"]), frozen_core=frozen)
     report = {"status": "PASS", "product": product, "version": version, "team": team, "approved_sha256": approved,
               "ci_dmg_sha256": sha256(ci_dmg), "app_authority": facts["authorities"][0], "app_flags": facts["flags"],
-              "mapping": {"identical": mapping["identical"], "signature_only": len(mapping["signature_only"])},
+              "mapping": summary,
               "packages": {".dmg": {"name": dmg.name, "sha256": actual, "size": dmg.stat().st_size}}, "signatures": {}}
     Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
 
@@ -329,7 +477,7 @@ def verify_release(repo, tag, expected_path):
 def main(arguments):
     try:
         command = arguments[:1]
-        if command == ["final-dmg"] and len(arguments) == 8:
+        if command == ["final-dmg"] and len(arguments) in (8, 10):
             final_dmg(*arguments[1:])
         elif command == ["published-dmg"] and len(arguments) == 7:
             published_dmg(*arguments[1:])
