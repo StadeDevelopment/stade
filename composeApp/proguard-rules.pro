@@ -1,9 +1,9 @@
 # =============================================================================
-# Stade – Release ProGuard / R8 Kuralları
+# Stade – Release ProGuard / R8 rules
 # =============================================================================
 
 # --------------------------------------------------------------------------
-# 1. Android / AndroidX temel keep'ler
+# 1. Android / AndroidX base keeps
 # --------------------------------------------------------------------------
 -keep public class * extends android.app.Activity
 -keep public class * extends android.app.Application
@@ -74,13 +74,13 @@
 -keepattributes RuntimeVisibleAnnotations
 
 # --------------------------------------------------------------------------
-# 6. BouncyCastle (Şifreleme – hiçbir şeyi obfuscate etme)
+# 6. BouncyCastle (cryptography – obfuscate nothing)
 # --------------------------------------------------------------------------
 -keep class org.bouncycastle.** { *; }
 -keepclassmembers class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
 -dontnote org.bouncycastle.**
-# JCA / JCE provider kaydı için reflection gerekli
+# JCA / JCE provider registration needs reflection
 -keep class org.bouncycastle.jce.provider.BouncyCastleProvider { *; }
 -keep class org.bouncycastle.pqc.** { *; }
 -keep class org.bouncycastle.crypto.** { *; }
@@ -103,7 +103,7 @@
 -dontnote io.ktor.**
 
 # --------------------------------------------------------------------------
-# 9. ZXing (QR kodlar)
+# 9. ZXing (QR codes)
 # --------------------------------------------------------------------------
 -keep class com.google.zxing.** { *; }
 -keepclassmembers class com.google.zxing.** { *; }
@@ -116,15 +116,15 @@
 -dontwarn kotlinx.datetime.**
 
 # --------------------------------------------------------------------------
-# 11. SLF4J (sadece bağımlılık, uyarıları bastır)
+# 11. SLF4J (dependency only, suppress warnings)
 # --------------------------------------------------------------------------
 -dontwarn org.slf4j.**
 -dontnote org.slf4j.**
 
 # --------------------------------------------------------------------------
-# 12. Uygulamaya özel keep'ler
-#     Vault / SecretStore şifreleme altyapısı: reflection/JCA üzerinden
-#     erişildiği için tam korunmalı.
+# 12. App-specific keeps
+#     The Vault / SecretStore encryption layer is reached through
+#     reflection/JCA, so it must be kept in full.
 # --------------------------------------------------------------------------
 -keep class dev.stade.AppContainer { *; }
 -keep class dev.stade.BootContext { *; }
@@ -133,37 +133,37 @@
 -keep class dev.stade.identity.** { *; }
 -keep class dev.stade.transport.** { *; }
 
-# Entry point sınıfları
+# Entry point classes
 -keep class dev.stade.MainActivity { *; }
 -keep class dev.stade.StadeApplication { *; }
 -keep class dev.stade.service.StadeService { *; }
 
 # --------------------------------------------------------------------------
-# 13. Genel güvenli varsayılanlar
+# 13. General safe defaults
 # --------------------------------------------------------------------------
-# Stack trace'lerin okunabilir kalması için satır numaralarını koru
+# Keep line numbers so stack traces stay readable
 -keepattributes SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Yansıma (reflection) ile erişilen sınıflar için genel kural
+# General rule for classes reached through reflection
 -keepattributes Signature
 -keepattributes Exceptions
 
-# JNI metotları
+# JNI methods
 -keepclasseswithmembernames class * {
     native <methods>;
 }
 
 # --------------------------------------------------------------------------
-# 14. Proguard'ın kendi uyarı bastırmaları
+# 14. ProGuard's own warning suppressions
 # --------------------------------------------------------------------------
 -dontwarn javax.annotation.**
 -dontwarn sun.misc.**
 -dontwarn java.lang.instrument.**
 -dontwarn edu.umd.cs.findbugs.**
 
-# java.lang.ProcessHandle Java 9+ API'sidir; Android'de bulunmaz.
-# EmbeddedTorManager masaüstü (JVM) kodunda kullanır; Android'de çağrılmaz.
+# java.lang.ProcessHandle is a Java 9+ API that Android does not have.
+# EmbeddedTorManager uses it in desktop (JVM) code; it is never called on Android.
 -dontwarn java.lang.ProcessHandle
 -dontwarn java.lang.ProcessHandle$Info
 

@@ -107,8 +107,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Ed25519 imza, kurulum dosyasinin SHA-256 ozetinin uzerine atilir.
-          # JDK kullanilir; macOS kosucusundaki LibreSSL Ed25519 desteklemiyor.
+          # The Ed25519 signature covers the SHA-256 digest of the installer.
+          # The JDK is used because LibreSSL on the macOS runner lacks Ed25519.
           for FILE in "$DEB_FILE" "$RPM_FILE"; do
             [ -n "$FILE" ] || continue
             java .github/scripts/UpdateSigner.java sign "$FILE"
