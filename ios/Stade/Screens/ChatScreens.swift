@@ -245,6 +245,8 @@ struct ContactScreen: View {
         Text(detail.safetyNumber)
             .font(.body.monospaced())
             .multilineTextAlignment(.center)
+            .lineLimit(3)
+            .minimumScaleFactor(0.4)
             .frame(maxWidth: .infinity)
             .padding(20)
             .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: StadeRadius.large))

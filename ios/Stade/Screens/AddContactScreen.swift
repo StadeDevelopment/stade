@@ -51,7 +51,11 @@ struct AddContactScreen: View {
         VStack(spacing: 12) {
             StadeIDCode(stadeID: identity.stadeID, label: model.strings(.qrLabel))
             Text(identity.nickname).font(StadeFont.titleLarge)
-            Text(identity.stadeID).font(.body.monospaced().weight(.semibold)).accessibilityIdentifier("ownStadeID")
+            Text(identity.stadeID)
+                .font(.body.monospaced().weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .accessibilityIdentifier("ownStadeID")
             Text(model.strings(.qrCaption)).font(StadeFont.bodySmall).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
