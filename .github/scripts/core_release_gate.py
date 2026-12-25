@@ -29,7 +29,10 @@ TARGETS = {
               "tor": "linux-x86_64"},
     "macos": {"system": "Darwin", "machine": "arm64", "library": "libstade_core_ffi.dylib", "packages": (".dmg",),
               "tor": "macos-aarch64"},
+    "macos-x64": {"system": "Darwin", "machine": "x86_64", "library": "libstade_core_ffi.dylib", "packages": (".dmg",),
+                  "tor": "macos-x86_64", "cargo_target": "x86_64-apple-darwin", "deployment_target": "11.0"},
 }
+ARCHITECTURE_VARIABLE = "STADE_MACOS_ARCHITECTURE"
 PRODUCTS = {
     "stade": {"crypto_class": "dev/stade/crypto/PlatformCryptoKt.class"},
     "wault": {"crypto_class": "net/wault/crypto/PlatformCryptoKt.class"},
@@ -63,8 +66,15 @@ def sha256(path):
 
 def current_target():
     found = [name for name, target in TARGETS.items() if target["system"] == platform.system()]
-    require(len(found) == 1, f"unsupported build platform {platform.system()}")
+    if platform.system() == "Darwin":
+        architecture = os.environ.get(ARCHITECTURE_VARIABLE) or platform.machine()
+        found = [name for name in found if TARGETS[name]["machine"] == architecture]
+    require(len(found) == 1, f"unsupported build platform {platform.system()} {platform.machine()}")
     return found[0]
+
+
+def is_macos(target):
+    return TARGETS[target]["system"] == "Darwin"
 
 
 def git(core, *arguments):
@@ -100,6 +110,16 @@ def machine(path):
         return "unparsable"
 
 
+def carries_code_signature(data):
+    commands, position = struct.unpack_from("<I", data, 16)[0], 32
+    for _ in range(commands):
+        command, size = struct.unpack_from("<II", data, position)
+        if command == LC_CODE_SIGNATURE:
+            return True
+        position += size
+    return False
+
+
 def mach_o_code_identity(data):
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "libstade_core_ffi.dylib"
@@ -107,7 +127,11 @@ def mach_o_code_identity(data):
         checked = subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(copy)], capture_output=True, text=True)
         require(checked.returncode == 0, "Core library code signature is invalid")
         subprocess.run(["/usr/bin/codesign", "--remove-signature", str(copy)], check=True, capture_output=True)
-        stripped = bytearray(copy.read_bytes())
+        return unsigned_code_identity(copy.read_bytes())
+
+
+def unsigned_code_identity(data):
+    stripped = bytearray(data)
     magic, _, _, _, commands, _, _, _ = struct.unpack_from("<IiiIIIII", stripped, 0)
     require(magic == MACH_O_64_MAGIC, "Core library is not a 64-bit Mach-O file")
     position, linkedit = 32, 0
@@ -125,8 +149,12 @@ def mach_o_code_identity(data):
 
 
 def seal_macos_library(library):
-    linker_code = mach_o_code_identity(library.read_bytes())
-    subprocess.run(["/usr/bin/codesign", "--remove-signature", str(library)], check=True, capture_output=True)
+    linked = library.read_bytes()
+    if carries_code_signature(linked):
+        linker_code = mach_o_code_identity(linked)
+        subprocess.run(["/usr/bin/codesign", "--remove-signature", str(library)], check=True, capture_output=True)
+    else:
+        linker_code = unsigned_code_identity(linked)
     subprocess.run(["/usr/bin/codesign", "--sign", "-", "--options", "runtime", "--force", str(library)], check=True,
                    capture_output=True)
     require(mach_o_code_identity(library.read_bytes()) == linker_code, "ad-hoc runtime signature changed the Core code")
@@ -181,18 +209,27 @@ def build_core(core, report_path):
     environment.pop("CARGO_ENCODED_RUSTFLAGS", None)
     if target == "windows":
         environment["RUSTFLAGS"] = WINDOWS_REPRODUCIBLE_LINK
-    subprocess.run(["cargo", f"+{RUST}", "build", "--release", "--locked", "-p", "stade-core-ffi", "--features", "bindgen"],
-                   cwd=core, env=environment, check=True)
+    command = ["cargo", f"+{RUST}", "build", "--release", "--locked", "-p", "stade-core-ffi", "--features", "bindgen"]
+    built = output / "release"
+    cargo_target = TARGETS[target].get("cargo_target")
+    if cargo_target:
+        environment["MACOSX_DEPLOYMENT_TARGET"] = TARGETS[target]["deployment_target"]
+        command += ["--target", cargo_target]
+        built = output / cargo_target / "release"
+    subprocess.run(command, cwd=core, env=environment, check=True)
     library = output / "release" / TARGETS[target]["library"]
+    if cargo_target:
+        library.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(built / library.name, library)
     generated = output / "generated/kotlin"
     shutil.rmtree(generated, ignore_errors=True)
-    bindgen = output / "release" / ("stade-core-bindgen.exe" if target == "windows" else "stade-core-bindgen")
+    bindgen = built / ("stade-core-bindgen.exe" if target == "windows" else "stade-core-bindgen")
     subprocess.run([str(bindgen), "generate", "--metadata-no-deps", "--no-format", "--language", "kotlin",
                     "--out-dir", str(generated), str(library)], cwd=core, check=True)
     bindings = generated / "dev/stade/core/stade_core_ffi.kt"
     loader = generated / "dev/stade/core/PackagedCoreNative.kt"
     shutil.copyfile(core / "kotlin/PackagedCoreNative.kt", loader)
-    if target == "macos":
+    if is_macos(target):
         seal_macos_library(library)
     exports = sorted(s for s in library_exports(library, target) if s.lower().startswith(("ffi_", "uniffi_")))
     report = {
@@ -203,7 +240,7 @@ def build_core(core, report_path):
         "rustc": subprocess.check_output(["rustc", f"+{RUST}", "--version"], text=True).strip(), "uniffi": UNIFFI,
         "rustflags": environment.get("RUSTFLAGS", ""),
     }
-    if target == "macos":
+    if is_macos(target):
         report["library_code_sha256"] = mach_o_code_identity(library.read_bytes())
     Path(report_path).parent.mkdir(parents=True, exist_ok=True)
     Path(report_path).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
@@ -223,7 +260,7 @@ def approved_core(record_path, tag, report_path):
     record = json.loads(Path(record_path).read_text()).get(tag)
     require(record is not None, f"no approved macOS Core record for {tag}")
     target = current_target()
-    require(target == "macos", "approved Core records describe macOS packages only")
+    require(is_macos(target), "approved Core records describe macOS packages only")
     library, code = record.get("core_library_sha256", ""), record.get("core_library_code_sha256", "")
     require(all(len(value) == 64 and set(value) <= set("0123456789abcdef") for value in (library, code)),
             "approved Core record hashes are malformed")
@@ -363,7 +400,7 @@ def scan_application(root, product, target, core):
                     if leaf == expected["library"]:
                         library_bytes = archive.read(name)
                         core_libraries[f"{jar.name}!/{name}"] = hashlib.sha256(library_bytes).hexdigest()
-                        if target == "macos" and core.get("library_code_sha256"):
+                        if is_macos(target) and core.get("library_code_sha256"):
                             core_codes[f"{jar.name}!/{name}"] = mach_o_code_identity(library_bytes)
                     elif leaf == "provenance.properties":
                         provenance.append(archive.read(name).decode())
@@ -391,7 +428,7 @@ def scan_application(root, product, target, core):
         failures.append("legacy desktop crypto implementation selected instead of Stade Core")
     if sorted(tor) != [expected["tor"]]:
         failures.append(f"Tor platforms {sorted(tor)} are not exactly {expected['tor']}")
-    allowed = {expected["machine"]} | ({"arm64+x86_64"} if target == "macos" else set())
+    allowed = {expected["machine"]} | ({"arm64+x86_64"} if is_macos(target) else set())
     foreign = sorted(name for name, kind in natives.items() if kind not in allowed and not name.endswith(".jar"))
     if foreign:
         failures.append(f"native files for another architecture {foreign[:5]}")
