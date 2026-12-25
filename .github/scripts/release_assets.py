@@ -376,6 +376,7 @@ def approved_local_build(record_path, tag, dmg, approved):
     require(isinstance(row, dict), "APPROVAL_RECORD_MISSING")
     library, code = row.get("core_library_sha256", ""), row.get("core_library_code_sha256", "")
     require(row.get("dmg") == dmg.name and row.get("dmg_sha256") == approved, "APPROVAL_RECORD_MISMATCH")
+    require(tag.endswith("-x86_64") == ("-Intel-" in dmg.name), "APPROVAL_RECORD_ARCHITECTURE")
     require(HEX64.fullmatch(library or "") is not None and HEX64.fullmatch(code or "") is not None, "APPROVAL_RECORD_MISMATCH")
     return {"library_sha256": library, "code_sha256": code}
 
@@ -438,6 +439,14 @@ def release_assets(repo, tag):
     return [asset["name"] for asset in json.loads(shown.stdout)["assets"]]
 
 
+def installed_mac_update(repo, tag):
+    shown = run(["gh", "api", f"repos/{repo}/releases/tags/{tag}"])
+    require(shown.returncode == 0, "RELEASE_MISSING")
+    images = [asset["name"] for asset in json.loads(shown.stdout)["assets"] if asset["name"].lower().endswith(".dmg")]
+    require(images and "-intel-" not in images[0].lower(), "INSTALLED_MACS_WOULD_GET_INTEL")
+    return images[0]
+
+
 def downloaded_sha(repo, tag, name):
     with tempfile.TemporaryDirectory() as folder:
         fetched = run(["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", folder])
@@ -490,6 +499,8 @@ def main(arguments):
             print(json.dumps(guarded_upload(arguments[1], arguments[2], arguments[3:split], arguments[split + 1:])))
         elif command == ["verify-release"] and len(arguments) == 4:
             verify_release(*arguments[1:])
+        elif command == ["installed-mac-update"] and len(arguments) == 3:
+            print(installed_mac_update(*arguments[1:]))
         else:
             raise Rejected("USAGE")
     except (Rejected, OSError, ValueError, KeyError) as error:

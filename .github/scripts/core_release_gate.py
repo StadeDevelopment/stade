@@ -261,6 +261,7 @@ def approved_core(record_path, tag, report_path):
     require(record is not None, f"no approved macOS Core record for {tag}")
     target = current_target()
     require(is_macos(target), "approved Core records describe macOS packages only")
+    require(tag.endswith("-x86_64") == (target == "macos-x64"), f"record {tag} does not belong to {target}")
     library, code = record.get("core_library_sha256", ""), record.get("core_library_code_sha256", "")
     require(all(len(value) == 64 and set(value) <= set("0123456789abcdef") for value in (library, code)),
             "approved Core record hashes are malformed")
