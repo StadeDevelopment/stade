@@ -1,0 +1,75 @@
+import XCTest
+
+@MainActor
+final class AccessibilityTests: XCTestCase {
+    private let driver = StadeDriver()
+    private var app: XCUIApplication { driver.app }
+    private var findings = [String]()
+    private static let checks: XCUIAccessibilityAuditType = [
+        .sufficientElementDescription, .hitRegion, .trait, .elementDetection, .textClipped
+    ]
+
+    override func setUp() async throws { continueAfterFailure = true }
+
+    func testEveryScreenPassesTheAudit() throws {
+        driver.startFresh("en")
+        try audit("nickname")
+        driver.type("Synthetic", into: app.textFields["nickname"])
+        app.buttons["continue"].tap()
+        XCTAssertTrue(app.buttons["submitPin"].waitForExistence(timeout: 5))
+        try audit("new PIN")
+        driver.enterPin()
+        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 5))
+        driver.enterPin()
+        XCTAssertTrue(app.buttons["lockNow"].waitForExistence(timeout: 30))
+        try audit("empty chats")
+        try driver.openInvitation(from: "Bora")
+        try audit("add contact")
+        driver.tab(0)
+        driver.chat("Bora").tap()
+        try audit("empty conversation")
+        driver.type("Synthetic", into: driver.element("composer"))
+        app.buttons["send"].tap()
+        XCTAssertTrue(driver.element("message").waitForExistence(timeout: 5))
+        try audit("sent message")
+        driver.element("message").doubleTap()
+        try audit("reaction", reactions: 1)
+        app.buttons["vanish"].tap()
+        app.buttons["1 hour"].tap()
+        XCTAssertTrue(driver.element("vanishBanner").waitForExistence(timeout: 5))
+        try audit("vanishing conversation", reactions: 1)
+        app.buttons["contactInfo"].tap()
+        XCTAssertTrue(app.staticTexts["safetyNumber"].waitForExistence(timeout: 5))
+        try audit("contact")
+        app.buttons["scanStadeID"].tap()
+        XCTAssertTrue(driver.element("cameraFallback").waitForExistence(timeout: 5))
+        try audit("scan")
+        app.buttons["cancel"].tap()
+        app.buttons["close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        try audit("chats")
+        driver.tab(2)
+        try audit("settings")
+        driver.reveal(app.buttons["wipe"])
+        try audit("about")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["submitPin"].waitForExistence(timeout: 15))
+        try audit("lock")
+        XCTAssertEqual(findings, [])
+    }
+
+    private func audit(_ screen: String, reactions: Int = 0) throws {
+        var emojiLeft = reactions
+        Thread.sleep(forTimeInterval: 1)
+        try app.performAccessibilityAudit(for: Self.checks) { issue in
+            let element = issue.element.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label.prefix(40)) \($0.frame)" } ?? "unknown"
+            if issue.auditType == .textClipped, emojiLeft > 0, issue.element?.label ?? "❤️" == "❤️" {
+                emojiLeft -= 1
+                return true
+            }
+            self.findings.append("\(screen): \(issue.compactDescription) \(issue.detailedDescription) [\(element)]")
+            return true
+        }
+    }
+}

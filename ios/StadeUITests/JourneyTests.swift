@@ -17,10 +17,13 @@ final class JourneyTests: XCTestCase {
         rejectBadCodes()
         try driver.openInvitation(from: "Bora")
         writeMessage()
+        replyAndReact()
+        useVanishingMessages()
         relaunchKeepsData()
         backgroundLocks()
         verifyAndRename()
         changeAutoLock()
+        turnOnLocalConnection()
         deleteContact()
         openLicences()
         wipe()
@@ -80,6 +83,59 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(driver.element("offlineNotice").exists)
     }
 
+    private func replyAndReact() {
+        let message = driver.element("message")
+        message.doubleTap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS 'You reacted with ❤️'"))
+            .firstMatch.waitForExistence(timeout: 5))
+        message.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5))
+        app.buttons["Reply"].tap()
+        XCTAssertTrue(driver.element("replyBanner").waitForExistence(timeout: 5))
+        driver.type("A synthetic answer", into: driver.element("composer"))
+        app.buttons["send"].tap()
+        XCTAssertTrue(driver.message("Reply to You: Hello from a synthetic test").waitForExistence(timeout: 5))
+        XCTAssertFalse(driver.element("replyBanner").exists)
+    }
+
+    private func useVanishingMessages() {
+        app.buttons["vanish"].tap()
+        app.buttons["30 minutes"].tap()
+        XCTAssertTrue(driver.element("vanishBanner").waitForExistence(timeout: 5))
+        driver.type("This one vanishes", into: driver.element("composer"))
+        app.buttons["send"].tap()
+        XCTAssertTrue(driver.message("This one vanishes, Vanishing").waitForExistence(timeout: 5))
+        app.buttons["vanish"].tap()
+        app.alerts.buttons["Turn off"].tap()
+        XCTAssertTrue(driver.message("This one vanishes").waitForNonExistence(timeout: 5))
+        XCTAssertFalse(driver.element("vanishBanner").exists)
+        XCTAssertTrue(driver.message("A synthetic answer").exists)
+    }
+
+    private func turnOnLocalConnection() {
+        driver.reveal(app.switches["localConnection"])
+        app.switches["localConnection"].switches.firstMatch.tap()
+        let state = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On'")).firstMatch
+        XCTAssertTrue(state.waitForExistence(timeout: 10))
+        driver.tab(0)
+        XCTAssertTrue(driver.element("localNotice").waitForExistence(timeout: 5))
+        driver.chat("Bora Work").tap()
+        app.buttons["contactInfo"].tap()
+        driver.reveal(app.buttons["connectContact"])
+        app.buttons["connectContact"].tap()
+        driver.type("8.8.8.8", into: app.textFields["peerAddress"])
+        app.buttons["connect"].tap()
+        XCTAssertTrue(app.staticTexts["error"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["error"].label.contains("local address"))
+        app.navigationBars.buttons["cancel"].firstMatch.tap()
+        app.buttons["close"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        driver.tab(2)
+        driver.reveal(app.switches["localConnection"])
+        app.switches["localConnection"].switches.firstMatch.tap()
+        XCTAssertTrue(state.waitForNonExistence(timeout: 10))
+    }
+
     private func relaunchKeepsData() {
         app.terminate()
         app.launch()
@@ -87,7 +143,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["error"].waitForExistence(timeout: 20))
         driver.enterPin()
         XCTAssertTrue(driver.chat("Bora").waitForExistence(timeout: 20))
-        XCTAssertTrue(driver.chat("Bora").label.contains("Hello from a synthetic test"))
+        XCTAssertTrue(driver.chat("Bora").label.contains("A synthetic answer"))
     }
 
     private func backgroundLocks() {

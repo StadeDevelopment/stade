@@ -84,6 +84,10 @@ final class StadeDriver {
         app.buttons.matching(NSPredicate(format: "identifier == 'chat' AND label BEGINSWITH %@", name)).firstMatch
     }
 
+    func message(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS %@", text)).firstMatch
+    }
+
     func type(_ text: String, into element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 10))
         element.tap()
