@@ -1,0 +1,35 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "StadeKit",
+    defaultLocalization: "en",
+    platforms: [.iOS(.v17), .macOS(.v14)],
+    products: [
+        .library(name: "StadeKit", targets: ["StadeKit"])
+    ],
+    dependencies: [
+        .package(path: "../../../apple-shared")
+    ],
+    targets: [
+        .target(
+            name: "StadeKit",
+            dependencies: [
+                .product(name: "StadeCrypto", package: "apple-shared"),
+                .product(name: "StadeStorage", package: "apple-shared"),
+                .product(name: "StadeSecurity", package: "apple-shared"),
+                .product(name: "StadeUI", package: "apple-shared")
+            ],
+            resources: [
+                .process("Resources/en.lproj"),
+                .process("Resources/tr.lproj"),
+                .copy("Resources/Licenses")
+            ]
+        ),
+        .testTarget(
+            name: "StadeKitTests",
+            dependencies: ["StadeKit"],
+            resources: [.copy("Golden")]
+        )
+    ]
+)
