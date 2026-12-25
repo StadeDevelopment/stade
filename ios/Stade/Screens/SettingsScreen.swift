@@ -7,12 +7,14 @@ struct SettingsScreen: View {
     private enum Dialog: String, Identifiable {
         case changePin
         case biometrics
+        case duress
         var id: String { rawValue }
     }
 
     @Environment(AppModel.self) private var model
     @State private var dialog: Dialog?
     @State private var confirmsWipe = false
+    @State private var managesDuress = false
 
     var body: some View {
         @Bindable var model = model
@@ -27,8 +29,14 @@ struct SettingsScreen: View {
                 biometricRow
                 RowButton(
                     title: model.strings(.changePin), subtitle: model.strings(.changePinBody),
-                    systemImage: "key.fill", position: .bottom, identifier: "changePin"
+                    systemImage: "key.fill", position: .middle, identifier: "changePin"
                 ) { dialog = .changePin } trailing: { Chevron() }
+                RowButton(
+                    title: model.strings(.duressPinTitle),
+                    subtitle: model.strings(model.snapshot.hasDuressPin ? .duressPinSet : .duressPinNotSet),
+                    systemImage: "exclamationmark.shield.fill", position: .bottom, identifier: "duressPin"
+                ) { if model.snapshot.hasDuressPin { managesDuress = true } else { dialog = .duress } } trailing: { Chevron() }
+                Text(model.strings(.duressPinInfo)).font(StadeFont.bodySmall).foregroundStyle(.secondary).padding(12)
                 Text(model.strings(.settingsAutoLockHint)).font(StadeFont.bodySmall).foregroundStyle(.secondary).padding(12)
 
                 StadeSectionLabel(model.strings(.settingsAppearance))
@@ -72,6 +80,13 @@ struct SettingsScreen: View {
                 .padding(.top, 28)
             }
             .navigationTitle(model.strings(.tabSettings))
+            .alert(model.strings(.duressPinTitle), isPresented: $managesDuress) {
+                Button(model.strings(.duressPinReplace)) { dialog = .duress }
+                Button(model.strings(.duressPinRemove), role: .destructive) { Task { await model.clearDuressPin() } }
+                Button(model.strings(.cancel), role: .cancel) {}
+            } message: {
+                Text(model.strings(.duressPinSet))
+            }
             .alert(model.strings(.settingsWipe), isPresented: $confirmsWipe) {
                 Button(model.strings(.settingsWipe), role: .destructive) { Task { await model.wipe() } }
                 Button(model.strings(.cancel), role: .cancel) {}
@@ -81,7 +96,8 @@ struct SettingsScreen: View {
         }
         .sheet(item: $dialog) { dialog in
             switch dialog {
-            case .changePin: ChangePinSheet()
+            case .changePin: NewPinSheet(purpose: .unlock)
+            case .duress: NewPinSheet(purpose: .duress)
             case .biometrics: BiometricSheet()
             }
         }
@@ -170,7 +186,12 @@ private struct PinSheet<Content: View>: View {
     }
 }
 
-private struct ChangePinSheet: View {
+private struct NewPinSheet: View {
+    enum Purpose {
+        case unlock
+        case duress
+    }
+
     private enum Step {
         case current
         case new(current: String)
@@ -183,6 +204,7 @@ private struct ChangePinSheet: View {
     @State private var pin = ""
     @State private var error: TextKey?
     @State private var working = false
+    let purpose: Purpose
 
     var body: some View {
         switch step {
@@ -192,13 +214,16 @@ private struct ChangePinSheet: View {
             }
         case .new(let current):
             PinSheet(
-                title: model.strings(.newPinTitle),
-                message: model.strings(.newPinSubtitle, PinPolicy.minimumLength, PinPolicy.maximumLength), error: error
+                title: model.strings(purpose == .duress ? .duressPinTitle : .newPinTitle),
+                message: model.strings(
+                    purpose == .duress ? .duressPinNewSubtitle : .newPinSubtitle, PinPolicy.minimumLength, PinPolicy.maximumLength
+                ),
+                error: error
             ) {
                 PinPad(pin: $pin, isInvalid: error != nil, submitTitle: .next) { advance(to: .confirmation(current: current, new: $0)) }
             }
         case .confirmation(let current, let new):
-            PinSheet(title: model.strings(.confirmPinTitle), message: model.strings(.confirmPinSubtitle), error: error) {
+            PinSheet(title: model.strings(purpose == .duress ? .duressPinConfirmTitle : .confirmPinTitle), message: model.strings(.confirmPinSubtitle), error: error) {
                 PinPad(pin: $pin, isDisabled: working, submitTitle: .save) { repeated in
                     guard repeated == new else {
                         advance(to: .new(current: current))
@@ -221,11 +246,17 @@ private struct ChangePinSheet: View {
     private func save(current: String, new: String) {
         working = true
         Task {
-            let result = await model.changePin(current: current, new: new)
+            let result = switch purpose {
+            case .unlock: await model.changePin(current: current, new: new)
+            case .duress: await model.setDuressPin(new, current: current)
+            }
             working = false
-            if result == .done {
-                dismiss()
-            } else {
+            switch result {
+            case .done: dismiss()
+            case .pinsMustDiffer:
+                advance(to: .new(current: current))
+                error = .pinsMustDiffer
+            case .wrongPin, .cancelled, .failed:
                 advance(to: .current)
                 error = result == .wrongPin ? .wrongPin : .operationFailed
             }
@@ -255,7 +286,7 @@ private struct BiometricSheet: View {
             case .done: dismiss()
             case .cancelled: break
             case .wrongPin: error = .wrongPin
-            case .failed: error = .operationFailed
+            case .pinsMustDiffer, .failed: error = .operationFailed
             }
             working = false
         }

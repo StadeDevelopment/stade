@@ -44,6 +44,14 @@
 "deleteContactBody" = "Kişi ve onunla olan tüm mesajlar bu iPhone'dan silinir";
 "deleteDigit" = "Rakamı sil";
 "digitsEntered" = "%d rakam girildi";
+"duressPinConfirmTitle" = "Tehlike PIN'ini doğrula";
+"duressPinInfo" = "Kilit ekranında gerçek PIN'inin yerine bunu girersen Stade bu iPhone'da tuttuğu her şeyi anında siler: kimliğin, kişilerin ve mesajların. Ardından yeni kurulmuş gibi görünür. Uyarı yoktur, hiçbir şey geri getirilemez ve kişilerine haber verilmez. Yalnızca yazılınca çalışır, Face ID ile çalışmaz.";
+"duressPinNewSubtitle" = "%1$d-%2$d haneli bir Tehlike PIN'i belirle. Kilit ekranında girilirse her şeyi siler.";
+"duressPinNotSet" = "Ayarlanmadı";
+"duressPinRemove" = "Tehlike PIN'ini kaldır";
+"duressPinReplace" = "Yenisini belirle";
+"duressPinSet" = "Ayarlandı. PIN'in yerine girilirse Stade'i siler.";
+"duressPinTitle" = "Tehlike PIN'i";
 "fingerprint" = "Anahtar parmak izi";
 "forgotPin" = "PIN'imi unuttum";
 "importInviteFile" = "Davet dosyası aç";
@@ -94,6 +102,7 @@
 "operationFailed" = "İşlem tamamlanamadı";
 "pasteInvite" = "Davet kodunu yapıştır";
 "pinMismatch" = "PIN'ler eşleşmiyor";
+"pinsMustDiffer" = "PIN ile Tehlike PIN'i aynı olamaz";
 "preview" = "Sen: %@";
 "qrCaption" = "QR kod yalnızca Stade ID'ni içerir; yüz yüze karşılaştırmak içindir, davet değildir.";
 "qrLabel" = "Stade ID'nin QR kodu";

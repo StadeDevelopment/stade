@@ -26,6 +26,36 @@ final class JourneyTests: XCTestCase {
         wipe()
     }
 
+    func testDuressPinErasesEverything() throws {
+        driver.startFresh("en")
+        driver.createIdentity("Synthetic")
+        try driver.openInvitation(from: "Bora")
+        driver.tab(2)
+        driver.reveal(app.buttons["duressPin"])
+        XCTAssertTrue(app.buttons["duressPin"].label.contains("Not set"))
+        app.buttons["duressPin"].tap()
+        XCTAssertTrue(app.navigationBars["Current PIN"].waitForExistence(timeout: 5))
+        driver.enterPin()
+        XCTAssertTrue(app.navigationBars["Duress PIN"].waitForExistence(timeout: 5))
+        driver.enterPin()
+        XCTAssertTrue(app.navigationBars["Confirm duress PIN"].waitForExistence(timeout: 5))
+        driver.enterPin()
+        XCTAssertTrue(app.staticTexts["The PIN and the duress PIN must be different"].waitForExistence(timeout: 20))
+        driver.enterDuressPin()
+        XCTAssertTrue(app.navigationBars["Confirm duress PIN"].waitForExistence(timeout: 5))
+        driver.enterDuressPin()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'duressPin' AND label CONTAINS 'erases Stade'")).firstMatch
+            .waitForExistence(timeout: 20))
+        app.terminate()
+        app.launch()
+        driver.enterDuressPin()
+        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.alerts.count, 0)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
+    }
+
     private func rejectBadCodes() {
         let field = app.textFields["inviteCode"]
         driver.reveal(field)

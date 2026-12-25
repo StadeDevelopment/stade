@@ -4,7 +4,14 @@ import XCTest
 @MainActor
 final class StadeDriver {
     let app = XCUIApplication()
-    private let pin = (0..<6).map { _ in Int.random(in: 0...9) }
+    private let pin: [Int]
+    private let duressPin: [Int]
+
+    init() {
+        let first = (0..<6).map { _ in Int.random(in: 0...9) }
+        pin = first
+        duressPin = first.map { ($0 + 5) % 10 }
+    }
 
     func launch(_ language: String, theme: String = "light", extra: [String] = []) {
         app.terminate()
@@ -30,11 +37,14 @@ final class StadeDriver {
         XCTAssertTrue(app.buttons["lockNow"].waitForExistence(timeout: 30))
     }
 
-    func enterPin(wrong: Bool = false) {
+    func enterPin(wrong: Bool = false) { enter(wrong ? [(pin[0] + 1) % 10] + pin.dropFirst() : pin) }
+
+    func enterDuressPin() { enter(duressPin) }
+
+    private func enter(_ digits: [Int]) {
         XCTAssertTrue(app.buttons["submitPin"].waitForExistence(timeout: 15))
-        for (index, digit) in pin.enumerated() {
-            let shown = wrong && index == 0 ? (digit + 1) % 10 : digit
-            let key = app.buttons[String(shown)]
+        for digit in digits {
+            let key = app.buttons[String(digit)]
             reveal(key)
             key.tap()
         }

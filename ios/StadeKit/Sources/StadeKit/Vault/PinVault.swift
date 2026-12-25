@@ -16,12 +16,14 @@ public enum VaultFailure: Error, Equatable, Sendable {
     case invalidPin
     case unreadable
     case locked
+    case pinsMustDiffer
 }
 
 public enum UnlockOutcome: Equatable, Sendable {
     case success
     case wrong
     case lockedOut(untilMillis: Int64)
+    case duress
 }
 
 final class PinVault {
@@ -29,24 +31,40 @@ final class PinVault {
         case success(SecretBytes)
         case wrong
         case lockedOut(Int64)
+        case duress
     }
 
     static let fileName = "stade.vault"
     private static let version = 1
     private static let verifier = Data("STADE-VERIFY-01\0".utf8)
+    private static let duressVerifier = Data("STADE-DURESS-01\0".utf8)
     private static let dataKeyLength = 32
     static let production = Argon2Parameters(memoryKib: 19_456, iterations: 2, parallelism: 1)
 
-    private struct Metadata: Codable {
-        var version: Int
+    private struct Stretching: Codable {
         var salt: Data
         var memoryKib: Int
         var iterations: Int
         var parallelism: Int
+
+        var isAcceptable: Bool {
+            salt.count == 16 && (8...(19_456 * 4)).contains(memoryKib) && (1...16).contains(iterations) && (1...8).contains(parallelism)
+        }
+    }
+
+    private struct Duress: Codable {
+        var stretching: Stretching
+        var verifier: Data
+    }
+
+    private struct Metadata: Codable {
+        var version: Int
+        var stretching: Stretching
         var verifier: Data
         var wrappedKey: Data
         var failedAttempts = 0
         var lockedUntil: Int64 = 0
+        var duress: Duress?
     }
 
     private let directory: ProtectedDirectory
@@ -71,6 +89,7 @@ final class PinVault {
     var isInitialized: Bool { FileManager.default.fileExists(atPath: file.path) }
     var isReadable: Bool { (try? read()) != nil && ((try? deviceSecret.read()) ?? nil) != nil }
     var lockedUntil: Int64 { (try? read())?.lockedUntil ?? 0 }
+    var hasDuressPin: Bool { (try? read())?.duress != nil }
 
     func prepare() throws -> SecretBytes {
         guard !isInitialized else { throw VaultFailure.alreadyInitialized }
@@ -82,16 +101,37 @@ final class PinVault {
 
     func commit(_ dataKey: SecretBytes, pin: String) throws {
         guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
-        try write(wrap(dataKey, pin: pin))
+        let duress = isInitialized ? try read().duress : nil
+        if let duress, try matches(pin, duress) { throw VaultFailure.pinsMustDiffer }
+        try write(wrap(dataKey, pin: pin, keeping: duress))
     }
 
-    func attempt(_ pin: String) throws -> Attempt {
+    func setDuressPin(_ pin: String) throws {
+        guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
         var metadata = try read()
+        let own = try derive(pin, metadata.stretching)
+        guard open(metadata.verifier, own, "verifier") == nil else { throw VaultFailure.pinsMustDiffer }
+        let stretching = try freshStretching()
+        metadata.duress = Duress(
+            stretching: stretching, verifier: try seal(Self.duressVerifier, derive(pin, stretching), "duress-verifier")
+        )
+        try write(metadata)
+    }
+
+    func clearDuressPin() throws {
+        var metadata = try read()
+        metadata.duress = nil
+        try write(metadata)
+    }
+
+    func attempt(_ pin: String, detectsDuress: Bool = false) throws -> Attempt {
+        var metadata = try read()
+        if detectsDuress, let duress = metadata.duress, try matches(pin, duress) { return .duress }
         guard metadata.lockedUntil <= now() else { return .lockedOut(metadata.lockedUntil) }
         metadata.failedAttempts += 1
         metadata.lockedUntil = lockout(after: metadata.failedAttempts)
         try write(metadata)
-        let key = try derive(pin, metadata)
+        let key = try derive(pin, metadata.stretching)
         guard let proof = open(metadata.verifier, key, "verifier"), try proof.withData({ $0 == Self.verifier }) else {
             return metadata.lockedUntil > now() ? .lockedOut(metadata.lockedUntil) : .wrong
         }
@@ -113,29 +153,41 @@ final class PinVault {
         return secretGone && !isInitialized
     }
 
-    private func wrap(_ dataKey: SecretBytes, pin: String) throws -> Metadata {
-        var metadata = Metadata(
-            version: Self.version, salt: try CoreCrypto.randomBytes(16), memoryKib: parameters.memoryKib,
-            iterations: parameters.iterations, parallelism: parameters.parallelism, verifier: Data(), wrappedKey: Data()
+    private func freshStretching() throws -> Stretching {
+        Stretching(
+            salt: try CoreCrypto.randomBytes(16), memoryKib: parameters.memoryKib,
+            iterations: parameters.iterations, parallelism: parameters.parallelism
         )
-        let key = try derive(pin, metadata)
-        metadata.verifier = try seal(Self.verifier, key, "verifier")
-        metadata.wrappedKey = try dataKey.withData { try seal($0, key, "data-key") }
-        return metadata
     }
 
-    private func derive(_ pin: String, _ metadata: Metadata) throws -> SecretBytes {
+    private func wrap(_ dataKey: SecretBytes, pin: String, keeping duress: Duress?) throws -> Metadata {
+        let stretching = try freshStretching()
+        let key = try derive(pin, stretching)
+        return Metadata(
+            version: Self.version, stretching: stretching, verifier: try seal(Self.verifier, key, "verifier"),
+            wrappedKey: try dataKey.withData { try seal($0, key, "data-key") }, duress: duress
+        )
+    }
+
+    private func matches(_ pin: String, _ duress: Duress) throws -> Bool {
+        guard let proof = open(duress.verifier, try derive(pin, duress.stretching), "duress-verifier") else { return false }
+        return try proof.withData { $0 == Self.duressVerifier }
+    }
+
+    private func derive(_ pin: String, _ stretching: Stretching) throws -> SecretBytes {
         guard let secret = try deviceSecret.read() else { throw VaultFailure.unreadable }
         var characters = Data(pin.utf8)
         defer { characters.erase() }
         let stretched = try CoreCrypto.argon2id(
-            password: characters, salt: metadata.salt,
-            parameters: Argon2Parameters(memoryKib: metadata.memoryKib, iterations: metadata.iterations, parallelism: metadata.parallelism)
+            password: characters, salt: stretching.salt,
+            parameters: Argon2Parameters(
+                memoryKib: stretching.memoryKib, iterations: stretching.iterations, parallelism: stretching.parallelism
+            )
         )
         var key = try secret.withData { device in
             try stretched.withData {
                 try CoreCrypto.hmacSHA256(
-                    key: device, input: .concatenating(Data("dev.stade.vault.kek.ios.v1".utf8), metadata.salt, $0)
+                    key: device, input: .concatenating(Data("dev.stade.vault.kek.ios.v1".utf8), stretching.salt, $0)
                 )
             }
         }
@@ -180,8 +232,7 @@ final class PinVault {
     private func read() throws -> Metadata {
         guard let contents = try? Data(contentsOf: file),
               let metadata = try? JSONDecoder().decode(Metadata.self, from: contents), metadata.version == Self.version,
-              metadata.salt.count == 16, (8...(19_456 * 4)).contains(metadata.memoryKib),
-              (1...16).contains(metadata.iterations), (1...8).contains(metadata.parallelism)
+              metadata.stretching.isAcceptable, metadata.duress?.stretching.isAcceptable ?? true
         else { throw VaultFailure.unreadable }
         return metadata
     }

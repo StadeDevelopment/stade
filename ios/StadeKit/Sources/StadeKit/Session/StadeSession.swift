@@ -58,7 +58,8 @@ public actor StadeSession {
     }
 
     public func unlock(pin: String) throws -> UnlockOutcome {
-        switch try vault.attempt(pin) {
+        switch try vault.attempt(pin, detectsDuress: true) {
+        case .duress: return .duress
         case .wrong: return .wrong
         case .lockedOut(let until): return .lockedOut(untilMillis: until)
         case .success(let dataKey):
@@ -83,7 +84,7 @@ public actor StadeSession {
         guard opened != nil else { throw VaultFailure.locked }
         switch try vault.attempt(pin) {
         case .success(let dataKey): return (.success, dataKey)
-        case .wrong: return (.wrong, nil)
+        case .wrong, .duress: return (.wrong, nil)
         case .lockedOut(let until): return (.lockedOut(untilMillis: until), nil)
         }
     }
@@ -96,6 +97,20 @@ public actor StadeSession {
             try vault.commit(dataKey, pin: new)
         }
         return confirmed.outcome
+    }
+
+    public func setDuressPin(_ pin: String, current: String) throws -> UnlockOutcome {
+        guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
+        let confirmed = try confirm(pin: current)
+        guard let dataKey = confirmed.dataKey else { return confirmed.outcome }
+        dataKey.erase()
+        try vault.setDuressPin(pin)
+        return .success
+    }
+
+    public func clearDuressPin() throws {
+        guard opened != nil else { throw VaultFailure.locked }
+        try vault.clearDuressPin()
     }
 
     public func lock() async {
@@ -120,6 +135,7 @@ public actor StadeSession {
             fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey)
         )
         snapshot.settings = try storage.settings
+        snapshot.hasDuressPin = vault.hasDuressPin
         snapshot.chats = try storage.contacts().map { try summary(of: $0, in: storage) }
             .sorted { $0.lastActivity > $1.lastActivity }
         return snapshot

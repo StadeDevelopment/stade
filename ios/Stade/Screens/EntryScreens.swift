@@ -174,7 +174,7 @@ struct LockScreen: View {
                         ErrorText(text: text(for: message))
                     }
                     PinPad(
-                        pin: $pin, isInvalid: model.unlockMessage != nil, isDisabled: remaining > 0, submitTitle: .unlock
+                        pin: $pin, isInvalid: model.unlockMessage != nil, submitTitle: .unlock
                     ) { entered in Task { await model.unlock(pin: entered) } }
                 }
             }

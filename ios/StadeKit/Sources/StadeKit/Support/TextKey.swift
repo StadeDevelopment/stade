@@ -42,6 +42,14 @@ public enum TextKey: String, CaseIterable, Sendable {
     case deleteContactBody
     case deleteDigit
     case digitsEntered
+    case duressPinConfirmTitle
+    case duressPinInfo
+    case duressPinNewSubtitle
+    case duressPinNotSet
+    case duressPinRemove
+    case duressPinReplace
+    case duressPinSet
+    case duressPinTitle
     case fingerprint
     case forgotPin
     case importInviteFile
@@ -92,6 +100,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case operationFailed
     case pasteInvite
     case pinMismatch
+    case pinsMustDiffer
     case preview
     case qrCaption
     case qrLabel

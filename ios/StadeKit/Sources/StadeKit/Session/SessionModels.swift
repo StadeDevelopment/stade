@@ -62,6 +62,7 @@ public struct SessionSnapshot: Equatable, Sendable {
     public var identity: IdentitySummary?
     public var settings = SessionSettings()
     public var chats = [ChatSummary]()
+    public var hasDuressPin = false
 
     public init() {}
 

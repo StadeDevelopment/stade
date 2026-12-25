@@ -35,6 +35,7 @@ final class AppModel {
         case done
         case cancelled
         case wrongPin
+        case pinsMustDiffer
         case failed
     }
 
@@ -225,9 +226,26 @@ final class AppModel {
 
     func changePin(current: String, new: String) async -> PinChange {
         guard let session, isUnlocked else { return .failed }
-        guard let outcome = try? await session.changePin(current: current, new: new) else { return .failed }
-        return outcome == .success ? .done : refused(outcome)
+        do {
+            let outcome = try await session.changePin(current: current, new: new)
+            return outcome == .success ? .done : refused(outcome)
+        } catch {
+            return error as? VaultFailure == .pinsMustDiffer ? .pinsMustDiffer : .failed
+        }
     }
+
+    func setDuressPin(_ pin: String, current: String) async -> PinChange {
+        guard let session, isUnlocked else { return .failed }
+        do {
+            let outcome = try await session.setDuressPin(pin, current: current)
+            await refresh()
+            return outcome == .success ? .done : refused(outcome)
+        } catch {
+            return error as? VaultFailure == .pinsMustDiffer ? .pinsMustDiffer : .failed
+        }
+    }
+
+    func clearDuressPin() async { await perform { try await $0.clearDuressPin() } }
 
     func lockNow() { lock(suggestingBiometrics: false) }
 
@@ -302,7 +320,9 @@ final class AppModel {
         }
     }
 
-    func wipe() async {
+    func wipe() async { await wipe(reportingFailure: true) }
+
+    private func wipe(reportingFailure: Bool) async {
         guard let session, stage == .locked || stage == .unlocked || stage == .unreadable else { return }
         stage = .loading
         appLock.lock()
@@ -311,7 +331,7 @@ final class AppModel {
         _ = biometrics.clear()
         let succeeded = await session.wipe()
         await open()
-        if !succeeded { showsFailure = true }
+        if !succeeded, reportingFailure { showsFailure = true }
     }
 
     private func refused(_ outcome: UnlockOutcome) -> PinChange {
@@ -351,6 +371,7 @@ final class AppModel {
                 return
             }
             await enter()
+        case .duress: await wipe(reportingFailure: false)
         case .wrong: unlockMessage = wrong()
         case .lockedOut(let until): lockoutUntil = Date(timeIntervalSince1970: Double(until) / 1000)
         case nil: unlockMessage = .failed

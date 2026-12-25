@@ -44,6 +44,14 @@
 "deleteContactBody" = "The contact and all messages with them are removed from this iPhone";
 "deleteDigit" = "Delete digit";
 "digitsEntered" = "%d digits entered";
+"duressPinConfirmTitle" = "Confirm duress PIN";
+"duressPinInfo" = "Enter this PIN on the lock screen instead of your real one and Stade immediately erases everything it holds on this iPhone: your identity, contacts and messages. It then looks like a fresh install. There is no warning, nothing can be recovered and your contacts are not told. It only works when typed, not with Face ID.";
+"duressPinNewSubtitle" = "Choose a duress PIN of %1$d to %2$d digits. Entering it on the lock screen erases everything.";
+"duressPinNotSet" = "Not set";
+"duressPinRemove" = "Remove duress PIN";
+"duressPinReplace" = "Set a new one";
+"duressPinSet" = "Set. Entering it instead of your PIN erases Stade.";
+"duressPinTitle" = "Duress PIN";
 "fingerprint" = "Key fingerprint";
 "forgotPin" = "Forgot PIN";
 "importInviteFile" = "Open invite file";
@@ -94,6 +102,7 @@
 "operationFailed" = "The operation could not be completed";
 "pasteInvite" = "Paste invite code";
 "pinMismatch" = "The PINs do not match";
+"pinsMustDiffer" = "The PIN and the duress PIN must be different";
 "preview" = "You: %@";
 "qrCaption" = "The QR code holds only your Stade ID, for comparing in person. It is not an invite.";
 "qrLabel" = "QR code of your Stade ID";

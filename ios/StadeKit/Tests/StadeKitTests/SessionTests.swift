@@ -135,6 +135,69 @@ struct VaultTests {
         #expect(throws: StoreFailure.wrongKey) { try RecordStore(file: file, dataKey: SecretBytes(copying: Data(count: 32)), creating: false) }
     }
 
+    @Test func theDuressPinIsRecognisedOnlyOnTheLockScreen() async throws {
+        let device = try await TestDevice("a")
+        defer { device.remove() }
+        let identity = try await device.identity
+        #expect(try await device.session.snapshot().hasDuressPin == false)
+        #expect(try await device.session.setDuressPin(SyntheticPin.duress, current: SyntheticPin.wrong) == .wrong)
+        #expect(try await device.session.snapshot().hasDuressPin == false)
+        await #expect(throws: VaultFailure.pinsMustDiffer) {
+            try await device.session.setDuressPin(SyntheticPin.current, current: SyntheticPin.current)
+        }
+        await #expect(throws: VaultFailure.invalidPin) {
+            try await device.session.setDuressPin(SyntheticPin.random(5), current: SyntheticPin.current)
+        }
+        #expect(try await device.session.setDuressPin(SyntheticPin.duress, current: SyntheticPin.current) == .success)
+        #expect(try await device.session.snapshot().hasDuressPin)
+        #expect(try await device.session.confirm(pin: SyntheticPin.duress).outcome == .wrong)
+        #expect(try await device.session.confirm(pin: SyntheticPin.current).outcome == .success)
+        await device.session.lock()
+        let restarted = try device.reopened()
+        #expect(try await restarted.unlock(pin: SyntheticPin.wrong) == .wrong)
+        #expect(try await restarted.unlock(pin: SyntheticPin.duress) == .duress)
+        #expect(await restarted.isUnlocked == false)
+        #expect(await restarted.presence == .present)
+        #expect(try await restarted.unlock(pin: SyntheticPin.current) == .success)
+        #expect(try await restarted.snapshot().identity == identity)
+        try await restarted.clearDuressPin()
+        #expect(try await restarted.snapshot().hasDuressPin == false)
+        await restarted.lock()
+        await #expect(throws: VaultFailure.locked) { try await restarted.clearDuressPin() }
+        #expect(try await restarted.unlock(pin: SyntheticPin.duress) == .wrong)
+    }
+
+    @Test func theDuressPinWorksDuringAWaitAndSurvivesAPinChange() async throws {
+        let device = try await TestDevice("a")
+        defer { device.remove() }
+        #expect(try await device.session.setDuressPin(SyntheticPin.duress, current: SyntheticPin.current) == .success)
+        await #expect(throws: VaultFailure.pinsMustDiffer) {
+            try await device.session.changePin(current: SyntheticPin.current, new: SyntheticPin.duress)
+        }
+        #expect(try await device.session.changePin(current: SyntheticPin.current, new: SyntheticPin.replacement) == .success)
+        await device.session.lock()
+        for _ in 0..<2 { #expect(try await device.session.unlock(pin: SyntheticPin.wrong) == .wrong) }
+        let until = device.clock.now + 5000
+        #expect(try await device.session.unlock(pin: SyntheticPin.wrong) == .lockedOut(untilMillis: until))
+        #expect(try await device.session.unlock(pin: SyntheticPin.replacement) == .lockedOut(untilMillis: until))
+        #expect(try await device.session.unlock(pin: SyntheticPin.duress) == .duress)
+        #expect(await device.session.lockedUntil == until)
+    }
+
+    @Test func aDuressWipeLeavesNoTrace() async throws {
+        let device = try await TestDevice("a")
+        defer { device.remove() }
+        #expect(try await device.session.setDuressPin(SyntheticPin.duress, current: SyntheticPin.current) == .success)
+        await device.session.lock()
+        #expect(try await device.session.unlock(pin: SyntheticPin.duress) == .duress)
+        #expect(await device.session.wipe())
+        #expect(await device.session.presence == .absent)
+        #expect(try device.secret.read() == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: device.directory.path).isEmpty)
+        try await device.session.create(pin: SyntheticPin.duress, nickname: "b")
+        #expect(try await device.session.snapshot().hasDuressPin == false)
+    }
+
     @Test func wipingRemovesEverything() async throws {
         let device = try await TestDevice("a")
         defer { device.remove() }

@@ -49,12 +49,13 @@ struct SyntheticPins {
     let current: String
     let wrong: String
     let next: String
+    let duress: String
 
     init() {
         var pins = Set<String>()
-        while pins.count < 3 { pins.insert(String((0..<6).map { _ in "0123456789".randomElement()! })) }
+        while pins.count < 4 { pins.insert(String((0..<6).map { _ in "0123456789".randomElement()! })) }
         let all = Array(pins)
-        (current, wrong, next) = (all[0], all[1], all[2])
+        (current, wrong, next, duress) = (all[0], all[1], all[2], all[3])
     }
 }
 
@@ -258,6 +259,40 @@ struct AppModelTests {
         #expect(!biometrics.holdsSecret())
         await model.create(pin: pins.next, nickname: "Fresh")
         #expect(model.snapshot.chats.isEmpty)
+    }
+
+    @Test func theDuressPinErasesEverythingWithoutAnyMessage() async throws {
+        let model = await unlockedModel()
+        _ = await model.accept(try syntheticInvitation(), alias: "")
+        #expect(await model.enableBiometrics(pin: pins.current) == .done)
+        #expect(await model.setDuressPin(pins.duress, current: pins.wrong) == .wrongPin)
+        #expect(await model.setDuressPin(pins.current, current: pins.current) == .pinsMustDiffer)
+        #expect(await model.setDuressPin(pins.duress, current: pins.current) == .done)
+        #expect(model.snapshot.hasDuressPin)
+        #expect(await model.changePin(current: pins.current, new: pins.duress) == .pinsMustDiffer)
+        model.lockNow()
+        await settle(model)
+        await model.unlock(pin: pins.duress)
+        #expect(model.stage == .onboarding)
+        #expect(!model.showsFailure && model.unlockMessage == nil && model.lockoutUntil == nil)
+        #expect(!biometrics.holdsSecret())
+        #expect(try deviceSecret.read() == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+        await model.create(pin: pins.current, nickname: "Fresh")
+        #expect(model.stage == .unlocked)
+        #expect(!model.snapshot.hasDuressPin && model.snapshot.chats.isEmpty)
+    }
+
+    @Test func aRemovedDuressPinIsAWrongPin() async {
+        let model = await unlockedModel()
+        #expect(await model.setDuressPin(pins.duress, current: pins.current) == .done)
+        await model.clearDuressPin()
+        #expect(!model.snapshot.hasDuressPin)
+        model.lockNow()
+        await settle(model)
+        await model.unlock(pin: pins.duress)
+        #expect(model.stage == .locked)
+        #expect(model.unlockMessage == .wrongPin)
     }
 
     @Test func theCodeHoldsTheStadeID() async throws {

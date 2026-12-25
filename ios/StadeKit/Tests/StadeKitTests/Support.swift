@@ -214,7 +214,8 @@ final class LoopbackConnection: PeerConnection, @unchecked Sendable {
 enum SyntheticPin {
     static let current = random(6)
     static let replacement = different(from: [current])
-    static let wrong = different(from: [current, replacement])
+    static let duress = different(from: [current, replacement])
+    static let wrong = different(from: [current, replacement, duress])
 
     static func random(_ length: Int) -> String { String((0..<length).map { _ in "0123456789".randomElement()! }) }
 
