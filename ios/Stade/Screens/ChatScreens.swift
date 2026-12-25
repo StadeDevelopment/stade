@@ -258,9 +258,7 @@ struct ContactScreen: View {
             position: .single, identifier: "verify"
         )
         StadeSectionLabel(model.strings(.contactInfo))
-        RowButton(title: model.strings(.stadeID), subtitle: detail.id, systemImage: "number", position: .top, identifier: "contactStadeID") {
-            model.copy(detail.id)
-        } trailing: { Image(systemName: "doc.on.doc").foregroundStyle(.secondary).accessibilityHidden(true) }
+        StadeIDRow(title: model.strings(.stadeID), stadeID: detail.id) { model.copy(detail.id) }
         StadeRow(
             title: model.strings(detail.hasSession ? .sessionReady : .waitingForFirstConnection),
             subtitle: detail.addressCount == 0 ? model.strings(.addressesNone) : model.strings.plural(.addresses, detail.addressCount),
@@ -291,5 +289,21 @@ struct ContactScreen: View {
             dismiss()
             model.chatPath = []
         }
+    }
+}
+
+struct StadeIDRow: View {
+    let title: String
+    let stadeID: String
+    let action: () -> Void
+
+    var body: some View {
+        RowButton(
+            title: title, subtitle: stadeID, systemImage: "number", position: .top, identifier: "contactStadeID", action: action
+        ) {
+            Image(systemName: "doc.on.doc").foregroundStyle(.secondary).accessibilityHidden(true)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.25)
     }
 }
