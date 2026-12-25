@@ -208,6 +208,7 @@ struct ContactScreen: View {
     @State private var name = ""
     @State private var renames = false
     @State private var confirmsDelete = false
+    @State private var scans = false
     let contactID: String
 
     var body: some View {
@@ -224,6 +225,9 @@ struct ContactScreen: View {
             }
         }
         .task { await reload() }
+        .sheet(isPresented: $scans) {
+            VerificationScreen(contactID: contactID, nickname: detail?.nickname ?? "") { Task { await reload() } }
+        }
         .alert(model.strings(.rename), isPresented: $renames) {
             TextField(model.strings(.contactName), text: $name).accessibilityIdentifier("newName")
             Button(model.strings(.save)) {
@@ -255,8 +259,11 @@ struct ContactScreen: View {
         ToggleRow(
             title: model.strings(detail.isVerified ? .verified : .verify), systemImage: "checkmark.shield.fill",
             isOn: Binding { detail.isVerified } set: { value in change { try await $0.setVerified(contactID, value) } },
-            position: .single, identifier: "verify"
+            position: .top, identifier: "verify"
         )
+        RowButton(title: model.strings(.scanAction), systemImage: "qrcode.viewfinder", position: .bottom, identifier: "scanStadeID") {
+            scans = true
+        } trailing: { Chevron() }
         StadeSectionLabel(model.strings(.contactInfo))
         StadeIDRow(title: model.strings(.stadeID), stadeID: detail.id) { model.copy(detail.id) }
         StadeRow(

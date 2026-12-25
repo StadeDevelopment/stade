@@ -22,6 +22,8 @@
 "biometricNotEnrolled" = "Set up %@ in iPhone settings first";
 "biometricPromptSubtitle" = "Unlock Stade";
 "byStade" = "An application by Stade";
+"cameraDenied" = "Stade may not use the camera. Allow it in iPhone settings, or compare the safety number instead.";
+"cameraMissing" = "There is no camera here. Compare the safety number instead.";
 "cancel" = "Cancel";
 "changePin" = "Change PIN";
 "changePinBody" = "Confirm the current PIN, then choose a new one";
@@ -94,6 +96,7 @@
 "notConnected" = "Not connected";
 "offlineNotice" = "This version cannot send messages to other devices yet. What you write is encrypted and stays on this iPhone.";
 "offlineTitle" = "Not connected to any network";
+"openSettings" = "Open iPhone settings";
 "openSourceLicenses" = "Open source licenses";
 "openSourceLicensesIntro" = "Stade includes the open source components below. Their license texts are shown unmodified.";
 "openSourceLicensesSource" = "Source";
@@ -116,6 +119,13 @@
 "safetyNumber" = "Safety number";
 "safetyNumberNote" = "Compare this number in person or through another secure channel";
 "save" = "Save";
+"scanAction" = "Scan their Stade ID";
+"scanBody" = "Ask %@ to open the Add tab on their own phone and point the camera at the QR code there.";
+"scanCamera" = "Camera view looking for a QR code";
+"scanDifferent" = "This Stade ID does not belong to the contact you saved as %@. Nothing was marked as verified.";
+"scanMatches" = "This is the Stade ID you have saved for %@. The contact is now marked as verified.";
+"scanNotStadeID" = "This QR code is not a Stade ID, so it says nothing about %@";
+"scanTitle" = "Verify in person";
 "screenCaptured" = "Hidden while the screen is being recorded or mirrored";
 "send" = "Send";
 "sessionReady" = "Secure session established";

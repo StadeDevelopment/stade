@@ -1,1 +1,2 @@
+"NSCameraUsageDescription" = "Stade, bir kişinin Stade ID'sini QR kodundan okur. Hiçbir şey kaydedilmez.";
 "NSFaceIDUsageDescription" = "Stade, PIN yazmadan kilidi açmak için Face ID kullanır.";

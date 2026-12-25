@@ -295,6 +295,20 @@ struct AppModelTests {
         #expect(model.unlockMessage == .wrongPin)
     }
 
+    @Test func onlyTheSavedStadeIDCountsAsAMatch() async throws {
+        let model = await unlockedModel()
+        _ = await model.accept(try syntheticInvitation(), alias: "")
+        let id = try #require(model.snapshot.chats.first?.id)
+        let own = try #require(model.snapshot.identity?.stadeID)
+        #expect(ScannedIdentity(id, expected: id) == .matches)
+        #expect(ScannedIdentity(" \(id.lowercased())\n", expected: id) == .matches)
+        #expect(ScannedIdentity(own, expected: id) == .different)
+        for text in ["", "https://example.org/" + id, try syntheticInvitation(), "STADE-", String(id.dropLast()), id + "0", String(id.dropFirst(6))] {
+            #expect(ScannedIdentity(text, expected: id) == .notStadeID)
+        }
+        #expect(CameraAccess.current == .missing)
+    }
+
     @Test func theCodeHoldsTheStadeID() async throws {
         let model = await unlockedModel()
         let stadeID = try #require(model.snapshot.identity?.stadeID)

@@ -20,6 +20,8 @@ public enum TextKey: String, CaseIterable, Sendable {
     case biometricNotEnrolled
     case biometricPromptSubtitle
     case byStade
+    case cameraDenied
+    case cameraMissing
     case cancel
     case changePin
     case changePinBody
@@ -92,6 +94,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case notConnected
     case offlineNotice
     case offlineTitle
+    case openSettings
     case openSourceLicenses
     case openSourceLicensesIntro
     case openSourceLicensesSource
@@ -114,6 +117,13 @@ public enum TextKey: String, CaseIterable, Sendable {
     case safetyNumber
     case safetyNumberNote
     case save
+    case scanAction
+    case scanBody
+    case scanCamera
+    case scanDifferent
+    case scanMatches
+    case scanNotStadeID
+    case scanTitle
     case screenCaptured
     case send
     case sessionReady

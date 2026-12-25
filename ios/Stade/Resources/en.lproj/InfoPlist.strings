@@ -1,1 +1,2 @@
+"NSCameraUsageDescription" = "Stade reads the QR code of a contact's Stade ID. Nothing is recorded.";
 "NSFaceIDUsageDescription" = "Stade uses Face ID to unlock the app without typing your PIN.";

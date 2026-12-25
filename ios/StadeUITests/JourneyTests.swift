@@ -105,6 +105,9 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["safetyNumber"].waitForExistence(timeout: 5))
         app.switches["verify"].switches.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Verified"].waitForExistence(timeout: 5))
+        app.buttons["scanStadeID"].tap()
+        XCTAssertTrue(driver.element("cameraFallback").waitForExistence(timeout: 5))
+        app.buttons["cancel"].tap()
         app.buttons["rename"].tap()
         let field = app.alerts.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))

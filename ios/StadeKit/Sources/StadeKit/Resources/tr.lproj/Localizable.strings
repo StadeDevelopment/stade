@@ -22,6 +22,8 @@
 "biometricNotEnrolled" = "Önce iPhone ayarlarından %@ kur";
 "biometricPromptSubtitle" = "Stade'in kilidini aç";
 "byStade" = "Bir Stade uygulaması";
+"cameraDenied" = "Stade'in kamera izni yok. iPhone ayarlarından izin ver ya da güvenlik numarasını karşılaştır.";
+"cameraMissing" = "Burada kamera yok. Bunun yerine güvenlik numarasını karşılaştır.";
 "cancel" = "Vazgeç";
 "changePin" = "PIN'i değiştir";
 "changePinBody" = "Mevcut PIN'i doğrula, sonra yenisini belirle";
@@ -94,6 +96,7 @@
 "notConnected" = "Bağlı değil";
 "offlineNotice" = "Bu sürüm henüz diğer cihazlara mesaj gönderemiyor. Yazdıkların şifrelenir ve bu iPhone'da kalır.";
 "offlineTitle" = "Hiçbir ağa bağlı değil";
+"openSettings" = "iPhone ayarlarını aç";
 "openSourceLicenses" = "Açık kaynak lisansları";
 "openSourceLicensesIntro" = "Stade aşağıdaki açık kaynak bileşenleri içerir. Lisans metinleri değiştirilmeden gösterilir.";
 "openSourceLicensesSource" = "Kaynak";
@@ -116,6 +119,13 @@
 "safetyNumber" = "Güvenlik numarası";
 "safetyNumberNote" = "Bu numarayı yüz yüze veya başka bir güvenli kanaldan karşılaştır";
 "save" = "Kaydet";
+"scanAction" = "Stade ID'sini okut";
+"scanBody" = "%@ kendi telefonunda Ekle sekmesini açsın, kamerayı oradaki QR koda tut.";
+"scanCamera" = "QR kod arayan kamera görüntüsü";
+"scanDifferent" = "Bu Stade ID, %@ adıyla kaydettiğin kişiye ait değil. Hiçbir şey doğrulandı olarak işaretlenmedi.";
+"scanMatches" = "Bu, %@ için kayıtlı Stade ID. Kişi doğrulandı olarak işaretlendi.";
+"scanNotStadeID" = "Bu QR kod bir Stade ID değil, %@ hakkında bir şey söylemez";
+"scanTitle" = "Yüz yüze doğrula";
 "screenCaptured" = "Ekran kaydedilirken veya yansıtılırken gizlenir";
 "send" = "Gönder";
 "sessionReady" = "Güvenli oturum kuruldu";
