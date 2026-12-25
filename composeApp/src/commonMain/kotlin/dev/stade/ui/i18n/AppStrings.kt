@@ -46,6 +46,7 @@ abstract class AppStrings {
     abstract val wrongCurrentPin: String
     abstract val pinMismatch: String
     abstract val pinChangeFailed: String
+    abstract val pinNotUsable: String
     abstract val confirmAction: String
     abstract val backspaceAction: String
     abstract val onboardingPinTip: String
@@ -373,6 +374,7 @@ abstract class AppStrings {
     abstract val duressPinTitle: String
     abstract val duressPinSetSubtitle: String
     abstract val duressPinNotSetSubtitle: String
+    abstract val duressPinRemovedSubtitle: String
     abstract val duressPinInfoTitle: String
     abstract val duressPinInfoBody: String
     abstract val clearDuressPinAction: String

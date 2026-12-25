@@ -4,6 +4,7 @@ import dev.stade.crypto.CryptoApi
 import dev.stade.db.StadeDb
 
 private const val TRANSPORTS_LOCK_KV_KEY = "security.transportsLockEnabled"
+private const val DURESS_REMOVED_KV_KEY = "security.duressPinRemoved"
 
 class SecretStore(
     private val db: StadeDb,
@@ -19,6 +20,15 @@ class SecretStore(
 
     fun setTransportsLockEnabled(enabled: Boolean) {
         db.stadeDbQueries.putKv(TRANSPORTS_LOCK_KV_KEY, (if (enabled) "1" else "0").encodeToByteArray())
+    }
+
+    fun wasDuressPinRemoved(): Boolean {
+        val noted = db.stadeDbQueries.getKv(DURESS_REMOVED_KV_KEY).executeAsOneOrNull()?.decodeToString() == "1"
+        val removed = !vault.hasDuressPin() && (vault.consumeRemovedDuressPin() || noted)
+        if (removed != noted) {
+            db.stadeDbQueries.putKv(DURESS_REMOVED_KV_KEY, (if (removed) "1" else "0").encodeToByteArray())
+        }
+        return removed
     }
 
     fun verifyPassphrase(passphrase: String): Boolean =

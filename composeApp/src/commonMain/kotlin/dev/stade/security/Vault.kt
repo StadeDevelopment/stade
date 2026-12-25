@@ -13,6 +13,7 @@ interface Vault {
     fun setDuressPin(pin: String)
     fun isDuressPin(candidate: String): Boolean
     fun clearDuressPin()
+    fun consumeRemovedDuressPin(): Boolean = false
     fun flushAndKeep()
     fun <T> withFlushLock(block: () -> T): T
     fun clearSessionKeys()
@@ -35,6 +36,8 @@ interface Vault {
 }
 
 class PortableVaultBackup(val metadata: ByteArray, val sourceDigest: ByteArray)
+
+class DuressPinMatchesMainPinException : IllegalArgumentException("the duress PIN matches the main PIN")
 
 sealed interface UnlockOutcome {
     data object Success : UnlockOutcome

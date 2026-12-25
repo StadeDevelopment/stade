@@ -50,6 +50,7 @@ object EnglishStrings : AppStrings() {
     override val wrongCurrentPin = "Current PIN is incorrect"
     override val pinMismatch = "PINs do not match"
     override val pinChangeFailed = "Failed to change PIN"
+    override val pinNotUsable = "This PIN can't be used. Choose a different one."
     override val confirmAction = "Confirm"
     override val backspaceAction = "Backspace"
     override val onboardingPinTip = "You can set up a Duress PIN and other privacy tools later in Settings → Security"
@@ -419,6 +420,7 @@ object EnglishStrings : AppStrings() {
     override val duressPinTitle = "Duress PIN"
     override val duressPinSetSubtitle = "Set — entering it instead of your PIN wipes this device"
     override val duressPinNotSetSubtitle = "Not set"
+    override val duressPinRemovedSubtitle = "Removed because it matched your PIN. Set a new one."
     override val duressPinInfoTitle = "How the duress PIN works"
     override val duressPinInfoBody =
         "Enter this PIN on the lock screen instead of your real one and Stade immediately erases " +

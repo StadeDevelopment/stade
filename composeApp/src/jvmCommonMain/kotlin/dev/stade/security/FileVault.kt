@@ -42,6 +42,8 @@ class FileVault(
     @Volatile private var unlocked: Boolean = false
     @Volatile private var dek: ByteArray? = null
     @Volatile private var cached: Meta? = null
+    @Volatile private var duressMatchesMain: Boolean = false
+    @Volatile private var duressPinRemoved: Boolean = false
 
     init {
         if (!rootDir.exists()) rootDir.mkdirs()
@@ -206,6 +208,8 @@ class FileVault(
             }
         } else meta
         finalMeta.cleanShutdown = false
+        val dropDuress = duressMatchesMain && finalMeta.hasDuress
+        if (dropDuress) finalMeta.dropDuress()
         try {
             writeMeta(finalMeta)
         } catch (_: Exception) {
@@ -213,6 +217,8 @@ class FileVault(
             return UnlockOutcome.Error(dev.stade.ui.i18n.I18n.current.vaultKeyDerivationFailed)
         }
         cached = finalMeta
+        duressMatchesMain = false
+        if (dropDuress) duressPinRemoved = true
         if (encryptedDb.exists() && !plaintextDb.exists()) {
             zero(decryptedDek)
             return UnlockOutcome.Error(dev.stade.ui.i18n.I18n.current.vaultLegacyDatabase)
@@ -290,6 +296,16 @@ class FileVault(
             return false
         }
         zero(kek)
+        val leavesArmedPin = try {
+            if (matchesDuress(meta, newPassword)) {
+                zero(currentDek)
+                return false
+            }
+            matchesDuress(meta, currentPassword)
+        } catch (_: Exception) {
+            zero(currentDek)
+            return false
+        }
         val newSalt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
         val newKek = try {
             deriveWith(newPassword, newSalt, writeKdfKind, ARGON_TIME_COST, ARGON_MEMORY_KIB,
@@ -317,8 +333,11 @@ class FileVault(
             lockoutUntilMillis = 0L,
             cleanShutdown = false
         )
+        if (leavesArmedPin) updated.dropDuress()
         writeMeta(updated)
         cached = updated
+        duressMatchesMain = false
+        if (leavesArmedPin) duressPinRemoved = true
         dek?.let(::zero)
         dek = currentDek
         unlocked = true
@@ -331,6 +350,7 @@ class FileVault(
         check(isPinProvisioningAvailable()) { "Secure platform storage is unavailable" }
         require(pin.isNotEmpty()) { "pin" }
         val meta = readMeta() ?: return
+        if (matchesMain(meta, pin)) throw DuressPinMatchesMainPinException()
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
         val kek = deriveWith(pin, salt, writeKdfKind, ARGON_TIME_COST, ARGON_MEMORY_KIB, ARGON_PARALLELISM,
             provision = meta.kdfKind != KDF_DEVICE_BOUND && meta.duressKdfKind != KDF_DEVICE_BOUND)
@@ -347,39 +367,58 @@ class FileVault(
         meta.duressVerifierCipher = ct
         writeMeta(meta)
         cached = meta
+        duressMatchesMain = false
+        duressPinRemoved = false
     }
 
     override fun isDuressPin(candidate: String): Boolean {
         val meta = cached ?: readMeta() ?: return false
-        if (!meta.hasDuress) return false
-        val kek = try {
-            deriveWith(
-                candidate, meta.duressSalt, meta.duressKdfKind,
-                meta.duressIterations, meta.duressKdfMemoryKib, meta.duressKdfParallelism
-            )
-        } catch (t: Throwable) {
-            return false
-        }
-        val ok = runCatching {
-            val pt = gcmDecrypt(kek, meta.duressVerifierNonce, meta.duressVerifierCipher)
-            java.security.MessageDigest.isEqual(pt, DURESS_VERIFIER_PLAIN)
+        if (!runCatching { matchesDuress(meta, candidate) }.getOrDefault(false)) return false
+        if (!runCatching { matchesMain(meta, candidate) }.getOrDefault(false)) return true
+        duressMatchesMain = true
+        return false
+    }
+
+    override fun consumeRemovedDuressPin(): Boolean = duressPinRemoved.also { duressPinRemoved = false }
+
+    private fun matchesMain(meta: Meta, candidate: String): Boolean = opens(
+        deriveWith(candidate, meta.salt, meta.kdfKind, meta.iterations, meta.kdfMemoryKib, meta.kdfParallelism),
+        meta.verifierNonce, meta.verifierCipher, VERIFIER_PLAIN
+    )
+
+    private fun matchesDuress(meta: Meta, candidate: String): Boolean = meta.hasDuress && opens(
+        deriveWith(
+            candidate, meta.duressSalt, meta.duressKdfKind,
+            meta.duressIterations, meta.duressKdfMemoryKib, meta.duressKdfParallelism
+        ),
+        meta.duressVerifierNonce, meta.duressVerifierCipher, DURESS_VERIFIER_PLAIN
+    )
+
+    private fun opens(kek: ByteArray, nonce: ByteArray, cipher: ByteArray, expected: ByteArray): Boolean {
+        val matches = runCatching {
+            java.security.MessageDigest.isEqual(gcmDecrypt(kek, nonce, cipher), expected)
         }.getOrDefault(false)
         zero(kek)
-        return ok
+        return matches
     }
 
     override fun clearDuressPin() {
         val meta = readMeta() ?: return
-        meta.hasDuress = false
-        meta.duressSalt = ByteArray(SALT_LEN)
-        meta.duressIterations = 0
-        meta.duressVerifierNonce = ByteArray(NONCE_LEN)
-        meta.duressVerifierCipher = ByteArray(VERIFIER_CT_LEN)
-        meta.duressKdfKind = KDF_PBKDF2
-        meta.duressKdfMemoryKib = 0
-        meta.duressKdfParallelism = 0
+        meta.dropDuress()
         writeMeta(meta)
         cached = meta
+        duressMatchesMain = false
+    }
+
+    private fun Meta.dropDuress() {
+        hasDuress = false
+        duressSalt = ByteArray(SALT_LEN)
+        duressIterations = 0
+        duressVerifierNonce = ByteArray(NONCE_LEN)
+        duressVerifierCipher = ByteArray(VERIFIER_CT_LEN)
+        duressKdfKind = KDF_PBKDF2
+        duressKdfMemoryKib = 0
+        duressKdfParallelism = 0
     }
 
     override fun <T> withFlushLock(block: () -> T): T = synchronized(flushLock) { block() }
@@ -441,6 +480,8 @@ class FileVault(
         dek = null
         unlocked = false
         cached = null
+        duressMatchesMain = false
+        duressPinRemoved = false
         runCatching { if (plaintextDb.exists()) secureDelete(plaintextDb) }
         deleteDbSidecars()
         runCatching { if (encryptedDb.exists()) secureDelete(encryptedDb) }

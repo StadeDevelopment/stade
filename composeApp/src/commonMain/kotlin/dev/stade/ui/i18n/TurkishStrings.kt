@@ -50,6 +50,7 @@ object TurkishStrings : AppStrings() {
     override val wrongCurrentPin = "Mevcut şifre hatalı"
     override val pinMismatch = "Şifreler eşleşmiyor"
     override val pinChangeFailed = "Şifre değiştirilemedi"
+    override val pinNotUsable = "Bu PIN kullanılamaz. Farklı bir PIN seçin."
     override val confirmAction = "Onayla"
     override val backspaceAction = "Sil"
     override val onboardingPinTip = "Tehlike PIN'i ve diğer gizlilik araçlarını daha sonra Ayarlar → Güvenlik'ten kurabilirsiniz"
@@ -419,6 +420,7 @@ object TurkishStrings : AppStrings() {
     override val duressPinTitle = "Tehlike PIN'i"
     override val duressPinSetSubtitle = "Ayarlandı — PIN'iniz yerine girilmesi bu cihazı siler"
     override val duressPinNotSetSubtitle = "Ayarlanmadı"
+    override val duressPinRemovedSubtitle = "PIN'inizle aynı olduğu için kaldırıldı. Yeni bir tane belirleyin."
     override val duressPinInfoTitle = "Tehlike PIN’i nasıl çalışır"
     override val duressPinInfoBody =
         "Kilit ekranında gerçek PIN’in yerine bunu girersen Stade bu cihazdaki her şeyi " +

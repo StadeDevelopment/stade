@@ -117,6 +117,7 @@ class AppContainer(
 
     val secrets = SecretStore(db, crypto, vault,
         onScreenshotSettingChanged = { screenshotSettingTick.value++ })
+        .also { runCatching { it.wasDuressPinRemoved() } }
 
     @Volatile var activeContactId: String? = null
 

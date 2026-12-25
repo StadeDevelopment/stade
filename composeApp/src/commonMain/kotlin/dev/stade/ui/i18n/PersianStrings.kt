@@ -49,6 +49,7 @@ object PersianStrings : AppStrings() {
     override val wrongCurrentPin = "پین فعلی نادرست است"
     override val pinMismatch = "پین‌ها با هم مطابقت ندارند"
     override val pinChangeFailed = "تغییر پین انجام نشد"
+    override val pinNotUsable = "از این پین نمی‌توان استفاده کرد. پین دیگری انتخاب کنید."
     override val confirmAction = "تأیید"
     override val backspaceAction = "پاک کردن"
     override val onboardingPinTip = "بعداً می‌توانید از تنظیمات ← امنیت، پین اضطراری و دیگر ابزارهای حریم خصوصی را تنظیم کنید"
@@ -409,6 +410,7 @@ object PersianStrings : AppStrings() {
     override val duressPinTitle = "پین اضطراری"
     override val duressPinSetSubtitle = "تنظیم شده — وارد کردن آن به‌جای پین شما این دستگاه را پاک می‌کند"
     override val duressPinNotSetSubtitle = "تنظیم نشده"
+    override val duressPinRemovedSubtitle = "چون با پین شما یکسان بود حذف شد. یک پین جدید تنظیم کنید."
     override val duressPinInfoTitle = "پین اضطراری چگونه کار می‌کند"
     override val duressPinInfoBody =
         "این پین را به‌جای پین واقعی در صفحهٔ قفل وارد کنید و Stade بلافاصله همه‌چیز را روی این دستگاه پاک می‌کند — هویت، مخاطبان، پیام‌ها، گروه‌ها و Stadiumهای شما. سپس برنامه دقیقاً مثل یک نصب تازه به نظر می‌رسد، بدون هیچ نشانه‌ای از استفاده از پین اضطراری. هیچ هشدار و تأییدی در کار نیست و بعد از آن هیچ‌چیز قابل بازیابی نیست. به مخاطبان شما اطلاع داده نمی‌شود."

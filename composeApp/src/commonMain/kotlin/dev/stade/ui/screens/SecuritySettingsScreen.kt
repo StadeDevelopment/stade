@@ -232,6 +232,7 @@ private fun SecuritySettingsContent(
 
                 item {
                     val duressSet = remember(refreshTick) { container.vault.hasDuressPin() }
+                    val duressRemoved = (container.rememberSessionRead(refreshTick) { this.secrets.wasDuressPinRemoved() } ?: return@item).value
                     val transportsLockEnabled = (container.rememberSessionRead(refreshTick) { this.secrets.isTransportsLockEnabled() } ?: return@item).value
                     val conversationShortcutsEnabled by dev.stade.notification.getConversationShortcutsEnabled()
                     SecuritySectionLabel(strings.privacySection)
@@ -309,7 +310,11 @@ private fun SecuritySettingsContent(
                                 icon = Icons.Default.ReportProblem,
                                 tint = MaterialTheme.colorScheme.error,
                                 title = strings.duressPinTitle,
-                                subtitle = if (duressSet) strings.duressPinSetSubtitle else strings.duressPinNotSetSubtitle,
+                                subtitle = when {
+                                    duressSet -> strings.duressPinSetSubtitle
+                                    duressRemoved -> strings.duressPinRemovedSubtitle
+                                    else -> strings.duressPinNotSetSubtitle
+                                },
                                 onClick = {
                                     if (duressSet) {
                                         showDuressManageDialog = true

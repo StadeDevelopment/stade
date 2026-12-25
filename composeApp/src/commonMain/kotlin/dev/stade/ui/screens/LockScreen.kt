@@ -472,22 +472,31 @@ fun PinSetupScreen(
         }
     }
 
+    fun restartNewPin() {
+        newPin = ""
+        confirmPin = ""
+        error = null
+        phase = Phase.New
+    }
+
     LaunchedEffect(confirmPin, phase) {
         if (phase == Phase.Confirm && confirmPin.length == newPin.length) {
             if (mode == PinSetupMode.Duress && confirmPin == savedCurrent) {
                 error = strings.duressPinMatchesRealPin
                 launch { shakeOffset.shake() }
                 delay(800)
-                confirmPin = ""
-                error = null
+                restartNewPin()
             } else if (confirmPin == newPin) {
                 isVerifying = true
+                var refused = false
                 val ok = withContext(Dispatchers.Default) {
                     when {
                         mode == PinSetupMode.Duress -> {
                             runCatching { vault.setDuressPin(newPin) }.isSuccess
                         }
-                        requireCurrent -> vault.changePassword(savedCurrent, newPin)
+                        requireCurrent -> vault.changePassword(savedCurrent, newPin).also { changed ->
+                            refused = !changed && vault.isDuressPin(newPin)
+                        }
                         else -> runCatching { vault.setup(newPin) }.isSuccess
                     }
                 }
@@ -495,6 +504,11 @@ fun PinSetupScreen(
                 if (ok) {
                     if (mode != PinSetupMode.Duress) clearBiometricUnlock()
                     onDone()
+                } else if (refused) {
+                    error = strings.pinNotUsable
+                    launch { shakeOffset.shake() }
+                    delay(1_600)
+                    restartNewPin()
                 } else {
                     error = strings.pinChangeFailed
                     launch { shakeOffset.shake() }

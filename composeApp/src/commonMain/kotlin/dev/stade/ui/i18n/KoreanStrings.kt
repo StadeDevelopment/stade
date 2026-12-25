@@ -49,6 +49,7 @@ object KoreanStrings : AppStrings() {
     override val wrongCurrentPin = "현재 PIN이 올바르지 않습니다"
     override val pinMismatch = "PIN이 일치하지 않습니다"
     override val pinChangeFailed = "PIN을 변경하지 못했습니다"
+    override val pinNotUsable = "사용할 수 없는 PIN입니다. 다른 PIN을 선택하세요."
     override val confirmAction = "확인"
     override val backspaceAction = "지우기"
     override val onboardingPinTip = "비상 PIN을 비롯한 개인정보 보호 기능은 나중에 설정 → 보안에서 설정할 수 있어요"
@@ -409,6 +410,7 @@ object KoreanStrings : AppStrings() {
     override val duressPinTitle = "비상 PIN"
     override val duressPinSetSubtitle = "설정됨 — 실제 PIN 대신 입력하면 이 기기가 삭제됩니다"
     override val duressPinNotSetSubtitle = "설정되지 않음"
+    override val duressPinRemovedSubtitle = "PIN과 같아서 제거되었습니다. 새로 설정하세요."
     override val duressPinInfoTitle = "비상 PIN 작동 방식"
     override val duressPinInfoBody =
         "잠금 화면에서 실제 PIN 대신 이 PIN을 입력하면 Stade가 이 기기의 모든 것을 즉시 지웁니다 — 신원, 연락처, 메시지, 그룹, Stadium까지 전부입니다. 그 후 앱은 새로 설치한 것과 똑같아 보이며, 비상 PIN이 사용되었다는 흔적도 남지 않습니다. 경고도 확인 절차도 없고, 이후에는 아무것도 복구할 수 없습니다. 연락처에도 알림이 가지 않습니다."

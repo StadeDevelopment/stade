@@ -159,6 +159,46 @@ class VaultKdfMigrationTest {
     }
 
     @Test
+    fun `an existing profile whose duress pin equals the main pin unlocks and never wipes`() {
+        val root = Files.createTempDirectory("stade-kdf").toFile()
+        try {
+            writeLegacyVault(root, "1234", "1234", sqliteFixture("x"))
+
+            val vault = FileVault(root)
+            assertFalse(vault.isDuressPin("1234"), "the main pin must win over an equal duress pin")
+            assertTrue(vault.unlock("1234") is UnlockOutcome.Success)
+            assertFalse(vault.hasDuressPin(), "an equal duress pin must be dropped once the owner has unlocked")
+            assertTrue(vault.consumeRemovedDuressPin(), "the owner must be able to learn that it was dropped")
+            assertFalse(vault.consumeRemovedDuressPin())
+
+            val reopened = FileVault(root)
+            assertFalse(reopened.hasDuressPin())
+            assertFalse(reopened.isDuressPin("1234"))
+            assertTrue(reopened.unlock("1234") is UnlockOutcome.Success)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `moving away from an equal duress pin does not leave the old pin armed`() {
+        val root = Files.createTempDirectory("stade-kdf").toFile()
+        try {
+            writeLegacyVault(root, "1234", "1234", sqliteFixture("x"))
+
+            val vault = FileVault(root)
+            assertTrue(vault.unlock("1234") is UnlockOutcome.Success)
+            assertTrue(vault.changePassword("1234", "5678"))
+
+            val reopened = FileVault(root)
+            assertFalse(reopened.isDuressPin("1234"))
+            assertTrue(reopened.unlock("5678") is UnlockOutcome.Success)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `a freshly created vault is written with the new kdf`() {
         val root = Files.createTempDirectory("stade-kdf").toFile()
         try {

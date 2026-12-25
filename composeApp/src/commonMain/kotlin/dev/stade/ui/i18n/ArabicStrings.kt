@@ -49,6 +49,7 @@ object ArabicStrings : AppStrings() {
     override val wrongCurrentPin = "رمز PIN الحالي غير صحيح"
     override val pinMismatch = "رمزا PIN غير متطابقين"
     override val pinChangeFailed = "تعذّر تغيير رمز PIN"
+    override val pinNotUsable = "لا يمكن استخدام رمز PIN هذا. اختر رمزًا مختلفًا."
     override val confirmAction = "تأكيد"
     override val backspaceAction = "مسح"
     override val onboardingPinTip = "يمكنك لاحقًا ضبط رمز PIN للإكراه وأدوات خصوصية أخرى من الإعدادات ← الأمان"
@@ -409,6 +410,7 @@ object ArabicStrings : AppStrings() {
     override val duressPinTitle = "رمز PIN للإكراه"
     override val duressPinSetSubtitle = "مُعيَّن — إدخاله بدلًا من رمزك يمحو هذا الجهاز"
     override val duressPinNotSetSubtitle = "غير مُعيَّن"
+    override val duressPinRemovedSubtitle = "أُزيل لأنه كان مطابقًا لرمز PIN الخاص بك. عيّن رمزًا جديدًا."
     override val duressPinInfoTitle = "كيف يعمل رمز الإكراه"
     override val duressPinInfoBody =
         "أدخل هذا الرمز في شاشة القفل بدلًا من رمزك الحقيقي، فيمحو Stade فورًا كل شيء على هذا الجهاز — هويتك وجهات اتصالك ورسائلك ومجموعاتك وStadiums الخاصة بك. عندها يبدو التطبيق تمامًا كتثبيت جديد، دون أي أثر يدل على استخدام رمز إكراه. لا تحذير ولا تأكيد، ولا شيء يمكن استرجاعه بعدها. ولا يُبلَّغ جهات اتصالك."
