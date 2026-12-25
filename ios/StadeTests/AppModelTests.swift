@@ -100,7 +100,7 @@ struct AppModelTests {
         #expect(model.stage == .unlocked)
         #expect(model.snapshot.identity?.nickname == "Synthetic")
         #expect(model.snapshot.chats.isEmpty)
-        #expect(model.transport == .unavailable)
+        #expect(model.localNetwork == .off && model.localAddresses.isEmpty)
         let again = await makeModel()
         #expect(again.stage == .locked)
     }
@@ -307,6 +307,16 @@ struct AppModelTests {
             #expect(ScannedIdentity(text, expected: id) == .notStadeID)
         }
         #expect(CameraAccess.current == .missing)
+    }
+
+    @Test func unlockingRightAfterLockingWaitsForTheLock() async {
+        let model = await unlockedModel()
+        for _ in 0..<5 {
+            model.lockNow()
+            await model.unlock(pin: pins.current)
+            #expect(model.stage == .unlocked)
+            #expect(await model.perform { try await $0.snapshot() } != nil)
+        }
     }
 
     @Test func theCodeHoldsTheStadeID() async throws {

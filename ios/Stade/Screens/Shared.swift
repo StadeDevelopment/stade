@@ -67,7 +67,7 @@ struct FieldText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !text.isEmpty {
-                Text(title).font(StadeFont.label).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(title).font(StadeFont.label).quiet().accessibilityHidden(true)
             }
             TextField(title, text: $text, axis: multiline ? .vertical : .horizontal)
                 .lineLimit(multiline ? 3...12 : 1...1)
@@ -114,28 +114,27 @@ struct ToggleRow: View {
     }
 }
 
-struct OfflineNotice: View {
+struct ConnectionNotice: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
-        if model.transport == .unavailable {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.strings(.offlineTitle)).font(StadeFont.titleSmall)
-                    Text(model.strings(.offlineNotice)).font(StadeFont.bodySmall)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "wifi.slash")
+        let isLocal = if case .ready = model.localNetwork { true } else { false }
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.strings(isLocal ? .localTitle : .offlineTitle)).font(StadeFont.titleSmall)
+                Text(model.strings(isLocal ? .localNotice : .offlineNotice)).font(StadeFont.bodySmall)
             }
-            .foregroundStyle(palette.onSecondaryContainer.color)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.secondaryContainer.color, in: RoundedRectangle(cornerRadius: StadeRadius.large))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("offlineNotice")
+            .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: isLocal ? "wifi" : "wifi.slash")
         }
+        .foregroundStyle(palette.onSecondaryContainer.color)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.secondaryContainer.color, in: RoundedRectangle(cornerRadius: StadeRadius.large))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(isLocal ? "localNotice" : "offlineNotice")
     }
 }
 
@@ -146,6 +145,11 @@ extension Localizer {
         case ..<3600: self(.remainingMinutes, (seconds + 59) / 60)
         default: self(.remainingHours, (seconds + 3599) / 3600)
         }
+    }
+
+    func duration(_ milliseconds: Int64) -> String {
+        let minutes = Int(milliseconds / 60_000)
+        return minutes < 60 ? plural(.vanishMinutes, minutes) : plural(.vanishHours, minutes / 60)
     }
 
     func body(of content: MessageBody) -> String {
@@ -167,4 +171,16 @@ extension Localizer {
         let text = preview.kind == .text ? preview.text : placeholder(preview.kind, caption: preview.text)
         return preview.isOutgoing ? self(.preview, text) : text
     }
+}
+
+private struct QuietTone: ViewModifier {
+    @Environment(\.stadePalette) private var palette
+
+    func body(content: Content) -> some View { content.foregroundStyle(palette.onSurfaceVariant.color) }
+}
+
+extension View {
+    func quiet() -> some View { modifier(QuietTone()) }
+
+    func tapArea() -> some View { frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
 }

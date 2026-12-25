@@ -333,6 +333,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Stade reads the QR code of a contact's Stade ID. Nothing is recorded.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Stade uses Face ID to unlock the app without typing your PIN.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Stade connects directly to a contact's device on the same Wi-Fi when you turn on local connection.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -356,6 +357,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Stade reads the QR code of a contact's Stade ID. Nothing is recorded.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Stade uses Face ID to unlock the app without typing your PIN.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Stade connects directly to a contact's device on the same Wi-Fi when you turn on local connection.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";

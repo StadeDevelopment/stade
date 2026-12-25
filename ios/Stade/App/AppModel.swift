@@ -47,6 +47,24 @@ final class AppModel {
         case failed
     }
 
+    enum LocalNetwork: Equatable {
+        case off
+        case starting
+        case ready([LocalAddress])
+        case failed
+    }
+
+    enum ConnectionOutcome: Equatable {
+        case connected
+        case invalidAddress
+        case unreachable
+        case permissionDenied
+        case differentPerson
+        case refused
+        case versionMismatch
+        case failed
+    }
+
     enum PendingInvitation: Equatable {
         case code(String)
         case invalid
@@ -56,7 +74,8 @@ final class AppModel {
 
     private(set) var stage = Stage.loading
     private(set) var snapshot = SessionSnapshot()
-    private(set) var transport = TransportStatus.unavailable
+    private(set) var localNetwork = LocalNetwork.off
+    private(set) var revision = 0
     private(set) var busy = false
     private(set) var unlockMessage: UnlockMessage?
     private(set) var lockoutUntil: Date?
@@ -87,12 +106,16 @@ final class AppModel {
     @ObservationIgnored private var appLock: AppLock
     @ObservationIgnored private var started = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
+    @ObservationIgnored private var changes: Task<Void, Never>?
+    @ObservationIgnored private var locking: Task<Void, Never>?
+    @ObservationIgnored private var listening: Task<Void, Never>?
+    @ObservationIgnored private var teardown: Task<Void, Never>?
 
     init(
         directory: @escaping @Sendable () throws -> URL = { try ProtectedDirectory.applicationSupport(named: "Stade").url },
         deviceSecret: (any DeviceSecretStore)? = nil,
         biometrics: (any BiometricVault)? = nil,
-        network: any Transport = UnavailableTransport(),
+        network: any Transport = LocalTransport(),
         defaults: UserDefaults = .standard,
         clock: LockClock = .system
     ) {
@@ -130,10 +153,10 @@ final class AppModel {
 
     func open() async {
         stage = .loading
-        transport = await network.status
         if session == nil {
             let directory = directory, deviceSecret = deviceSecret
             session = await Task.detached { try? StadeSession(directory: directory(), deviceSecret: deviceSecret) }.value
+            watchForChanges()
         }
         guard let session else {
             stage = .unavailable
@@ -250,11 +273,11 @@ final class AppModel {
     func lockNow() { lock(suggestingBiometrics: false) }
 
     func enterBackground() {
-        if appLock.enterBackground() == .lock { lock(suggestingBiometrics: true) }
+        if appLock.enterBackground() == .lock { lock(suggestingBiometrics: true) } else { stopLocalNetwork() }
     }
 
     func enterForeground() {
-        if appLock.enterForeground() == .lock { lock(suggestingBiometrics: true) }
+        if appLock.enterForeground() == .lock { lock(suggestingBiometrics: true) } else { startLocalNetwork() }
     }
 
     func recordActivity() { appLock.recordActivity() }
@@ -293,10 +316,61 @@ final class AppModel {
         }
     }
 
-    func send(_ text: String, to contactID: String) async -> MessageFailure? {
+    var localAddresses: [LocalAddress] {
+        if case .ready(let addresses) = localNetwork { addresses } else { [] }
+    }
+
+    func makeInvitation() async -> String {
+        let addresses = localAddresses.map(\.text)
+        return await perform { try await $0.invitation(addresses: addresses) } ?? ""
+    }
+
+    func allowLocalConnections(_ allowed: Bool) async {
+        await perform { try await $0.update { $0.allowsLocalConnections = allowed } }
+        if allowed { startLocalNetwork() } else { stopLocalNetwork() }
+    }
+
+    func connect(to address: String, contactID: String) async -> ConnectionOutcome {
+        guard let session, isUnlocked, case .ready(let own) = localNetwork else { return .failed }
+        do {
+            guard let expected = try await session.expectedPeer(contactID) else { return .failed }
+            let connection = try await network.connect(to: address)
+            let (connected, feed) = AsyncThrowingStream.makeStream(of: Void.self)
+            Task {
+                do {
+                    try await session.serve(connection, outbound: true, expecting: expected, addresses: own.map(\.text)) { feed.yield() }
+                    feed.finish()
+                } catch {
+                    feed.finish(throwing: error)
+                }
+            }
+            for try await _ in connected {
+                await refresh()
+                return .connected
+            }
+            return .refused
+        } catch let failure as TransportFailure {
+            return switch failure {
+            case .invalidAddress: .invalidAddress
+            case .permissionDenied: .permissionDenied
+            case .unreachable, .noFreePort: .unreachable
+            }
+        } catch ProtocolFailure.identityMismatch {
+            return .differentPerson
+        } catch ProtocolFailure.versionMismatch {
+            return .versionMismatch
+        } catch ProtocolFailure.sessionUnavailable {
+            await refresh()
+            return snapshot.chats.contains { $0.id == contactID && $0.isConnected } ? .connected : .refused
+        } catch {
+            return .refused
+        }
+    }
+
+    func send(_ text: String, to contactID: String, replyingTo target: String? = nil) async -> MessageFailure? {
         guard let session, isUnlocked else { return nil }
         do {
-            try await session.send(text, to: contactID)
+            try await session.send(text, to: contactID, replyingTo: target)
             await refresh()
             return nil
         } catch let failure as MessageFailure {
@@ -327,6 +401,7 @@ final class AppModel {
         stage = .loading
         appLock.lock()
         watcher?.cancel()
+        stopLocalNetwork()
         clearVisibleData()
         _ = biometrics.clear()
         let succeeded = await session.wipe()
@@ -352,6 +427,50 @@ final class AppModel {
         biometricsEnabled = biometrics.holdsSecret()
         stage = .unlocked
         watchForIdle()
+        startLocalNetwork()
+    }
+
+    private func startLocalNetwork() {
+        guard let session, isUnlocked, snapshot.settings.allowsLocalConnections, listening == nil else { return }
+        localNetwork = .starting
+        listening = Task { [weak self, network, teardown] in
+            await teardown?.value
+            do {
+                let incoming = try await network.start()
+                let addresses = await network.addresses()
+                guard !Task.isCancelled else { return }
+                self?.localNetwork = .ready(addresses.compactMap(LocalAddress.init))
+                for await connection in incoming {
+                    Task { try? await session.serve(connection, outbound: false, addresses: addresses) }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.localNetwork = .failed
+            }
+        }
+    }
+
+    private func stopLocalNetwork() {
+        guard let running = listening else { return }
+        listening = nil
+        localNetwork = .off
+        running.cancel()
+        teardown = Task { [network, session] in
+            await network.stop()
+            await running.value
+            await network.stop()
+            await session?.disconnect()
+        }
+    }
+
+    private func watchForChanges() {
+        guard let session else { return }
+        changes = Task { [weak self] in
+            for await _ in session.changes {
+                await self?.refresh()
+                self?.revision += 1
+            }
+        }
     }
 
     private func attempt(
@@ -362,6 +481,7 @@ final class AppModel {
         busy = true
         unlockMessage = nil
         defer { busy = false }
+        await locking?.value
         let outcome = try? await operation(session)
         let accepted = appLock.finishUnlock(ticket, succeeded: outcome == .success)
         switch outcome {
@@ -388,12 +508,13 @@ final class AppModel {
     private func lock(suggestingBiometrics: Bool) {
         appLock.lock()
         watcher?.cancel()
+        stopLocalNetwork()
         clearVisibleData()
         guard let session else { return }
         let task = UIApplication.shared.beginBackgroundTask()
         let wasUnlocked = stage == .unlocked
         if wasUnlocked { stage = .locked }
-        Task {
+        locking = Task {
             await session.lock()
             UIApplication.shared.endBackgroundTask(task)
             if wasUnlocked { await showLockScreen(suggestingBiometrics: suggestingBiometrics) }

@@ -9,7 +9,7 @@ struct LicensesScreen: View {
     var body: some View {
         Screen {
             if let catalog {
-                Text(model.strings(.openSourceLicensesIntro)).foregroundStyle(.secondary).padding(12)
+                Text(model.strings(.openSourceLicensesIntro)).quiet().padding(12)
                 ForEach(Array(catalog.components.enumerated()), id: \.element.id) { index, component in
                     NavigationLink { LicenseScreen(catalog: catalog, component: component) } label: {
                         StadeRow(

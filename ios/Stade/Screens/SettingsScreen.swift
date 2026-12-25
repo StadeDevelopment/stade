@@ -36,8 +36,18 @@ struct SettingsScreen: View {
                     subtitle: model.strings(model.snapshot.hasDuressPin ? .duressPinSet : .duressPinNotSet),
                     systemImage: "exclamationmark.shield.fill", position: .bottom, identifier: "duressPin"
                 ) { if model.snapshot.hasDuressPin { managesDuress = true } else { dialog = .duress } } trailing: { Chevron() }
-                Text(model.strings(.duressPinInfo)).font(StadeFont.bodySmall).foregroundStyle(.secondary).padding(12)
-                Text(model.strings(.settingsAutoLockHint)).font(StadeFont.bodySmall).foregroundStyle(.secondary).padding(12)
+                Text(model.strings(.duressPinInfo)).font(StadeFont.bodySmall).quiet().padding(12)
+                Text(model.strings(.settingsAutoLockHint)).font(StadeFont.bodySmall).quiet().padding(12)
+
+                StadeSectionLabel(model.strings(.settingsConnection))
+                ToggleRow(
+                    title: model.strings(.localToggle), subtitle: localState, systemImage: "wifi",
+                    isOn: Binding { model.snapshot.settings.allowsLocalConnections } set: { allowed in
+                        Task { await model.allowLocalConnections(allowed) }
+                    },
+                    identifier: "localConnection"
+                )
+                Text(model.strings(.localHint)).font(StadeFont.bodySmall).quiet().padding(12)
 
                 StadeSectionLabel(model.strings(.settingsAppearance))
                 choice(.settingsTheme, "circle.lefthalf.filled", .top, selection: $model.theme, AppTheme.allCases) {
@@ -50,7 +60,7 @@ struct SettingsScreen: View {
                 choice(.settingsLanguage, "globe", .bottom, selection: $model.language, StadeLanguage.allCases) { $0.displayName }
 
                 StadeSectionLabel(model.strings(.settingsAbout))
-                OfflineNotice().padding(.bottom, 8)
+                ConnectionNotice().padding(.bottom, 8)
                 StadeRow(
                     title: model.strings(.aboutPrivacy), subtitle: model.strings(.aboutPrivacyBody),
                     systemImage: "hand.raised.fill", position: .top
@@ -75,7 +85,7 @@ struct SettingsScreen: View {
                     Text(model.strings(.byStade))
                 }
                 .font(StadeFont.bodySmall)
-                .foregroundStyle(.secondary)
+                .quiet()
                 .frame(maxWidth: .infinity)
                 .padding(.top, 28)
             }
@@ -100,6 +110,18 @@ struct SettingsScreen: View {
             case .duress: NewPinSheet(purpose: .duress)
             case .biometrics: BiometricSheet()
             }
+        }
+    }
+
+    private var localState: String {
+        switch model.localNetwork {
+        case .off: model.strings(.localToggleOff)
+        case .starting: model.strings(.localToggleStarting)
+        case .failed: model.strings(.localToggleFailed)
+        case .ready(let addresses):
+            addresses.isEmpty
+                ? model.strings(.localToggleNoAddress)
+                : model.strings(.localToggleOn, addresses.map(\.shortText).joined(separator: ", "))
         }
     }
 
@@ -134,7 +156,7 @@ struct SettingsScreen: View {
             }
         } label: {
             StadeRow(title: model.strings(title), subtitle: label(selection.wrappedValue), systemImage: symbol, position: position) {
-                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).quiet().accessibilityHidden(true)
             }
         }
         .buttonStyle(StadePressStyle())
@@ -168,7 +190,7 @@ private struct PinSheet<Content: View>: View {
         NavigationStack {
             Screen {
                 VStack(spacing: 12) {
-                    Text(message).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(message).quiet().multilineTextAlignment(.center)
                     if let error { ErrorText(text: model.strings(error)) }
                     content
                 }

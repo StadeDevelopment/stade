@@ -69,8 +69,8 @@ struct ResetButton: View {
     let title: TextKey
 
     var body: some View {
-        Button(model.strings(title)) { confirms = true }
-            .frame(maxWidth: .infinity, minHeight: 44)
+        Button { confirms = true } label: { Text(model.strings(title)).tapArea() }
+            .frame(maxWidth: .infinity)
             .accessibilityIdentifier("reset")
             .alert(model.strings(.resetAndWipe), isPresented: $confirms) {
                 Button(model.strings(.resetAndWipe), role: .destructive) { Task { await model.wipe() } }

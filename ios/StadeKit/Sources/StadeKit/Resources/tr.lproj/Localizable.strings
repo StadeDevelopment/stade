@@ -144,7 +144,7 @@
 "removeReaction" = "%@ tepkisini kaldır";
 "rename" = "Yeniden adlandır";
 "reply" = "Yanıtla";
-"replyingTo" = "%@ yanıtlanıyor";
+"replyingTo" = "Yanıt: %@";
 "resetAndWipe" = "Sıfırla ve sil";
 "resetBody" = "PIN kurtarılamaz. Devam edersen bu iPhone'daki kimliğin, kişilerin ve mesajların kalıcı olarak silinir.";
 "retryIn" = "Çok fazla deneme. %@ sonra tekrar dene.";

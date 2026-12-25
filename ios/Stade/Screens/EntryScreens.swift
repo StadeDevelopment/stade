@@ -24,7 +24,8 @@ struct PinPad: View {
                         .frame(width: 12, height: 12)
                 }
             }
-            .frame(minHeight: 32)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.accessibility, Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("PIN")
             .accessibilityValue(model.strings(.digitsEntered, pin.count))
@@ -88,7 +89,7 @@ private struct EntryLayout<Content: View>: View {
                     .padding(.top, 32)
                     .accessibilityHidden(true)
                 Text(title).font(StadeFont.headline).accessibilityAddTraits(.isHeader)
-                Text(message).foregroundStyle(.secondary)
+                Text(message).quiet()
                 VStack(alignment: .leading, spacing: 12) { content }
                     .multilineTextAlignment(.leading)
                     .padding(.top, 8)
@@ -151,8 +152,8 @@ struct OnboardingScreen: View {
     }
 
     private func backButton(_ action: @escaping () -> Void) -> some View {
-        Button(model.strings(.back), action: action)
-            .frame(maxWidth: .infinity, minHeight: 44)
+        Button(action: action) { Text(model.strings(.back)).tapArea() }
+            .frame(maxWidth: .infinity)
             .disabled(model.busy)
             .accessibilityIdentifier("back")
     }

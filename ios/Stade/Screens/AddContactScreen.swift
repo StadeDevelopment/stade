@@ -39,7 +39,7 @@ struct AddContactScreen: View {
             }
             .navigationTitle(model.strings(.tabAdd))
         }
-        .task { invitation = await model.perform { try await $0.invitation() } ?? "" }
+        .task(id: model.localNetwork) { invitation = await model.makeInvitation() }
         .onChange(of: model.pendingInvitation, initial: true) { takePending() }
         .fileImporter(isPresented: $importsFile, allowedContentTypes: [.stadeInvitation]) { result in
             if case .success(let url) = result { model.receive(url) }
@@ -56,7 +56,7 @@ struct AddContactScreen: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
                 .accessibilityIdentifier("ownStadeID")
-            Text(model.strings(.qrCaption)).font(StadeFont.bodySmall).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(model.strings(.qrCaption)).font(StadeFont.bodySmall).quiet().multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(20)
@@ -79,11 +79,27 @@ struct AddContactScreen: View {
         .accessibilityIdentifier("shareInvite")
         VStack(alignment: .leading, spacing: 6) {
             if !invitation.isEmpty { Text(model.strings(.inviteLongNote, invitation.utf8.count)) }
-            Text(model.strings(.inviteNoAddress)).accessibilityIdentifier("inviteNoAddress")
+            Text(model.strings(model.localAddresses.isEmpty ? .inviteNoAddress : .inviteLocalAddress))
+                .accessibilityIdentifier("inviteAddressNote")
         }
         .font(StadeFont.bodySmall)
-        .foregroundStyle(.secondary)
+        .quiet()
         .padding(12)
+        if case .ready = model.localNetwork {
+            TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                let remaining = Int(Double(model.snapshot.settings.invitationsOpenUntil) / 1000 - timeline.date.timeIntervalSince1970)
+                ToggleRow(
+                    title: model.strings(.inviteWindow),
+                    subtitle: remaining > 0
+                        ? model.strings(.inviteWindowOpen, model.strings.remaining(remaining)) : model.strings(.inviteWindowClosed),
+                    systemImage: "door.left.hand.open",
+                    isOn: Binding { remaining > 0 } set: { open in
+                        Task { await model.perform { open ? try await $0.openInvitationWindow() : try await $0.closeInvitationWindow() } }
+                    },
+                    identifier: "inviteWindow"
+                )
+            }
+        }
     }
 
     @ViewBuilder private var accept: some View {
@@ -91,7 +107,7 @@ struct AddContactScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             FieldText(title: model.strings(.pasteInvite), text: $code, identifier: "inviteCode", capitalization: .characters)
             FieldText(title: model.strings(.contactName), text: $alias, identifier: "contactAlias", capitalization: .words)
-            Text(model.strings(.contactNameHint)).font(StadeFont.bodySmall).foregroundStyle(.secondary)
+            Text(model.strings(.contactNameHint)).font(StadeFont.bodySmall).quiet()
             if let notice {
                 if notice.isError {
                     ErrorText(text: notice.text)
@@ -109,8 +125,7 @@ struct AddContactScreen: View {
                 }
                 .buttonBorderShape(.capsule)
                 Spacer()
-                Button { importsFile = true } label: { Label(model.strings(.importInviteFile), systemImage: "folder") }
-                    .frame(minHeight: 44)
+                Button { importsFile = true } label: { Label(model.strings(.importInviteFile), systemImage: "folder").tapArea() }
                     .accessibilityIdentifier("importInvite")
             }
             Button(model.strings(.acceptInvite), action: submit)

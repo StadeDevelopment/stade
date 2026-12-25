@@ -32,7 +32,7 @@ struct VerificationScreen: View {
         NavigationStack {
             Screen {
                 VStack(spacing: 16) {
-                    Text(model.strings(.scanBody, nickname)).foregroundStyle(.secondary)
+                    Text(model.strings(.scanBody, nickname)).quiet()
                     if result == .matches {
                         Label(model.strings(.scanMatches, nickname), systemImage: "checkmark.shield.fill")
                             .font(StadeFont.titleMedium)
