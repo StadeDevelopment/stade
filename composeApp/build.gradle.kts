@@ -7,6 +7,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 val appVersion = "27.0.1"
@@ -992,4 +993,12 @@ fun restoreVerifiedJarEntries(appDirectory: File, label: String, verifiedBytes: 
         if (!rebuilt.renameTo(jar)) throw GradleException("Cannot replace ${jar.name} with the restored $label files")
         logger.lifecycle("Restored ${replacements.size} verified $label files in ${jar.name}")
     }
+}
+
+val packagingArchitecture: String = System.getProperty("os.arch")
+tasks.withType<AbstractJLinkTask>().configureEach {
+    inputs.property("packagingArchitecture", packagingArchitecture)
+}
+tasks.withType<AbstractJPackageTask>().configureEach {
+    inputs.property("packagingArchitecture", packagingArchitecture)
 }
