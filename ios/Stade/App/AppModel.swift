@@ -1,0 +1,413 @@
+import Foundation
+import Observation
+import StadeCrypto
+import StadeKit
+import StadeSecurity
+import StadeStorage
+import StadeUI
+import UIKit
+
+@MainActor
+@Observable
+final class AppModel {
+    enum Stage: Equatable {
+        case loading
+        case onboarding
+        case locked
+        case unlocked
+        case unreadable
+        case unavailable
+    }
+
+    enum Tab: Hashable {
+        case chats
+        case add
+        case settings
+    }
+
+    enum UnlockMessage: Equatable {
+        case wrongPin
+        case biometricInvalidated
+        case failed
+    }
+
+    enum PinChange: Equatable {
+        case done
+        case cancelled
+        case wrongPin
+        case failed
+    }
+
+    enum Accepted: Equatable {
+        case added(String)
+        case updated(String)
+        case refused(AcceptFailure)
+        case differentKeys
+        case failed
+    }
+
+    enum PendingInvitation: Equatable {
+        case code(String)
+        case invalid
+    }
+
+    static let clipboardSeconds: TimeInterval = 60
+
+    private(set) var stage = Stage.loading
+    private(set) var snapshot = SessionSnapshot()
+    private(set) var transport = TransportStatus.unavailable
+    private(set) var busy = false
+    private(set) var unlockMessage: UnlockMessage?
+    private(set) var lockoutUntil: Date?
+    private(set) var suggestsBiometrics = false
+    private(set) var biometricsEnabled = false
+    private(set) var copies = 0
+    private(set) var pendingInvitation: PendingInvitation?
+    var showsFailure = false
+    var tab = Tab.chats
+    var chatPath = [String]()
+
+    var language: StadeLanguage {
+        didSet {
+            preferences.language = language
+            strings = StadeResources.localizer(language)
+        }
+    }
+    var theme: AppTheme { didSet { preferences.theme = theme } }
+    private(set) var strings: Localizer
+
+    @ObservationIgnored let shield: PrivacyShield
+    @ObservationIgnored private let preferences: Preferences
+    @ObservationIgnored private let biometrics: any BiometricVault
+    @ObservationIgnored private let deviceSecret: any DeviceSecretStore
+    @ObservationIgnored private let network: any Transport
+    @ObservationIgnored private let directory: @Sendable () throws -> URL
+    @ObservationIgnored private var session: StadeSession?
+    @ObservationIgnored private var appLock: AppLock
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var watcher: Task<Void, Never>?
+
+    init(
+        directory: @escaping @Sendable () throws -> URL = { try ProtectedDirectory.applicationSupport(named: "Stade").url },
+        deviceSecret: (any DeviceSecretStore)? = nil,
+        biometrics: (any BiometricVault)? = nil,
+        network: any Transport = UnavailableTransport(),
+        defaults: UserDefaults = .standard,
+        clock: LockClock = .system
+    ) {
+        self.directory = directory
+        self.deviceSecret = deviceSecret ?? KeychainDeviceSecretStore(namespace: Self.keychain)
+        self.biometrics = biometrics ?? KeychainBiometricVault(namespace: Self.keychain, account: "data-key")
+        self.network = network
+        preferences = Preferences(defaults: defaults)
+        language = preferences.language
+        theme = preferences.theme
+        strings = StadeResources.localizer(preferences.language)
+        appLock = AppLock(timeout: .immediately, clock: clock)
+        shield = PrivacyShield { StadePrivacyCover(mark: .stade) }
+    }
+
+    static var keychain: KeychainNamespace {
+        guard let identifier = Bundle.main.bundleIdentifier,
+              let group = Bundle.main.object(forInfoDictionaryKey: "StadeKeychainGroup") as? String,
+              let namespace = try? KeychainNamespace(product: identifier, accessGroup: group)
+        else { fatalError("StadeKeychainGroup does not belong to this app") }
+        return namespace
+    }
+
+    var isUnlocked: Bool { stage == .unlocked }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        while !UIApplication.shared.isProtectedDataAvailable {
+            for await _ in NotificationCenter.default
+                .notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification).map({ _ in () }) { break }
+        }
+        await open()
+    }
+
+    func open() async {
+        stage = .loading
+        transport = await network.status
+        if session == nil {
+            let directory = directory, deviceSecret = deviceSecret
+            session = await Task.detached { try? StadeSession(directory: directory(), deviceSecret: deviceSecret) }.value
+        }
+        guard let session else {
+            stage = .unavailable
+            return
+        }
+        switch await session.presence {
+        case .absent:
+            _ = biometrics.clear()
+            biometricsEnabled = false
+            lockoutUntil = nil
+            unlockMessage = nil
+            stage = .onboarding
+        case .unreadable:
+            stage = .unreadable
+        case .present:
+            await showLockScreen(suggestingBiometrics: true)
+        }
+    }
+
+    func create(pin: String, nickname: String) async {
+        guard let session, stage == .onboarding, !busy, let ticket = appLock.beginUnlock() else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await session.create(pin: pin, nickname: nickname)
+            guard appLock.finishUnlock(ticket, succeeded: true) else {
+                await session.lock()
+                await showLockScreen(suggestingBiometrics: false)
+                return
+            }
+            await enter()
+        } catch {
+            _ = appLock.finishUnlock(ticket, succeeded: false)
+            showsFailure = true
+        }
+    }
+
+    func unlock(pin: String) async {
+        await attempt({ try await $0.unlock(pin: pin) }, wrong: { .wrongPin })
+    }
+
+    func unlockWithBiometrics() async {
+        guard stage == .locked, !busy, canUseBiometrics else { return }
+        suggestsBiometrics = false
+        busy = true
+        let outcome = await shield.suspended { await biometrics.retrieve(reason: strings(.biometricPromptSubtitle)) }
+        busy = false
+        switch outcome {
+        case .success(let dataKey):
+            defer { dataKey.erase() }
+            await attempt({ try await $0.unlock(dataKey: dataKey) }, wrong: { [weak self] in
+                self?.disableBiometrics()
+                return .biometricInvalidated
+            })
+        case .invalidated:
+            disableBiometrics()
+            unlockMessage = .biometricInvalidated
+        case .cancelled, .failed, .unavailable:
+            break
+        }
+    }
+
+    var biometricAvailability: BiometricAvailability { biometrics.availability() }
+
+    var canUseBiometrics: Bool {
+        guard biometricsEnabled, case .ready = biometrics.availability() else { return false }
+        return true
+    }
+
+    func enableBiometrics(pin: String) async -> PinChange {
+        guard let session, isUnlocked else { return .failed }
+        guard let confirmed = try? await session.confirm(pin: pin) else { return .failed }
+        guard let dataKey = confirmed.dataKey else { return refused(confirmed.outcome) }
+        defer { dataKey.erase() }
+        let enrollment = await shield.suspended {
+            await biometrics.enroll(dataKey, reason: strings(.biometricEnrollSubtitle))
+        }
+        biometricsEnabled = biometrics.holdsSecret()
+        return switch enrollment {
+        case .enrolled: .done
+        case .cancelled: .cancelled
+        case .unavailable, .failed: .failed
+        }
+    }
+
+    func disableBiometrics() {
+        _ = biometrics.clear()
+        biometricsEnabled = biometrics.holdsSecret()
+    }
+
+    func changePin(current: String, new: String) async -> PinChange {
+        guard let session, isUnlocked else { return .failed }
+        guard let outcome = try? await session.changePin(current: current, new: new) else { return .failed }
+        return outcome == .success ? .done : refused(outcome)
+    }
+
+    func lockNow() { lock(suggestingBiometrics: false) }
+
+    func enterBackground() {
+        if appLock.enterBackground() == .lock { lock(suggestingBiometrics: true) }
+    }
+
+    func enterForeground() {
+        if appLock.enterForeground() == .lock { lock(suggestingBiometrics: true) }
+    }
+
+    func recordActivity() { appLock.recordActivity() }
+
+    func copy(_ value: String) {
+        SensitivePasteboard.copy(value, expiresAfter: Self.clipboardSeconds)
+        copies += 1
+    }
+
+    func receive(_ url: URL) {
+        guard url.isFileURL else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        pendingInvitation = InvitationFile.read(url).map(PendingInvitation.code) ?? .invalid
+        tab = .add
+    }
+
+    func takePendingInvitation() -> PendingInvitation? {
+        defer { pendingInvitation = nil }
+        return pendingInvitation
+    }
+
+    func accept(_ code: String, alias: String) async -> Accepted {
+        guard let session, isUnlocked else { return .failed }
+        do {
+            let acceptance = try await session.accept(code, alias: alias)
+            await refresh()
+            let name = snapshot.chats.first { $0.id == acceptance.contactID }?.nickname ?? ""
+            return acceptance.isNew ? .added(name) : .updated(name)
+        } catch let failure as AcceptFailure {
+            return .refused(failure)
+        } catch ProtocolFailure.identityMismatch {
+            return .differentKeys
+        } catch {
+            return .failed
+        }
+    }
+
+    func send(_ text: String, to contactID: String) async -> MessageFailure? {
+        guard let session, isUnlocked else { return nil }
+        do {
+            try await session.send(text, to: contactID)
+            await refresh()
+            return nil
+        } catch let failure as MessageFailure {
+            return failure
+        } catch {
+            if appLock.phase == .unlocked { showsFailure = true }
+            return .empty
+        }
+    }
+
+    @discardableResult
+    func perform<Value: Sendable>(_ operation: @Sendable (StadeSession) async throws -> Value) async -> Value? {
+        guard let session, appLock.phase == .unlocked else { return nil }
+        do {
+            let value = try await operation(session)
+            await refresh()
+            return appLock.phase == .unlocked ? value : nil
+        } catch {
+            if appLock.phase == .unlocked { showsFailure = true }
+            return nil
+        }
+    }
+
+    func wipe() async {
+        guard let session, stage == .locked || stage == .unlocked || stage == .unreadable else { return }
+        stage = .loading
+        appLock.lock()
+        watcher?.cancel()
+        clearVisibleData()
+        _ = biometrics.clear()
+        let succeeded = await session.wipe()
+        await open()
+        if !succeeded { showsFailure = true }
+    }
+
+    private func refused(_ outcome: UnlockOutcome) -> PinChange {
+        if case .lockedOut = outcome { lock(suggestingBiometrics: false) }
+        return .wrongPin
+    }
+
+    private func refresh() async {
+        guard let session, let snapshot = try? await session.snapshot(), appLock.phase == .unlocked else { return }
+        self.snapshot = snapshot
+        appLock.timeout = snapshot.settings.timeout
+    }
+
+    private func enter() async {
+        await refresh()
+        guard appLock.phase == .unlocked else { return }
+        lockoutUntil = nil
+        biometricsEnabled = biometrics.holdsSecret()
+        stage = .unlocked
+        watchForIdle()
+    }
+
+    private func attempt(
+        _ operation: (StadeSession) async throws -> UnlockOutcome,
+        wrong: () -> UnlockMessage
+    ) async {
+        guard let session, stage == .locked, !busy, let ticket = appLock.beginUnlock() else { return }
+        busy = true
+        unlockMessage = nil
+        defer { busy = false }
+        let outcome = try? await operation(session)
+        let accepted = appLock.finishUnlock(ticket, succeeded: outcome == .success)
+        switch outcome {
+        case .success:
+            guard accepted else {
+                await session.lock()
+                return
+            }
+            await enter()
+        case .wrong: unlockMessage = wrong()
+        case .lockedOut(let until): lockoutUntil = Date(timeIntervalSince1970: Double(until) / 1000)
+        case nil: unlockMessage = .failed
+        }
+    }
+
+    private func clearVisibleData() {
+        snapshot = SessionSnapshot()
+        chatPath = []
+        tab = pendingInvitation == nil ? .chats : .add
+        showsFailure = false
+    }
+
+    private func lock(suggestingBiometrics: Bool) {
+        appLock.lock()
+        watcher?.cancel()
+        clearVisibleData()
+        guard let session else { return }
+        let task = UIApplication.shared.beginBackgroundTask()
+        let wasUnlocked = stage == .unlocked
+        if wasUnlocked { stage = .locked }
+        Task {
+            await session.lock()
+            UIApplication.shared.endBackgroundTask(task)
+            if wasUnlocked { await showLockScreen(suggestingBiometrics: suggestingBiometrics) }
+        }
+    }
+
+    private func showLockScreen(suggestingBiometrics: Bool) async {
+        guard let session else { return }
+        let until = await session.lockedUntil
+        guard appLock.phase != .unlocked else { return }
+        lockoutUntil = until > 0 ? Date(timeIntervalSince1970: Double(until) / 1000) : nil
+        unlockMessage = nil
+        biometricsEnabled = biometrics.holdsSecret()
+        suggestsBiometrics = suggestingBiometrics && canUseBiometrics
+        stage = .locked
+    }
+
+    private func watchForIdle() {
+        watcher?.cancel()
+        watcher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, !Task.isCancelled else { return }
+                if self.appLock.evaluate() == .lock { self.lock(suggestingBiometrics: false) }
+            }
+        }
+    }
+}
+
+extension SessionSettings {
+    var timeout: AutoLockTimeout {
+        switch autoLockSeconds {
+        case 0: .immediately
+        case ..<0: .never
+        default: .after(seconds: autoLockSeconds)
+        }
+    }
+}
