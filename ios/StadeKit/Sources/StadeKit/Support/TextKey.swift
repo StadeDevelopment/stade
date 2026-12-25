@@ -7,6 +7,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case addContact
     case addresses
     case addressesNone
+    case answered
     case autoLockHours
     case autoLockImmediate
     case autoLockMinutes
@@ -23,11 +24,24 @@ public enum TextKey: String, CaseIterable, Sendable {
     case cameraDenied
     case cameraMissing
     case cancel
+    case cancelReply
     case changePin
     case changePinBody
+    case chooseChat
     case close
     case confirmPinSubtitle
     case confirmPinTitle
+    case connectAction
+    case connectAddress
+    case connectBadAddress
+    case connectBody
+    case connectDifferent
+    case connectPermission
+    case connectRefused
+    case connectStart
+    case connectUnreachable
+    case connectVersion
+    case connected
     case contactInfo
     case contactName
     case contactNameHint
@@ -64,6 +78,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case inviteDifferentKeys
     case inviteIncomplete
     case inviteIsStadeID
+    case inviteLocalAddress
     case inviteLongNote
     case inviteMissingPrefix
     case inviteNoAddress
@@ -71,7 +86,19 @@ public enum TextKey: String, CaseIterable, Sendable {
     case inviteOwn
     case inviteTooLong
     case inviteUpdated
+    case inviteWindow
+    case inviteWindowClosed
+    case inviteWindowOpen
     case loading
+    case localHint
+    case localNotice
+    case localTitle
+    case localToggle
+    case localToggleFailed
+    case localToggleNoAddress
+    case localToggleOff
+    case localToggleOn
+    case localToggleStarting
     case lockNow
     case messageDelivered
     case messageFrom
@@ -91,7 +118,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case nickname
     case noChatsBody
     case noChatsTitle
-    case notConnected
     case offlineNotice
     case offlineTitle
     case openSettings
@@ -101,21 +127,28 @@ public enum TextKey: String, CaseIterable, Sendable {
     case openSourceLicensesText
     case openSourceLicensesUnavailable
     case operationFailed
+    case originalUnavailable
     case pasteInvite
     case pinMismatch
     case pinsMustDiffer
     case preview
     case qrCaption
     case qrLabel
+    case react
+    case reactWith
     case remainingHours
     case remainingMinutes
     case remainingSeconds
+    case removeReaction
     case rename
+    case reply
+    case replyingTo
     case resetAndWipe
     case resetBody
     case retryIn
     case safetyNumber
     case safetyNumberNote
+    case saidBy
     case save
     case scanAction
     case scanBody
@@ -131,6 +164,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case settingsAppearance
     case settingsAutoLock
     case settingsAutoLockHint
+    case settingsConnection
     case settingsLanguage
     case settingsSecurity
     case settingsTheme
@@ -146,6 +180,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case themeDark
     case themeLight
     case themeSystem
+    case theyReacted
     case tryAgain
     case unlock
     case unlockSubtitle
@@ -153,10 +188,19 @@ public enum TextKey: String, CaseIterable, Sendable {
     case unread
     case unreadableBody
     case unreadableTitle
+    case vanishActive
+    case vanishHours
+    case vanishMinutes
+    case vanishStop
+    case vanishStopBody
+    case vanishTitle
+    case vanishes
     case verified
     case verify
     case waitingForFirstConnection
     case welcomeBody
     case welcomeTitle
     case wrongPin
+    case you
+    case youReacted
 }

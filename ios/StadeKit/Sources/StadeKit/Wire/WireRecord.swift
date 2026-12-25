@@ -13,6 +13,7 @@ public enum RecordType: UInt8, CaseIterable, Sendable {
 
 public struct WireRecord: Equatable, Sendable {
     public static let maximumPayload = 4 * 1024 * 1024
+    static let maximumFrame = headerLength + maximumPayload
     private static let headerLength = 5
 
     public let type: RecordType

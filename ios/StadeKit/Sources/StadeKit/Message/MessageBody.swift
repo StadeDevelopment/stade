@@ -46,18 +46,11 @@ public struct MessageBody: Equatable, Sendable {
         return body.kind == .text && body.replyTo == nil && !KotlinText.hasPrefix(text, replyPrefix)
     }
 
+    static func reply(to messageID: String, _ inner: String) -> String { LengthPrefixed.join(replyPrefix, messageID, inner) }
+
     private static func parseReply(_ body: String) -> (target: String, inner: String)? {
-        guard KotlinText.hasPrefix(body, replyPrefix) else { return nil }
-        let units = Array(body.utf16.dropFirst(replyPrefix.utf16.count))
-        guard let separator = units.firstIndex(of: 0x3a),
-              let length = Int(String(decoding: units[..<separator], as: UTF16.self)), length >= 0,
-              length <= units.count - separator - 1
-        else { return nil }
-        let start = separator + 1
-        return (
-            String(decoding: units[start..<(start + length)], as: UTF16.self),
-            String(decoding: units[(start + length)...], as: UTF16.self)
-        )
+        LengthPrefixed.split(body, after: replyPrefix)
+            .map { (String(decoding: $0.field, as: UTF16.self), String(decoding: $0.rest, as: UTF16.self)) }
     }
 
     private static func afterFirstLine(_ text: String) -> String {

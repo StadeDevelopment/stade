@@ -74,6 +74,39 @@ final class SessionStorage {
         try put(.message, id: Self.join(message.contactID, message.id), parent: message.contactID, message)
     }
 
+    func removeMessage(_ id: String, with contactID: String) throws {
+        try records.delete(.message, id: Self.join(contactID, id))
+        try records.delete(.outgoing, id: Self.join(contactID, id))
+    }
+
+    func vanishSessions(with contactID: String) throws -> [VanishSession] {
+        try vanishSessions().filter { $0.contactID == contactID }.sorted { $0.startedAt > $1.startedAt }
+    }
+
+    func save(_ session: VanishSession) throws {
+        try put(.vanishing, id: Self.join(session.contactID, session.id), session)
+    }
+
+    func endVanishSession(_ session: VanishSession) throws {
+        let messages = try messages(with: session.contactID)
+        let ended = messages.filter { $0.vanishing?.sessionID == session.id }
+        for message in ended { try removeMessage(message.id, with: session.contactID) }
+        try records.delete(.vanishing, id: Self.join(session.contactID, session.id))
+        let received = messages.count { !$0.isOutgoing } - ended.count { !$0.isOutgoing }
+        if var contact = try contact(session.contactID), contact.unread > received {
+            contact.unread = received
+            try save(contact)
+        }
+    }
+
+    func endExpiredVanishSessions(now: Int64) throws {
+        let expired = try vanishSessions().filter { now >= $0.deadline }
+        guard !expired.isEmpty else { return }
+        try records.transaction { for session in expired { try endVanishSession(session) } }
+    }
+
+    private func vanishSessions() throws -> [VanishSession] { try values(.vanishing) }
+
     func outgoing(to contactID: String) throws -> [OutgoingRecord] { try values(.outgoing, parent: contactID) }
 
     func save(_ outgoing: OutgoingRecord, to contactID: String) throws {
@@ -112,6 +145,7 @@ final class SessionStorage {
     func removeContact(_ id: String) throws {
         try records.transaction {
             for kind in [RecordKind.message, .outgoing, .processed] { try records.deleteAll(kind, parent: id) }
+            for session in try vanishSessions(with: id) { try records.delete(.vanishing, id: Self.join(id, session.id)) }
             try records.delete(.session, id: id)
             try records.delete(.contact, id: id)
         }

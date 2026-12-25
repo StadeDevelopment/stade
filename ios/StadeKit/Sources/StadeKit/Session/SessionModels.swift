@@ -10,9 +10,17 @@ public struct SessionSettings: Codable, Equatable, Sendable {
     public static let autoLockOptions = [0, 30, 60, 300, 900, 3600, -1]
 
     public var autoLockSeconds = 0
-    var invitationsOpenUntil: Int64 = 0
+    public var allowsLocalConnections = false
+    public internal(set) var invitationsOpenUntil: Int64 = 0
 
     public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        autoLockSeconds = try values.decodeIfPresent(Int.self, forKey: .autoLockSeconds) ?? 0
+        allowsLocalConnections = try values.decodeIfPresent(Bool.self, forKey: .allowsLocalConnections) ?? false
+        invitationsOpenUntil = try values.decodeIfPresent(Int64.self, forKey: .invitationsOpenUntil) ?? 0
+    }
 }
 
 public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
@@ -28,9 +36,21 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     public let body: String
     public let timestamp: Int64
     public internal(set) var state: State
+    var vanishing: VanishMark?
+    public internal(set) var ownReaction: String?
+    public internal(set) var peerReaction: String?
 
+    public var vanishes: Bool { vanishing != nil }
+    var isOutgoingControl: Bool { isOutgoing && content.kind == .control }
     public var isOutgoing: Bool { state != .received }
     public var content: MessageBody { MessageBody(body) }
+}
+
+public struct Conversation: Equatable, Sendable {
+    public var messages = [ChatMessage]()
+    public var vanishing: VanishSession?
+
+    public init() {}
 }
 
 public struct ChatSummary: Equatable, Hashable, Identifiable, Sendable {
@@ -38,6 +58,7 @@ public struct ChatSummary: Equatable, Hashable, Identifiable, Sendable {
     public let nickname: String
     public let isVerified: Bool
     public let hasSession: Bool
+    public let isConnected: Bool
     public let unread: Int
     public let preview: MessagePreview?
     public let lastActivity: Int64
@@ -54,7 +75,9 @@ public struct ContactDetail: Equatable, Sendable {
     public let nickname: String
     public let isVerified: Bool
     public let hasSession: Bool
+    public let isConnected: Bool
     public let addressCount: Int
+    public let localAddress: LocalAddress?
     public let safetyNumber: String
 }
 
@@ -90,6 +113,7 @@ public enum MessageFailure: Error, Equatable, Sendable {
     case reserved
     case tooLong
     case unknownContact
+    case unknownMessage
 }
 
 struct IdentityRecord: Codable {

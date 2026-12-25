@@ -375,11 +375,4 @@ struct ConversationTests {
         #expect(AddressSharing.shareable(own, with: "lan://192.0.2.2:5901") == ["tor://a.onion:5901", "lan://192.0.2.1:5901"])
         #expect(AddressSharing.merged(["tor://x", "lan://old"], fresh: ["lan://new", "tor://x"]) == ["tor://x", "lan://new"])
     }
-
-    @Test func theShippedTransportReportsThatItCannotConnect() async {
-        let transport = UnavailableTransport()
-        #expect(await transport.status == .unavailable)
-        #expect(await transport.addresses().isEmpty)
-        await #expect(throws: ProtocolFailure.sessionUnavailable) { try await transport.connect(to: "tor://a.onion:5901") }
-    }
 }

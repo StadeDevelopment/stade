@@ -16,6 +16,7 @@ enum RecordKind: Int64, CaseIterable, Sendable {
     case message = 5
     case outgoing = 6
     case processed = 7
+    case vanishing = 8
 }
 
 final class RecordStore {

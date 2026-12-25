@@ -8,21 +8,31 @@ public protocol PeerConnection: Sendable {
     func close() async
 }
 
-public enum TransportStatus: Equatable, Sendable {
-    case unavailable
-    case connecting
-    case ready
-}
-
 public protocol Transport: Sendable {
-    var status: TransportStatus { get async }
+    func start() async throws -> AsyncStream<any PeerConnection>
+    func stop() async
     func addresses() async -> [String]
     func connect(to address: String) async throws -> any PeerConnection
 }
 
-public struct UnavailableTransport: Transport {
-    public init() {}
-    public var status: TransportStatus { .unavailable }
-    public func addresses() async -> [String] { [] }
-    public func connect(to address: String) async throws -> any PeerConnection { throw ProtocolFailure.sessionUnavailable }
+public enum TransportFailure: Error, Equatable, Sendable {
+    case invalidAddress
+    case unreachable
+    case permissionDenied
+    case noFreePort
+}
+
+func withDeadline<Value: Sendable>(
+    _ limit: Duration, _ operation: @escaping @Sendable () async throws -> Value
+) async throws -> Value {
+    try await withThrowingTaskGroup(of: Value.self) { group in
+        group.addTask(operation: operation)
+        group.addTask {
+            try await Task.sleep(for: limit)
+            throw ProtocolFailure.timedOut
+        }
+        defer { group.cancelAll() }
+        guard let value = try await group.next() else { throw ProtocolFailure.closed }
+        return value
+    }
 }

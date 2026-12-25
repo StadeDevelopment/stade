@@ -140,27 +140,13 @@ public struct HandshakeNegotiator: Sendable {
 
     private func send(_ record: WireRecord, over connection: any PeerConnection) async throws {
         let frame = try record.encoded()
-        try await withLimit { try await connection.send(frame) }
+        try await withDeadline(stepLimit) { try await connection.send(frame) }
     }
 
     private func receive(_ type: RecordType, over connection: any PeerConnection) async throws -> Data {
-        guard let frame = try await withLimit({ try await connection.receive() }) else { throw ProtocolFailure.closed }
+        guard let frame = try await withDeadline(stepLimit, { try await connection.receive() }) else { throw ProtocolFailure.closed }
         guard let record = WireRecord(frame: frame), record.type == type else { throw ProtocolFailure.unexpectedRecord }
         return record.payload
-    }
-
-    private func withLimit<Value: Sendable>(_ operation: @escaping @Sendable () async throws -> Value) async throws -> Value {
-        let limit = stepLimit
-        return try await withThrowingTaskGroup(of: Value.self) { group in
-            group.addTask(operation: operation)
-            group.addTask {
-                try await Task.sleep(for: limit)
-                throw ProtocolFailure.timedOut
-            }
-            defer { group.cancelAll() }
-            guard let value = try await group.next() else { throw ProtocolFailure.closed }
-            return value
-        }
     }
 }
 
