@@ -11,7 +11,24 @@ permissions:
 
 jobs:
   build-macos-package:
-    runs-on: macos-latest
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: Apple Silicon
+            tasks: ":composeApp:packageDmg"
+            installer: Stade
+            artifact: stade-dmg
+            report: stade-macos-core-release-report
+          - os: macos-15-intel
+            label: Intel
+            tasks: ":composeApp:desktopTest :composeApp:packageDmg"
+            installer: Stade-Intel
+            artifact: stade-intel-dmg
+            report: stade-macos-intel-core-release-report
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -45,7 +62,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Dmg package
-        run: ./gradlew :composeApp:packageDmg --stacktrace -PstadeCoreDesktop=true -PstadeCoreSdkDir="$GITHUB_WORKSPACE/stade-core/target" -PstadeOpusNativeDir="$GITHUB_WORKSPACE/native/opus/prebuilt"
+        run: ./gradlew ${{ matrix.tasks }} --stacktrace -PstadeCoreDesktop=true -PstadeCoreSdkDir="$GITHUB_WORKSPACE/stade-core/target" -PstadeOpusNativeDir="$GITHUB_WORKSPACE/native/opus/prebuilt"
 
       - name: Verify package
         run: |
@@ -64,7 +81,7 @@ jobs:
             refs/tags/*)
               VERSION="${GITHUB_REF#refs/tags/}"
               VERSION="${VERSION#v}"
-              RENAMED="$(dirname "$DMG_FILE")/Stade-$VERSION.dmg"
+              RENAMED="$(dirname "$DMG_FILE")/${{ matrix.installer }}-$VERSION.dmg"
               if [ "$DMG_FILE" != "$RENAMED" ]; then
                 mv "$DMG_FILE" "$RENAMED"
                 DMG_FILE="$RENAMED"
@@ -79,17 +96,27 @@ jobs:
         shell: bash
         run: python3 .github/scripts/core_release_gate.py packages stade build/core-release/core.json build/core-release/packages.json "$DMG_FILE"
 
+      - name: Check the Intel package natives, Tor, signatures and profile
+        if: matrix.installer == 'Stade-Intel'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p intel-mount
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint intel-mount "$DMG_FILE"
+          trap 'hdiutil detach intel-mount -quiet || true' EXIT
+          python3 .github/scripts/check_macos_intel_package.py intel-mount/Stade.app . build/core-release/intel-package.json
+
       - name: Upload Core release report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stade-macos-core-release-report
+          name: ${{ matrix.report }}
           path: build/core-release/
           if-no-files-found: ignore
 
       - name: Upload Dmg package
         uses: actions/upload-artifact@v4
         with:
-          name: stade-dmg
+          name: ${{ matrix.artifact }}
           path: ${{ env.DMG_FILE }}
           if-no-files-found: error
