@@ -3,6 +3,7 @@ package dev.stade.contact
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
+import dev.stade.chat.forgetChat
 import dev.stade.crypto.CryptoApi
 import dev.stade.db.StadeDb
 import dev.stade.identity.LocalIdentity
@@ -168,6 +169,7 @@ class ContactManager(
 
     fun purge(contactId: String) {
         db.transaction {
+            db.forgetChat(contactId)
             db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
@@ -179,6 +181,7 @@ class ContactManager(
 
     fun removeFromView(contactId: String) {
         db.transaction {
+            db.forgetChat(contactId)
             db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)

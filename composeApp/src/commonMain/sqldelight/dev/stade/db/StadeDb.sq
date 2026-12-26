@@ -557,6 +557,9 @@ SELECT * FROM MessageReaction WHERE messageId IN (SELECT id FROM GroupMessage WH
 selectReactionsForMessage:
 SELECT * FROM MessageReaction WHERE messageId = ?;
 
+deleteReactionsForContact:
+DELETE FROM MessageReaction WHERE messageId IN (SELECT id FROM Message WHERE contactId = ?);
+
 deleteReactionsForMessage:
 DELETE FROM MessageReaction WHERE messageId = ?;
 
@@ -853,6 +856,9 @@ DELETE FROM ScheduledMessage WHERE id = ?;
 
 deleteScheduledForContact:
 DELETE FROM ScheduledMessage WHERE contactId = ?;
+deleteVanishSessionsForContact:
+DELETE FROM VanishSession WHERE contactId = ?;
+
 
 wipeScheduledMessages:
 DELETE FROM ScheduledMessage;

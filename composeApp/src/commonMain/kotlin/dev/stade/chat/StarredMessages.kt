@@ -75,6 +75,14 @@ class StarredMessages(private val db: StadeDb) {
         }
     }
 
+    fun unstarChat(ownerId: String, scope: StarScope, chatId: String) {
+        val prefix = "star.$ownerId."
+        db.stadeDbQueries.selectKvPrefixed("$prefix%").executeAsList().forEach { row ->
+            val star = parse(row.key.removePrefix(prefix), row.value_)
+            if (star?.scope == scope && star.chatId == chatId) db.stadeDbQueries.deleteKv(row.key)
+        }
+    }
+
     private fun parse(messageId: String, value: ByteArray): StarredRef? {
         val parts = runCatching { value.decodeToString().split(SEP) }.getOrNull() ?: return null
         if (parts.size < 3) return null
