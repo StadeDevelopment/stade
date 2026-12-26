@@ -242,7 +242,7 @@ class SessionAgreementTest {
         keeper.engine.invitesOpenProvider = { true }
         val wire = wire(readder, keeper)
         val transit = Gate()
-        val slow = HeldReceiver(wire.listener) { if (it == RecordType.ACK) transit.pass() }
+        val slow = HeldReceiver(wire.listener) { if (it == RecordType.ACK || it == RecordType.PING) transit.pass() }
         val old = keys(keeper, readder).rootKey
         lab.scope.launch { runCatching { readder.engine.handleConnection(readder.identity, wire.dialer, outbound = true) } }
         lab.scope.launch { runCatching { keeper.engine.handleConnection(keeper.identity, slow) } }
@@ -263,7 +263,7 @@ class SessionAgreementTest {
         keeper.engine.invitesOpenProvider = { true }
         val wire = wire(readder, keeper)
         val transit = Gate()
-        val slow = HeldReceiver(wire.listener) { if (it == RecordType.ACK) transit.pass() }
+        val slow = HeldReceiver(wire.listener) { if (it == RecordType.ACK || it == RecordType.PING) transit.pass() }
         val old = keys(keeper, readder).rootKey
         lab.scope.launch { runCatching { readder.engine.handleConnection(readder.identity, wire.dialer, outbound = true) } }
         lab.scope.launch { runCatching { keeper.engine.handleConnection(keeper.identity, slow) } }

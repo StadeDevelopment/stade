@@ -1539,7 +1539,7 @@ class SyncEngine(
                         _events.tryEmit(SyncEvent.StadiumContactReleased(contact.id, forget = farewellForget))
                     }
                 }
-                RecordType.PING -> { }
+                RecordType.PING -> if (provenSerial == UNPROVEN_SERIAL) acceptProof()
                 RecordType.BYE -> { runCancellable { connection.close() } }
                 else -> { }
             }
