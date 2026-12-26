@@ -9,6 +9,7 @@ struct RadarScreen<Own: View>: View {
     @State private var message: String?
     @State private var showsIntro: Bool
     @State private var adding = false
+    @State private var isVisible = false
 
     let controller: RadarController
     let topClearance: CGFloat
@@ -44,11 +45,17 @@ struct RadarScreen<Own: View>: View {
             dialogs
         }
         .sheet(isPresented: $showsSettings) { RadarSettingsSheet(isInvisible: $isInvisible) }
-        .onAppear { if UIApplication.shared.applicationState != .background { controller.attach(broadcasting: broadcasts) } }
-        .onDisappear { controller.detach() }
+        .onAppear {
+            isVisible = true
+            if UIApplication.shared.applicationState != .background { controller.attach(broadcasting: broadcasts) }
+        }
+        .onDisappear {
+            isVisible = false
+            controller.detach()
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in controller.detach() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            controller.attach(broadcasting: broadcasts)
+            if isVisible { controller.attach(broadcasting: broadcasts) }
         }
         .onChange(of: broadcasts) { _, broadcasts in controller.setBroadcasting(broadcasts) }
         .onChange(of: controller.problem) { _, problem in

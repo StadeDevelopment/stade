@@ -68,8 +68,41 @@ struct Snapshotter {
 }
 
 @MainActor
+@Observable
+private final class RadarPlace {
+    var tab = 0
+    var path = [Int]()
+}
+
+private struct RadarPlaces<Screen: View>: View {
+    @Bindable var place: RadarPlace
+    let screen: Screen
+
+    var body: some View {
+        TabView(selection: $place.tab) {
+            NavigationStack(path: $place.path) {
+                screen.navigationDestination(for: Int.self) { _ in Text(verbatim: "covered") }
+            }
+            .tabItem { Text(verbatim: "Radar") }
+            .tag(0)
+            Text(verbatim: "other").tabItem { Text(verbatim: "Other") }.tag(1)
+        }
+    }
+}
+
+@MainActor
 @Suite(.serialized)
 struct RadarScreenTests {
+    private func tell(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: UIApplication.shared) }
+
+    private func reaches(_ condition: () -> Bool) async throws -> Bool {
+        for _ in 0..<300 {
+            if condition() { return true }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+
     private func screen(_ controller: RadarController, showsIntro: Bool = false, locale: AppLocale = .english) -> some View {
         RadarScreen(
             controller: controller, isInvisible: .constant(false), suppressesIntro: .constant(!showsIntro),
@@ -98,6 +131,30 @@ struct RadarScreenTests {
         shown.close()
         controller.detach()
         #expect(!radio.isScanning && !radio.isBroadcasting)
+    }
+
+    @Test(arguments: [false, true]) func aHiddenScreenStaysQuietWhenTheAppReturns(pushed: Bool) async throws {
+        let radio = QuietRadio(.scanning)
+        let controller = RadarController(radio: radio, directory: EmptyDirectory())
+        let place = RadarPlace()
+        let shown = try Snapshotter(RadarPlaces(place: place, screen: screen(controller)))
+        defer {
+            shown.close()
+            controller.detach()
+        }
+        #expect(try await reaches { radio.isScanning && radio.isBroadcasting })
+        tell(UIApplication.didEnterBackgroundNotification)
+        #expect(!radio.isScanning && !radio.isBroadcasting)
+        tell(UIApplication.willEnterForegroundNotification)
+        #expect(radio.isScanning && radio.isBroadcasting)
+        if pushed { place.path = [1] } else { place.tab = 1 }
+        #expect(try await reaches { !radio.isScanning && !radio.isBroadcasting })
+        try await Task.sleep(for: .seconds(1))
+        tell(UIApplication.didEnterBackgroundNotification)
+        tell(UIApplication.willEnterForegroundNotification)
+        #expect(!radio.isScanning && !radio.isBroadcasting)
+        if pushed { place.path = [] } else { place.tab = 0 }
+        #expect(try await reaches { radio.isScanning && radio.isBroadcasting })
     }
 
     @Test func theIntroKeepsTheDeviceQuiet() async throws {
