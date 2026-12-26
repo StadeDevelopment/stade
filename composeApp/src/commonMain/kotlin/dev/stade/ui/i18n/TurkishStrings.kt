@@ -503,6 +503,7 @@ object TurkishStrings : AppStrings() {
     override val photoMessage = "📷 Fotoğraf"
     override val photoSendFailed = "Fotoğraf yüklenemedi"
     override val photoTooBig = "Fotoğraf çok büyük (maks. 1.8 MB)"
+    override val hiddenDetailsNotRemoved = "Eklenmedi: bu dosyadaki konum ve diğer gizli bilgiler silinemedi"
     override val tapToViewPhoto = "Görüntülemek için dokun"
     override val closePhoto = "Kapat"
     override val removeAttachment = "Kaldır"

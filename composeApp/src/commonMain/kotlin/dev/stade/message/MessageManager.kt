@@ -125,6 +125,12 @@ class MessageManager(private val db: StadeDb, private val crypto: CryptoApi) {
         db.stadeDbQueries.forgetProcessedEnvelope(messageId, contactId)
     }
 
+    fun isHandedOver(messageId: String): Boolean {
+        val message = db.stadeDbQueries.messageById(messageId).executeAsOneOrNull() ?: return false
+        return message.delivered == 1L ||
+            db.stadeDbQueries.outboxHoldsMessage(message.contactId, messageId).executeAsOne() > 0L
+    }
+
     fun newId(): String = Encoding.toHex(crypto.randomBytes(16))
 
     fun markRead(contactId: String) {
@@ -136,8 +142,7 @@ class MessageManager(private val db: StadeDb, private val crypto: CryptoApi) {
         db.stadeDbQueries.deleteOutboxForContactMessage(messageId, contactId)
     }
 
-    fun saveOutgoing(contactId: String, body: String, timestamp: Long, vanishSessionId: String? = null): Message {
-        val id = Encoding.toHex(crypto.randomBytes(16))
+    fun saveOutgoing(contactId: String, body: String, timestamp: Long, vanishSessionId: String? = null, id: String = newId()): Message {
         val ts = monotonicTimestamp(contactId, timestamp)
         db.stadeDbQueries.insertMessage(id, contactId, "OUT", body, ts, 0, 1, vanishSessionId)
         return Message(id, contactId, MessageDirection.OUT, body, ts, false, true, vanishSessionId)

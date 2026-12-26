@@ -52,14 +52,10 @@ actual suspend fun fetchLinkPreview(url: String, container: AppContainer): LinkP
     }
 }
 
-private val TITLE_TAG = Regex("""<title[^>]*>([^<]*)</title>""", RegexOption.IGNORE_CASE)
-private val OG_TITLE = Regex("""<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
-private val OG_DESCRIPTION = Regex("""<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
-
-private fun parsePreview(url: String, html: String): LinkPreview? {
-    val title = (OG_TITLE.find(html)?.groupValues?.get(1) ?: TITLE_TAG.find(html)?.groupValues?.get(1))
-        ?.trim()?.take(200)
+internal fun parsePreview(url: String, html: String): LinkPreview? {
+    val markup = PageMarkup(html)
+    val title = (markup.meta("og:title") ?: markup.title())?.trim()?.take(200)
     if (title.isNullOrEmpty()) return null
-    val description = OG_DESCRIPTION.find(html)?.groupValues?.get(1)?.trim()?.take(300) ?: ""
+    val description = markup.meta("og:description")?.trim()?.take(300) ?: ""
     return LinkPreview(url, title, description)
 }

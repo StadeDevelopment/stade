@@ -107,6 +107,8 @@ import dev.stade.audio.rememberAudioPlayer
 import dev.stade.audio.rememberAudioRecorder
 import dev.stade.identity.LocalIdentity
 import dev.stade.media.MediaEditorDialog
+import dev.stade.media.MediaRejection
+import dev.stade.media.stickerWithoutMetadata
 import dev.stade.message.MAX_ATTACHMENT_BYTES
 import dev.stade.message.MessageType
 import dev.stade.message.previewBody
@@ -304,6 +306,12 @@ fun StadiumScreen(
             } else {
                 notify(strings.videoTooBig, StadiumBannerKind.Error)
             }
+        },
+        onRejected = { rejection ->
+            notify(
+                if (rejection == MediaRejection.VideoTooLarge) strings.videoTooBig else strings.hiddenDetailsNotRemoved,
+                StadiumBannerKind.Error
+            )
         }
     )
 
@@ -484,6 +492,10 @@ fun StadiumScreen(
             onCancel = { showStickerMaker = false },
             onTooLarge = {
                 notify(strings.stickerGifTooLarge, StadiumBannerKind.Error)
+                showStickerMaker = false
+            },
+            onHiddenDetails = {
+                notify(strings.hiddenDetailsNotRemoved, StadiumBannerKind.Error)
                 showStickerMaker = false
             }
         )
@@ -938,7 +950,9 @@ fun StadiumScreen(
                                     packs = stickerPacks,
                                     onDismiss = { showEmojiDrawer = false },
                                     onSend = { bytes ->
-                                        scope.launch { container.stadiumChat.postSticker(owner, emojiStadium, bytes) }
+                                        val clean = stickerWithoutMetadata(bytes)
+                                        if (clean == null) notify(strings.hiddenDetailsNotRemoved, StadiumBannerKind.Error)
+                                        else scope.launch { container.stadiumChat.postSticker(owner, emojiStadium, clean) }
                                     },
                                     onCreateSticker = {
                                         showEmojiDrawer = false

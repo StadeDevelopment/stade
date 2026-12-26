@@ -381,6 +381,7 @@
   "photoMessage": "📷 صورة",
   "photoSendFailed": "تعذّر تحميل الصورة",
   "photoTooBig": "الصورة كبيرة جدًا (الحد الأقصى 1.8 ميغابايت)",
+  "hiddenDetailsNotRemoved": "لم يُرفق: تعذّرت إزالة الموقع والمعلومات المخفية الأخرى من هذا الملف",
   "tapToViewPhoto": "اضغط للعرض",
   "closePhoto": "إغلاق",
   "removeAttachment": "إزالة",

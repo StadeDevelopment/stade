@@ -16,3 +16,5 @@ actual fun clearMediaCaches() {
         runCatching { File(tmp, name).deleteRecursively() }
     }
 }
+
+actual fun clearCopiedPictures() = Unit

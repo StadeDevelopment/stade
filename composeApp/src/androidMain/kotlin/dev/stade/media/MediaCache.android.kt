@@ -16,4 +16,9 @@ actual fun clearMediaCaches() {
     MEDIA_CACHE_DIRS.forEach { name ->
         runCatching { File(context.cacheDir, name).deleteRecursively() }
     }
+    runCatching { removeCopiedPictures(context.cacheDir, System.currentTimeMillis() - COPIED_PICTURE_LIFETIME_MS) }
+}
+
+actual fun clearCopiedPictures() {
+    runCatching { removeCopiedPictures(StadeApplication.instance.cacheDir) }
 }

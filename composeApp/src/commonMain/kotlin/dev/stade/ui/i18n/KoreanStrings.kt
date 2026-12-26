@@ -486,6 +486,7 @@ object KoreanStrings : AppStrings() {
     override val photoMessage = "📷 사진"
     override val photoSendFailed = "사진을 불러오지 못했습니다"
     override val photoTooBig = "사진이 너무 큽니다 (최대 1.8MB)"
+    override val hiddenDetailsNotRemoved = "첨부하지 않음: 이 파일의 위치 및 기타 숨겨진 정보를 제거할 수 없습니다"
     override val tapToViewPhoto = "눌러서 보기"
     override val closePhoto = "닫기"
     override val removeAttachment = "제거"

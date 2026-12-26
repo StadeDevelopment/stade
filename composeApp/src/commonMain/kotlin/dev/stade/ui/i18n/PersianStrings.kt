@@ -486,6 +486,7 @@ object PersianStrings : AppStrings() {
     override val photoMessage = "📷 عکس"
     override val photoSendFailed = "عکس بارگذاری نشد"
     override val photoTooBig = "عکس خیلی بزرگ است (حداکثر ۱٫۸ مگابایت)"
+    override val hiddenDetailsNotRemoved = "پیوست نشد: موقعیت مکانی و سایر اطلاعات پنهان این فایل حذف نشد"
     override val tapToViewPhoto = "برای دیدن ضربه بزنید"
     override val closePhoto = "بستن"
     override val removeAttachment = "حذف"

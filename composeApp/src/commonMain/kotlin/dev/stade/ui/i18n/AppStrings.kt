@@ -439,6 +439,7 @@ abstract class AppStrings {
     abstract val photoMessage: String
     abstract val photoSendFailed: String
     abstract val photoTooBig: String
+    abstract val hiddenDetailsNotRemoved: String
     abstract val tapToViewPhoto: String
     abstract val closePhoto: String
     abstract val removeAttachment: String

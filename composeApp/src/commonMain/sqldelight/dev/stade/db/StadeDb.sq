@@ -571,6 +571,9 @@ SELECT * FROM MessageReaction WHERE messageId IN (SELECT id FROM GroupMessage WH
 selectReactionsForMessage:
 SELECT * FROM MessageReaction WHERE messageId = ?;
 
+deleteReactionsForContact:
+DELETE FROM MessageReaction WHERE messageId IN (SELECT id FROM Message WHERE contactId = ?);
+
 deleteReactionsForMessage:
 DELETE FROM MessageReaction WHERE messageId = ?;
 
@@ -578,54 +581,80 @@ wipeReactions:
 DELETE FROM MessageReaction;
 
 searchMessages:
-SELECT Message.*, Contact.nickname AS contactNickname FROM Message
-JOIN Contact ON Contact.id = Message.contactId
-WHERE Message.contactId IN (SELECT id FROM Contact WHERE ownerId = :ownerId)
-AND Message.body LIKE '%' || :query || '%'
-AND Message.body NOT LIKE 'STADE_IMG_V1:%' AND Message.body NOT LIKE 'STADE_VOI_V1:%'
-AND Message.body NOT LIKE 'STADE_VID_V1:%' AND Message.body NOT LIKE 'STADE_STK_V1:%'
-ORDER BY Message.timestamp DESC LIMIT :resultLimit;
+SELECT found.id, found.contactId, found.body, found.timestamp, found.contactNickname FROM (
+  SELECT Message.id, Message.contactId, Message.body, Message.timestamp, Contact.nickname AS contactNickname,
+    CASE WHEN substr(Message.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(Message.body, 14, 12), ':') > 1
+    THEN substr(Message.body, 14 + instr(substr(Message.body, 14, 12), ':')
+      + CAST(substr(Message.body, 14, instr(substr(Message.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE Message.body END AS content
+  FROM Message JOIN Contact ON Contact.id = Message.contactId WHERE Contact.ownerId = :ownerId
+) AS found
+WHERE substr(found.content, 1, 13) NOT IN ('STADE_IMG_V1:', 'STADE_VOI_V1:', 'STADE_VID_V1:', 'STADE_STK_V1:')
+AND instr(lower(found.content), lower(:query)) > 0
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 typedMessagesInChat:
-SELECT Message.id FROM Message
-WHERE Message.contactId = :contactId
-AND (Message.body LIKE :firstPrefix || '%' OR Message.body LIKE :secondPrefix || '%'
-  OR Message.body LIKE 'STADE_RPL_V1:%' || :firstPrefix || '%'
-  OR Message.body LIKE 'STADE_RPL_V1:%' || :secondPrefix || '%')
-ORDER BY Message.timestamp DESC LIMIT :resultLimit;
+SELECT found.id FROM (
+  SELECT Message.id, Message.timestamp,
+    CASE WHEN substr(Message.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(Message.body, 14, 12), ':') > 1
+    THEN substr(Message.body, 14 + instr(substr(Message.body, 14, 12), ':')
+      + CAST(substr(Message.body, 14, instr(substr(Message.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE Message.body END AS content
+  FROM Message WHERE Message.contactId = :contactId
+) AS found
+WHERE substr(found.content, 1, 13) IN (:firstPrefix, :secondPrefix)
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 searchMessagesInChat:
-SELECT Message.id FROM Message
-WHERE Message.contactId = :contactId
-AND Message.body LIKE '%' || :query || '%'
-AND Message.body NOT LIKE 'STADE_IMG_V1:%' AND Message.body NOT LIKE 'STADE_VOI_V1:%'
-AND Message.body NOT LIKE 'STADE_VID_V1:%' AND Message.body NOT LIKE 'STADE_STK_V1:%'
-ORDER BY Message.timestamp DESC LIMIT :resultLimit;
+SELECT found.id FROM (
+  SELECT Message.id, Message.timestamp,
+    CASE WHEN substr(Message.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(Message.body, 14, 12), ':') > 1
+    THEN substr(Message.body, 14 + instr(substr(Message.body, 14, 12), ':')
+      + CAST(substr(Message.body, 14, instr(substr(Message.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE Message.body END AS content
+  FROM Message WHERE Message.contactId = :contactId
+) AS found
+WHERE substr(found.content, 1, 13) NOT IN ('STADE_IMG_V1:', 'STADE_VOI_V1:', 'STADE_VID_V1:', 'STADE_STK_V1:')
+AND instr(lower(found.content), lower(:query)) > 0
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 searchGroupMessages:
-SELECT GroupMessage.*, StadeGroup.name AS groupName FROM GroupMessage
-JOIN StadeGroup ON StadeGroup.id = GroupMessage.groupId
-WHERE StadeGroup.ownerId = :ownerId
-AND GroupMessage.body LIKE '%' || :query || '%'
-AND GroupMessage.body NOT LIKE 'STADE_IMG_V1:%' AND GroupMessage.body NOT LIKE 'STADE_VOI_V1:%'
-AND GroupMessage.body NOT LIKE 'STADE_VID_V1:%' AND GroupMessage.body NOT LIKE 'STADE_STK_V1:%'
-ORDER BY GroupMessage.timestamp DESC LIMIT :resultLimit;
+SELECT found.id, found.groupId, found.body, found.timestamp, found.groupName FROM (
+  SELECT GroupMessage.id, GroupMessage.groupId, GroupMessage.body, GroupMessage.timestamp, StadeGroup.name AS groupName,
+    CASE WHEN substr(GroupMessage.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(GroupMessage.body, 14, 12), ':') > 1
+    THEN substr(GroupMessage.body, 14 + instr(substr(GroupMessage.body, 14, 12), ':')
+      + CAST(substr(GroupMessage.body, 14, instr(substr(GroupMessage.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE GroupMessage.body END AS content
+  FROM GroupMessage JOIN StadeGroup ON StadeGroup.id = GroupMessage.groupId WHERE StadeGroup.ownerId = :ownerId
+) AS found
+WHERE substr(found.content, 1, 13) NOT IN ('STADE_IMG_V1:', 'STADE_VOI_V1:', 'STADE_VID_V1:', 'STADE_STK_V1:')
+AND instr(lower(found.content), lower(:query)) > 0
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 typedGroupMessagesInChat:
-SELECT GroupMessage.id FROM GroupMessage
-WHERE GroupMessage.groupId = :groupId
-AND (GroupMessage.body LIKE :firstPrefix || '%' OR GroupMessage.body LIKE :secondPrefix || '%'
-  OR GroupMessage.body LIKE 'STADE_RPL_V1:%' || :firstPrefix || '%'
-  OR GroupMessage.body LIKE 'STADE_RPL_V1:%' || :secondPrefix || '%')
-ORDER BY GroupMessage.timestamp DESC LIMIT :resultLimit;
+SELECT found.id FROM (
+  SELECT GroupMessage.id, GroupMessage.timestamp,
+    CASE WHEN substr(GroupMessage.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(GroupMessage.body, 14, 12), ':') > 1
+    THEN substr(GroupMessage.body, 14 + instr(substr(GroupMessage.body, 14, 12), ':')
+      + CAST(substr(GroupMessage.body, 14, instr(substr(GroupMessage.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE GroupMessage.body END AS content
+  FROM GroupMessage WHERE GroupMessage.groupId = :groupId
+) AS found
+WHERE substr(found.content, 1, 13) IN (:firstPrefix, :secondPrefix)
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 searchGroupMessagesInChat:
-SELECT GroupMessage.id FROM GroupMessage
-WHERE GroupMessage.groupId = :groupId
-AND GroupMessage.body LIKE '%' || :query || '%'
-AND GroupMessage.body NOT LIKE 'STADE_IMG_V1:%' AND GroupMessage.body NOT LIKE 'STADE_VOI_V1:%'
-AND GroupMessage.body NOT LIKE 'STADE_VID_V1:%' AND GroupMessage.body NOT LIKE 'STADE_STK_V1:%'
-ORDER BY GroupMessage.timestamp DESC LIMIT :resultLimit;
+SELECT found.id FROM (
+  SELECT GroupMessage.id, GroupMessage.timestamp,
+    CASE WHEN substr(GroupMessage.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(GroupMessage.body, 14, 12), ':') > 1
+    THEN substr(GroupMessage.body, 14 + instr(substr(GroupMessage.body, 14, 12), ':')
+      + CAST(substr(GroupMessage.body, 14, instr(substr(GroupMessage.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE GroupMessage.body END AS content
+  FROM GroupMessage WHERE GroupMessage.groupId = :groupId
+) AS found
+WHERE substr(found.content, 1, 13) NOT IN ('STADE_IMG_V1:', 'STADE_VOI_V1:', 'STADE_VID_V1:', 'STADE_STK_V1:')
+AND instr(lower(found.content), lower(:query)) > 0
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 CREATE TABLE Stadium (
     id TEXT NOT NULL PRIMARY KEY,
@@ -727,29 +756,42 @@ wipeStadiumMessages:
 DELETE FROM StadiumMessage;
 
 searchStadiumMessages:
-SELECT StadiumMessage.*, Stadium.name AS stadiumName FROM StadiumMessage
-JOIN Stadium ON Stadium.id = StadiumMessage.stadiumId
-WHERE Stadium.ownerId = :ownerId
-AND StadiumMessage.body LIKE '%' || :query || '%'
-AND StadiumMessage.body NOT LIKE 'STADE_IMG_V1:%' AND StadiumMessage.body NOT LIKE 'STADE_VOI_V1:%'
-AND StadiumMessage.body NOT LIKE 'STADE_VID_V1:%' AND StadiumMessage.body NOT LIKE 'STADE_STK_V1:%'
-ORDER BY StadiumMessage.timestamp DESC LIMIT :resultLimit;
+SELECT found.id, found.stadiumId, found.body, found.timestamp, found.stadiumName FROM (
+  SELECT StadiumMessage.id, StadiumMessage.stadiumId, StadiumMessage.body, StadiumMessage.timestamp, Stadium.name AS stadiumName,
+    CASE WHEN substr(StadiumMessage.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(StadiumMessage.body, 14, 12), ':') > 1
+    THEN substr(StadiumMessage.body, 14 + instr(substr(StadiumMessage.body, 14, 12), ':')
+      + CAST(substr(StadiumMessage.body, 14, instr(substr(StadiumMessage.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE StadiumMessage.body END AS content
+  FROM StadiumMessage JOIN Stadium ON Stadium.id = StadiumMessage.stadiumId WHERE Stadium.ownerId = :ownerId
+) AS found
+WHERE substr(found.content, 1, 13) NOT IN ('STADE_IMG_V1:', 'STADE_VOI_V1:', 'STADE_VID_V1:', 'STADE_STK_V1:')
+AND instr(lower(found.content), lower(:query)) > 0
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 typedStadiumMessagesInChat:
-SELECT StadiumMessage.id FROM StadiumMessage
-WHERE StadiumMessage.stadiumId = :stadiumId
-AND (StadiumMessage.body LIKE :firstPrefix || '%' OR StadiumMessage.body LIKE :secondPrefix || '%'
-  OR StadiumMessage.body LIKE 'STADE_RPL_V1:%' || :firstPrefix || '%'
-  OR StadiumMessage.body LIKE 'STADE_RPL_V1:%' || :secondPrefix || '%')
-ORDER BY StadiumMessage.timestamp DESC LIMIT :resultLimit;
+SELECT found.id FROM (
+  SELECT StadiumMessage.id, StadiumMessage.timestamp,
+    CASE WHEN substr(StadiumMessage.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(StadiumMessage.body, 14, 12), ':') > 1
+    THEN substr(StadiumMessage.body, 14 + instr(substr(StadiumMessage.body, 14, 12), ':')
+      + CAST(substr(StadiumMessage.body, 14, instr(substr(StadiumMessage.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE StadiumMessage.body END AS content
+  FROM StadiumMessage WHERE StadiumMessage.stadiumId = :stadiumId
+) AS found
+WHERE substr(found.content, 1, 13) IN (:firstPrefix, :secondPrefix)
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 searchStadiumMessagesInChat:
-SELECT StadiumMessage.id FROM StadiumMessage
-WHERE StadiumMessage.stadiumId = :stadiumId
-AND StadiumMessage.body LIKE '%' || :query || '%'
-AND StadiumMessage.body NOT LIKE 'STADE_IMG_V1:%' AND StadiumMessage.body NOT LIKE 'STADE_VOI_V1:%'
-AND StadiumMessage.body NOT LIKE 'STADE_VID_V1:%' AND StadiumMessage.body NOT LIKE 'STADE_STK_V1:%'
-ORDER BY StadiumMessage.timestamp DESC LIMIT :resultLimit;
+SELECT found.id FROM (
+  SELECT StadiumMessage.id, StadiumMessage.timestamp,
+    CASE WHEN substr(StadiumMessage.body, 1, 13) = 'STADE_RPL_V1:' AND instr(substr(StadiumMessage.body, 14, 12), ':') > 1
+    THEN substr(StadiumMessage.body, 14 + instr(substr(StadiumMessage.body, 14, 12), ':')
+      + CAST(substr(StadiumMessage.body, 14, instr(substr(StadiumMessage.body, 14, 12), ':') - 1) AS INTEGER))
+    ELSE StadiumMessage.body END AS content
+  FROM StadiumMessage WHERE StadiumMessage.stadiumId = :stadiumId
+) AS found
+WHERE substr(found.content, 1, 13) NOT IN ('STADE_IMG_V1:', 'STADE_VOI_V1:', 'STADE_VID_V1:', 'STADE_STK_V1:')
+AND instr(lower(found.content), lower(:query)) > 0
+ORDER BY found.timestamp DESC LIMIT :resultLimit;
 
 CREATE TABLE Sticker (
     id TEXT NOT NULL PRIMARY KEY,
@@ -827,6 +869,9 @@ SELECT * FROM VanishSession WHERE contactId = ? ORDER BY startedAt DESC;
 
 selectAllActiveVanishSessions:
 SELECT * FROM VanishSession;
+
+deleteVanishSessionsForContact:
+DELETE FROM VanishSession WHERE contactId = ?;
 
 deleteVanishSession:
 DELETE FROM VanishSession WHERE sessionId = ?;

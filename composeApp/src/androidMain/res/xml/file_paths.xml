@@ -2,4 +2,5 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="videos" path="videos/" />
     <cache-path name="shared" path="shared/" />
+    <cache-path name="clipboard" path="clipboard/" />
 </paths>

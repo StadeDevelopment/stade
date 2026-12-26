@@ -381,6 +381,7 @@
   "photoMessage": "📷 Photo",
   "photoSendFailed": "Failed to load photo",
   "photoTooBig": "Photo is too large (max 1.8 MB)",
+  "hiddenDetailsNotRemoved": "Not attached: the location and other hidden details in this file could not be removed",
   "tapToViewPhoto": "Tap to view",
   "closePhoto": "Close",
   "removeAttachment": "Remove",

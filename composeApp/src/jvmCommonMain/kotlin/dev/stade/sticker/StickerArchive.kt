@@ -2,6 +2,7 @@ package dev.stade.sticker
 
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
+import dev.stade.identity.sanitizeDisplayName
 
 private const val TRAY_MARKER = "tray"
 
@@ -19,22 +20,24 @@ object StickerArchive {
 
         val read = runCatching {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                val budget = UnpackBudget(MAX_IMPORT_UNPACKED_BYTES)
                 while (true) {
                     val entry = zip.nextEntry ?: break
+                    val content = readCapped(zip, MAX_IMPORT_ENTRY_BYTES, budget)
                     if (entry.isDirectory) continue
                     val name = entry.name.substringAfterLast('/')
                     if (name.isBlank() || name.startsWith(".")) continue
                     if (images.size >= MAX_IMPORT_ENTRIES) break
 
-                    val content = readCapped(zip, MAX_IMPORT_ENTRY_BYTES) ?: continue
+                    if (content == null) continue
                     when {
                         name.equals("identifier", true) || name.equals("title", true) ->
-                            title = content.decodeToString().trim()
+                            title = sanitizeDisplayName(content.decodeToString())
                         name.equals("author", true) ->
-                            author = content.decodeToString().trim()
+                            author = sanitizeDisplayName(content.decodeToString())
                         name.endsWith(".json", true) -> parseManifest(content)?.let { meta ->
-                            if (title.isBlank()) title = meta.first
-                            if (author.isBlank()) author = meta.second
+                            if (title.isBlank()) title = sanitizeDisplayName(meta.first)
+                            if (author.isBlank()) author = sanitizeDisplayName(meta.second)
                         }
                         looksLikeSticker(content) -> {
                             if (!name.substringBeforeLast('.').equals(TRAY_MARKER, true)) {
@@ -45,6 +48,7 @@ object StickerArchive {
                 }
             }
         }
+        if (read.exceptionOrNull() is UnpackedTooMuch) return ImportSourceOutcome.Rejected(ImportRejection.TooLarge)
         if (read.isFailure) return ImportSourceOutcome.Rejected(ImportRejection.NotReadable)
         if (images.isEmpty()) return ImportSourceOutcome.Rejected(ImportRejection.Empty)
 
@@ -57,16 +61,27 @@ object StickerArchive {
         )
     }
 
-    private fun readCapped(zip: ZipInputStream, cap: Int): ByteArray? {
+    private class UnpackedTooMuch : RuntimeException()
+
+    private class UnpackBudget(private var left: Long) {
+        fun spend(count: Int) {
+            left -= count
+            if (left < 0) throw UnpackedTooMuch()
+        }
+    }
+
+    private fun readCapped(zip: ZipInputStream, cap: Int, budget: UnpackBudget): ByteArray? {
         val out = java.io.ByteArrayOutputStream()
+        var fits = true
         val buffer = ByteArray(16 * 1024)
         while (true) {
             val n = zip.read(buffer)
             if (n < 0) break
-            if (out.size() + n > cap) return null
-            out.write(buffer, 0, n)
+            budget.spend(n)
+            if (out.size() + n > cap) fits = false
+            if (fits) out.write(buffer, 0, n)
         }
-        return out.toByteArray()
+        return if (fits) out.toByteArray() else null
     }
 
     private fun parseManifest(content: ByteArray): Pair<String, String>? = runCatching {
