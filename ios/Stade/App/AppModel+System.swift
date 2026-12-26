@@ -1,4 +1,5 @@
 import StadeKit
+import StadeUI
 import SwiftUI
 
 struct InviteProgress: Equatable {
