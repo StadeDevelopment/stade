@@ -96,6 +96,7 @@ public struct SessionSnapshot: Equatable, Sendable {
     public var stadiums = [StadiumSummary]()
     public var pendingJoins = [PendingJoin]()
     public var hasDuressPin = false
+    public var versionMismatch: VersionMismatch?
 
     public init() {}
 

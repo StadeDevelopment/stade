@@ -36,6 +36,7 @@ public actor StadeSession {
     var announcedRosters = [String: Data]()
     var rostersAhead = Set<String>()
     var typing = TypingState()
+    var versionMismatch: VersionMismatch?
 
     public nonisolated let changes: AsyncStream<Void>
     public nonisolated let events: AsyncStream<SessionEvent>
@@ -65,6 +66,7 @@ public actor StadeSession {
 
     public var isUnlocked: Bool { opened != nil }
     public var lockedUntil: Int64 { vault.lockedUntil }
+    public var attemptsBeforeLockout: Int { vault.attemptsBeforeLockout }
 
     public func create(pin: String, nickname: String) throws {
         guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
@@ -186,13 +188,20 @@ public actor StadeSession {
         announcedRosters = [:]
         rostersAhead = []
         typing.clear()
+        versionMismatch = nil
         let closing = links.values
         links = [:]
         for link in closing { await link.connection.close() }
     }
 
     public func disconnect(localOnly: Bool = false) async {
-        let closing = links.filter { !localOnly || AddressSharing.isLocal($0.value.connection.remoteAddress) }
+        await closeLinks { !localOnly || AddressSharing.isLocal($0) }
+    }
+
+    public func disconnectOnion() async { await closeLinks { !AddressSharing.isLocal($0) } }
+
+    private func closeLinks(where matches: (String) -> Bool) async {
+        let closing = links.filter { matches($0.value.connection.remoteAddress) }
         for id in closing.keys { links[id] = nil }
         changeFeed.yield()
         for link in closing.values { await link.connection.close() }
@@ -225,6 +234,7 @@ public actor StadeSession {
         snapshot.groups = try groupSummaries(in: storage)
         snapshot.stadiums = try stadiumSummaries(in: storage)
         snapshot.pendingJoins = try pendingJoins(in: storage)
+        snapshot.versionMismatch = versionMismatch
         return snapshot
     }
 
@@ -453,6 +463,7 @@ public actor StadeSession {
     private func claim(_ link: Link, for contactID: String) -> (any PeerConnection)? {
         let current = links[contactID]
         links[contactID] = link
+        if versionMismatch?.contactID == contactID { versionMismatch = nil }
         noteSeen(contactID)
         changeFeed.yield()
         return current?.connection
