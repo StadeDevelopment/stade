@@ -1,14 +1,11 @@
 package dev.stade.ui
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import dev.stade.ui.components.isGifBytes
-import java.io.ByteArrayOutputStream
 
 actual class MediaPickerLauncher(private val doLaunch: () -> Unit) {
     actual fun launch() = doLaunch()
@@ -58,19 +55,4 @@ actual fun rememberMediaPickerLauncher(
     }
 }
 
-private fun compressImageForAttach(bytes: ByteArray): ByteArray {
-    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
-    val maxDim = 1280
-    val scaled = if (bitmap.width > maxDim || bitmap.height > maxDim) {
-        val scale = maxDim.toFloat() / maxOf(bitmap.width, bitmap.height)
-        Bitmap.createScaledBitmap(
-            bitmap,
-            (bitmap.width * scale).toInt(),
-            (bitmap.height * scale).toInt(),
-            true
-        )
-    } else bitmap
-    val out = ByteArrayOutputStream()
-    scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
-    return out.toByteArray()
-}
+private fun compressImageForAttach(bytes: ByteArray): ByteArray? = jpegWithin(bytes, 1280, 80)
