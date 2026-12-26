@@ -62,4 +62,37 @@ class RotatingNodeIdTest {
             "rotating once a day at most keeps cross-network linkage short-lived"
         )
     }
+
+    @Test
+    fun oneBroadcastIdDoesNotRevealTheNextOne() {
+        val clock = FakeClock(41_000L)
+        val id = rotating("0123456789abcdef0123456789abcdef", clock)
+        val heard = id.current()
+        clock.now += 1_000L
+        assertNotEquals(id.current(), predictNext(heard, "41", "42"), "a listener must not be able to follow the device across rotations")
+    }
+
+    private fun predictNext(heard: String, slot: String, nextSlot: String): String {
+        var h1 = heard.take(16).toULong(16).toLong()
+        var h2 = heard.drop(16).toULong(16).toLong()
+        val undo1 = inverse(0x100000001b3L)
+        val undo2 = inverse(0x5851f42d4c957f2dL)
+        slot.encodeToByteArray().reversed().forEach { byte ->
+            val b = byte.toLong() and 0xff
+            h1 = (h1 * undo1) xor b
+            h2 = (h2 - 0x14057b7ef767814fL) * undo2 - b
+        }
+        nextSlot.encodeToByteArray().forEach { byte ->
+            val b = byte.toLong() and 0xff
+            h1 = (h1 xor b) * 0x100000001b3L
+            h2 = (h2 + b) * 0x5851f42d4c957f2dL + 0x14057b7ef767814fL
+        }
+        return h1.toULong().toString(16).padStart(16, '0') + h2.toULong().toString(16).padStart(16, '0')
+    }
+
+    private fun inverse(odd: Long): Long {
+        var x = odd
+        repeat(6) { x *= 2 - odd * x }
+        return x
+    }
 }

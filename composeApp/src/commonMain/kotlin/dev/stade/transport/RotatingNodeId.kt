@@ -1,5 +1,7 @@
 package dev.stade.transport
 
+import dev.stade.crypto.Encoding
+import dev.stade.crypto.platformCrypto
 import kotlinx.datetime.Clock
 
 const val NODE_ID_ROTATION_MS = 6L * 60 * 60 * 1000
@@ -23,15 +25,7 @@ class RotatingNodeId(
     }
 }
 
-private fun defaultDigest(input: String): String {
-    var h1 = -0x61c88647L
-    var h2 = 0x9e3779b9L
-    input.encodeToByteArray().forEach { byte ->
-        val b = byte.toLong() and 0xff
-        h1 = (h1 xor b) * 0x100000001b3L
-        h2 = (h2 + b) * 0x5851f42d4c957f2dL + 0x14057b7ef767814fL
-    }
-    val a = h1.toULong().toString(16).padStart(16, '0')
-    val b = h2.toULong().toString(16).padStart(16, '0')
-    return a + b
-}
+private val nodeIdCrypto by lazy { platformCrypto() }
+
+private fun defaultDigest(input: String): String =
+    Encoding.toHex(nodeIdCrypto.hash("stade-lan-node:$input".encodeToByteArray()))
