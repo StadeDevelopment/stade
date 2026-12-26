@@ -108,6 +108,8 @@ public enum ChatOrder {
         }
     }
 
+    public static func matches(_ name: String, _ query: String) -> Bool { KotlinText.contains(name, query) }
+
     public static func archivedUnread<Chat: ListedChat>(_ chats: [Chat], by attributes: [String: ChatAttributes]) -> Int {
         chats.count { $0.unread > 0 && attributes[$0.id]?.isArchived == true }
     }

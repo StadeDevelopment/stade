@@ -89,7 +89,7 @@ extension AppModel {
     func listed(archived: Bool, matching query: String = "") -> [HomeChat] {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard wanted.isEmpty else {
-            return chats.filter { (!archived || isArchived($0.id)) && $0.name.localizedCaseInsensitiveContains(wanted) }
+            return chats.filter { (!archived || isArchived($0.id)) && ChatOrder.matches($0.name, wanted) }
         }
         return chats.filter { isArchived($0.id) == archived }
     }

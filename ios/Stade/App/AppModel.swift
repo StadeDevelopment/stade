@@ -109,6 +109,8 @@ final class AppModel {
     @ObservationIgnored let notifier: MessageNotifier?
     @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored private(set) var link: OnionLink?
+    @ObservationIgnored private var refreshes = 0
+    @ObservationIgnored private var shownRefresh = 0
     @ObservationIgnored let shield: PrivacyShield
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let biometrics: any BiometricVault
@@ -568,9 +570,12 @@ final class AppModel {
     }
 
     private func refresh() async {
+        refreshes += 1
+        let number = refreshes
         guard let session, let snapshot = try? await session.snapshot() else { return }
         let details = try? await session.chatDetails()
-        guard appLock.phase == .unlocked else { return }
+        guard appLock.phase == .unlocked, number > shownRefresh else { return }
+        shownRefresh = number
         self.snapshot = snapshot
         if let details { apply(details) }
         appLock.timeout = snapshot.settings.timeout
