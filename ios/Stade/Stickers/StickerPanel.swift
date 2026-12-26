@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct StickerPanel: View {
-    private enum Tab {
+    enum Tab {
         case emoji
         case stickers
     }
@@ -13,7 +13,6 @@ struct StickerPanel: View {
 
     @Environment(\.stadePalette) private var palette
     @Environment(\.chatStrings) private var strings
-    @State private var tab = Tab.emoji
     @State private var doomedSticker: Sticker?
     @State private var doomedPack: StickerPack?
     let stickers: [Sticker]
@@ -23,6 +22,7 @@ struct StickerPanel: View {
     let onImport: () -> Void
     let onDelete: (Sticker) -> Void
     let onDeletePack: (StickerPack) -> Void
+    @State var tab = Tab.emoji
 
     var body: some View {
         VStack(spacing: 0) {

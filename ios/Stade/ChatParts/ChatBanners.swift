@@ -96,7 +96,7 @@ final class TypingReporter {
 
     func changed(_ text: String) {
         pause?.cancel()
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return stop() }
+        guard !text.isEmpty else { return stop() }
         if sentAt.map({ $0.duration(to: .now) >= Self.refresh }) ?? true {
             sentAt = .now
             Task { await send(true) }

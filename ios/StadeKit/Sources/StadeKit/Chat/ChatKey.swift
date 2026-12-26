@@ -6,6 +6,7 @@ public enum ChatKey: String, CaseIterable, Sendable {
     case archiveChatAction
     case archiveSettingsTitle
     case archivedChatsTitle
+    case attachPhoto
     case back
     case backToChatsAction
     case cancel
@@ -112,6 +113,7 @@ public enum ChatKey: String, CaseIterable, Sendable {
     case searchInChatPrevious
     case selectedCount
     case sendButton
+    case sendFailed
     case showKeyboardAction
     case starMessageAction
     case starredMessagesSubtitle
@@ -131,6 +133,7 @@ public enum ChatKey: String, CaseIterable, Sendable {
     case stickersTabLabel
     case stopRecording
     case tapToPlayVideo
+    case typeMessagePlaceholder
     case typingIndicator
     case typingSignalSettingSubtitle
     case typingSignalSettingTitle

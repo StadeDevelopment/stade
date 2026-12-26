@@ -2,6 +2,7 @@
 "archiveChatAction" = "Archive";
 "archiveSettingsTitle" = "Archive settings";
 "archivedChatsTitle" = "Archived";
+"attachPhoto" = "Attach photo";
 "back" = "Back";
 "backToChatsAction" = "Back to chats";
 "cancel" = "Cancel";
@@ -109,6 +110,7 @@
 "searchInChatPrevious" = "Previous match";
 "selectedCount" = "%d selected";
 "sendButton" = "Send";
+"sendFailed" = "Failed to send message: %@";
 "showKeyboardAction" = "Show keyboard";
 "starMessageAction" = "Star";
 "starredMessagesSubtitle" = "Messages you saved for later";
@@ -128,6 +130,7 @@
 "stickersTabLabel" = "Stickers";
 "stopRecording" = "Stop recording";
 "tapToPlayVideo" = "Tap to play";
+"typeMessagePlaceholder" = "Message…";
 "typingIndicator" = "typing…";
 "typingSignalSettingSubtitle" = "Let the person you are chatting with see that you are writing a reply";
 "typingSignalSettingTitle" = "Share when you are typing";

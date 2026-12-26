@@ -2,6 +2,7 @@
 "archiveChatAction" = "Arşivle";
 "archiveSettingsTitle" = "Arşiv ayarları";
 "archivedChatsTitle" = "Arşiv";
+"attachPhoto" = "Fotoğraf ekle";
 "back" = "Geri";
 "backToChatsAction" = "Sohbetlere dön";
 "cancel" = "İptal";
@@ -109,6 +110,7 @@
 "searchInChatPrevious" = "Önceki eşleşme";
 "selectedCount" = "%d seçili";
 "sendButton" = "Gönder";
+"sendFailed" = "Mesaj gönderilemedi: %@";
 "showKeyboardAction" = "Klavyeyi göster";
 "starMessageAction" = "Yıldızla";
 "starredMessagesSubtitle" = "Sonrası için kaydettiğin mesajlar";
@@ -128,6 +130,7 @@
 "stickersTabLabel" = "Çıkartmalar";
 "stopRecording" = "Kaydı durdur";
 "tapToPlayVideo" = "Oynatmak için dokun";
+"typeMessagePlaceholder" = "Mesaj yaz…";
 "typingIndicator" = "yazıyor…";
 "typingSignalSettingSubtitle" = "Sohbet ettiğin kişi bir yanıt yazdığını görebilsin";
 "typingSignalSettingTitle" = "Yazdığını paylaş";
