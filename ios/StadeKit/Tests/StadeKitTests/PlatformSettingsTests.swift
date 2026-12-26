@@ -118,3 +118,12 @@ private struct StringSample: Decodable {
         #expect(try await ada.session.snapshot().settings.platform.mutedChats == ["other"])
     }
 }
+
+@Suite struct KeypadOrderTests {
+    @Test func scramblingKeepsEveryDigitOnce() {
+        #expect(KeypadOrder.digits(scrambled: false) == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"])
+        let orders = Set((0..<50).map { _ in KeypadOrder.digits(scrambled: true) })
+        #expect(orders.count > 1)
+        #expect(orders.allSatisfy { $0.sorted() == KeypadOrder.standard.sorted() })
+    }
+}

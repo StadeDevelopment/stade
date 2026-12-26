@@ -10,7 +10,6 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
     public var typingSignal = true
     public var transportsLocked = false
     public var torEnabled = true
-    public var locksWithDevice = true
     public var stadeyVisible = true
 
     public init() {}
@@ -29,7 +28,6 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
         try read(.typingSignal, into: &typingSignal)
         try read(.transportsLocked, into: &transportsLocked)
         try read(.torEnabled, into: &torEnabled)
-        try read(.locksWithDevice, into: &locksWithDevice)
         try read(.stadeyVisible, into: &stadeyVisible)
     }
 }
@@ -38,4 +36,10 @@ public enum ChatKey {
     public static func contact(_ stadeID: String) -> String { stadeID }
     public static func group(_ id: String) -> String { "grp_" + id }
     public static func stadium(_ id: String) -> String { "std_" + id }
+}
+
+public enum KeypadOrder {
+    public static let standard = (1...9).map(String.init) + ["0"]
+
+    public static func digits(scrambled: Bool) -> [String] { scrambled ? standard.shuffled() : standard }
 }
