@@ -4,7 +4,7 @@ public struct IdentitySummary: Equatable, Sendable {
     public let stadeID: String
     public let nickname: String
     public let fingerprint: String
-    public let signingKey: Data
+    public var signingKey = Data()
 }
 
 public struct SessionSettings: Codable, Equatable, Sendable {

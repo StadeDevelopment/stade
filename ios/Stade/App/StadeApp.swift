@@ -18,7 +18,8 @@ struct StadeApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .environment(\.locale, model.language.locale)
+                .environment(\.locale, model.strings.locale)
+                .environment(\.layoutDirection, model.strings.isRightToLeft ? .rightToLeft : .leftToRight)
                 .background(WindowBridge(style: model.theme.style) { model.recordActivity() })
                 .onOpenURL { model.open($0) }
                 .task { await model.start() }

@@ -400,3 +400,32 @@ struct AppModelTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }
+
+@MainActor
+@Suite("Navigation and events")
+struct NavigationTests {
+    @Test func everyReaderGetsEveryEventUntilItStops() async {
+        let hub = EventHub<Int>()
+        var first = hub.subscribe().makeAsyncIterator(), second = hub.subscribe().makeAsyncIterator()
+        hub.send(1)
+        hub.send(2)
+        #expect(await first.next() == 1)
+        #expect(await first.next() == 2)
+        #expect(await second.next() == 1)
+        #expect(await second.next() == 2)
+    }
+
+    @Test func nothingOffersAScreenThatIsNotThereYet() {
+        #expect(HomeCreation.available.allSatisfy { $0.route?.hasScreen != false })
+        #expect(HomeDestination.visible == [.chats, .add])
+        for route in [Route.createGroup, .createStadium, .joinStadium, .radar, .group("a"), .stadium("a")] { #expect(!route.hasScreen) }
+        #expect(Route.chat("a", message: "b").conversation == "a")
+        #expect(Route.group("a").conversation == "a")
+    }
+
+    @Test func everyIconHasItsPicture() {
+        let creations: [HomeCreation] = [.contact, .group, .stadium, .joinStadium]
+        let icons = StadeIcon.all + creations.map(\.icon) + [HomeDestination.chats, .add, .radar].map(\.icon)
+        for icon in icons { #expect(icon.hasPicture, "\(icon)") }
+    }
+}

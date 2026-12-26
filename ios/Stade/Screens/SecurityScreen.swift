@@ -14,7 +14,7 @@ struct SecurityScreen: View {
         Panel(title: model.strings(.securityTitle), top: 12) {
             SectionLabel(model.strings(.pinSection))
             RowButton(
-                title: model.strings(.changePin), subtitle: model.strings(.changePinBody), systemImage: "circle.grid.3x3.fill",
+                title: model.strings(.changePin), subtitle: model.strings(.changePinBody), icon: .fingerprint,
                 tint: palette.primary.color, position: hasBiometrics ? .top : .single, identifier: "changePin"
             ) { model.open(.changePin) } trailing: { Chevron() }
             biometrics
@@ -23,7 +23,7 @@ struct SecurityScreen: View {
             SectionLabel(model.strings(.sessionSection))
             autoLock
             RowButton(
-                title: model.strings(.lockNow), systemImage: "lock.fill", tint: palette.primary.color, position: .bottom, identifier: "lockNow"
+                title: model.strings(.lockNow), icon: .lock, tint: palette.primary.color, position: .bottom, identifier: "lockNow"
             ) { model.lockNow() } trailing: { EmptyView() }
         }
         .dialog(isPresented: $managesDuress) { manageDuress }
@@ -46,13 +46,13 @@ struct SecurityScreen: View {
         case .notEnrolled:
             Row(
                 title: availability.name, subtitle: model.strings(.biometricNotEnrolled, availability.name),
-                systemImage: availability.symbol, tint: palette.primary.color, position: .bottom
+                icon: StadeIcon(symbol: availability.symbol), tint: palette.primary.color, position: .bottom
             )
         case .ready:
             ToggleRow(
                 title: model.strings(.unlockWith, availability.name),
                 subtitle: model.biometricsEnabled ? model.strings(.biometricBody, availability.name) : model.strings(.biometricOff),
-                systemImage: availability.symbol,
+                icon: StadeIcon(symbol: availability.symbol),
                 isOn: Binding { model.biometricsEnabled } set: { enabled in
                     if enabled { model.open(.biometrics) } else { model.disableBiometrics() }
                 },
@@ -65,7 +65,7 @@ struct SecurityScreen: View {
         RowButton(
             title: model.strings(.duressPinTitle),
             subtitle: model.strings(model.snapshot.hasDuressPin ? .duressPinSet : .duressPinNotSet),
-            systemImage: "exclamationmark.triangle.fill", tint: palette.error.color, identifier: "duressPin"
+            icon: .reportProblem, tint: palette.error.color, identifier: "duressPin"
         ) {
             if model.snapshot.hasDuressPin { managesDuress = true } else { model.open(.duressPin) }
         } trailing: { Color.clear.frame(width: 32, height: 1) }
@@ -85,7 +85,7 @@ struct SecurityScreen: View {
             Row(
                 title: model.strings(.settingsAutoLock),
                 subtitle: model.strings(.autoLockSubtitle, label(model.snapshot.settings.autoLockSeconds)),
-                systemImage: "timer", tint: palette.primary.color, position: .top
+                icon: .timer, tint: palette.primary.color, position: .top
             ) { Color.clear.frame(width: 32, height: 1) }
         }
         .buttonStyle(StadePressStyle())
@@ -95,8 +95,7 @@ struct SecurityScreen: View {
 
     private func info(_ label: TextKey, _ identifier: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: "info.circle.fill")
-                .icon(20)
+            Icon(.info, size: 20)
                 .foregroundStyle(palette.onSurfaceVariant.color.opacity(0.6))
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
@@ -108,7 +107,7 @@ struct SecurityScreen: View {
     }
 
     private var manageDuress: some View {
-        MessageDialog(symbol: "exclamationmark.triangle.fill", isDestructive: true, title: model.strings(.duressPinManageTitle)) {
+        MessageDialog(icon: .reportProblem, isDestructive: true, title: model.strings(.duressPinManageTitle)) {
             Text(model.strings(.duressPinManageBody))
         } actions: {
             Button(model.strings(.duressPinRemove)) {

@@ -6,7 +6,7 @@ struct Row<Trailing: View>: View {
     @Environment(\.stadePalette) private var palette
     let title: String
     var subtitle: String?
-    var systemImage: String?
+    var icon: StadeIcon?
     var tint: Color?
     var position = GroupPosition.single
     var destructive = false
@@ -14,10 +14,9 @@ struct Row<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            if let systemImage {
+            if let icon {
                 let tone = tint ?? (destructive ? palette.error.color : palette.onSurfaceVariant.color)
-                Image(systemName: systemImage)
-                    .icon(21)
+                Icon(icon, size: 21)
                     .foregroundStyle(tone)
                     .frame(width: 42, height: 42)
                     .background(tone.opacity(0.12), in: Circle())
@@ -40,8 +39,8 @@ struct Row<Trailing: View>: View {
 }
 
 extension Row where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil, systemImage: String? = nil, tint: Color? = nil, position: GroupPosition = .single) {
-        self.init(title: title, subtitle: subtitle, systemImage: systemImage, tint: tint, position: position) { EmptyView() }
+    init(title: String, subtitle: String? = nil, icon: StadeIcon? = nil, tint: Color? = nil, position: GroupPosition = .single) {
+        self.init(title: title, subtitle: subtitle, icon: icon, tint: tint, position: position) { EmptyView() }
     }
 }
 
@@ -78,7 +77,6 @@ struct Panel<Content: View>: View {
             TopBar(title, tone: tone ?? palette.primaryContainer) { model.back() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) { content }
-                    .frame(maxWidth: 720)
                     .padding(.horizontal, 16)
                     .padding(.top, top)
                     .padding(.bottom, bottom)
@@ -111,7 +109,17 @@ struct OutlinedField<Trailing: View>: View {
         HStack(alignment: isMultiline ? .top : .center, spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
                 if floats { Text(title).typography(.labelMedium).foregroundStyle(accent).accessibilityHidden(true) }
-                field(floats ? placeholder : title)
+                field(floats ? placeholder : "")
+                    .overlay(alignment: .leading) {
+                        if !floats {
+                            Text(title)
+                                .foregroundStyle(palette.onSurfaceVariant.color)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.4)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .typography(.bodyLarge)
                     .focused($isFocused)
                     .textInputAutocapitalization(capitalization)
@@ -163,7 +171,7 @@ extension OutlinedField where Trailing == EmptyView {
 struct RowButton<Trailing: View>: View {
     let title: String
     var subtitle: String?
-    var systemImage: String?
+    var icon: StadeIcon?
     var tint: Color?
     var position = GroupPosition.single
     var destructive = false
@@ -174,7 +182,7 @@ struct RowButton<Trailing: View>: View {
     var body: some View {
         Button(action: action) {
             Row(
-                title: title, subtitle: subtitle, systemImage: systemImage, tint: tint,
+                title: title, subtitle: subtitle, icon: icon, tint: tint,
                 position: position, destructive: destructive, trailing: trailing
             )
         }
@@ -187,7 +195,7 @@ struct Chevron: View {
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
-        Image(systemName: "chevron.forward").icon(20).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+        Icon(.chevronRight, size: 20).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
     }
 }
 
@@ -195,13 +203,13 @@ struct ToggleRow: View {
     @Environment(\.stadePalette) private var palette
     let title: String
     var subtitle: String?
-    var systemImage: String?
+    var icon: StadeIcon?
     @Binding var isOn: Bool
     var position = GroupPosition.single
     var identifier: String?
 
     var body: some View {
-        Row(title: title, subtitle: subtitle, systemImage: systemImage, position: position) {
+        Row(title: title, subtitle: subtitle, icon: icon, position: position) {
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(TrackToggleStyle())

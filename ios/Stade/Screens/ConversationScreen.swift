@@ -21,6 +21,7 @@ struct ConversationScreen: View {
     @State private var isFar = false
     let contactID: String
     var isPanel = false
+    var target: String?
 
     private var chat: ChatSummary? { model.snapshot.chats.first { $0.id == contactID } }
     private var nickname: String { chat?.nickname ?? "" }
@@ -36,9 +37,9 @@ struct ConversationScreen: View {
         .background(palette.surface.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(nickname)
         .contactActions(selected: .constant(nil), deleting: $deletes)
-        .sheet(isPresented: $choosesDuration) { durations }
+        .bottomSheet(isPresented: $choosesDuration) { durations }
         .confirmation(
-            model.strings(.vanishStopTitle), message: model.strings(.vanishStopBody), symbol: "clock",
+            model.strings(.vanishStopTitle), message: model.strings(.vanishStopBody), icon: .schedule,
             isPresented: $confirmsStop, confirm: model.strings(.vanishStop), cancel: model.strings(.cancel)
         ) { change { try await $0.stopVanishing(in: contactID) } }
         .task(id: model.revision) { await reload() }
@@ -66,6 +67,7 @@ struct ConversationScreen: View {
                     }
                     .lineLimit(1)
                 }
+                .padding(.leading, isPanel ? 0 : 8)
                 .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
@@ -76,7 +78,7 @@ struct ConversationScreen: View {
             .accessibilityIdentifier("contactInfo")
         } actions: {
             Button { deletes = chat } label: {
-                Image(systemName: "trash.fill").icon(24).foregroundStyle(palette.error.color).frame(width: 48, height: 48)
+                Icon(.delete, size: 24).foregroundStyle(palette.error.color).frame(width: 48, height: 48).contentShape(Rectangle())
             }
             .accessibilityLabel(model.strings(.deleteContact))
             .accessibilityIdentifier("deleteChat")
@@ -85,17 +87,17 @@ struct ConversationScreen: View {
 
     private var selectionBar: some View {
         HStack(spacing: 0) {
-            Button { selection = [] } label: { Image(systemName: "xmark").icon(24).frame(width: 48, height: 48) }
+            Button { selection = [] } label: { Icon(.close, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
                 .accessibilityLabel(model.strings(.cancelSelection))
                 .accessibilityIdentifier("cancelSelection")
             BarTitle(text: model.strings(.selected, selection.count), style: .titleMedium)
                 .padding(.leading, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let copied = selected.flatMap(model.copyableText) {
+            if let copied = selected.flatMap({ model.copyableText($0.content) }) {
                 Button {
                     model.copy(copied)
                     selection = []
-                } label: { Image(systemName: "doc.on.doc.fill").icon(24).frame(width: 48, height: 48) }
+                } label: { Icon(.contentCopy, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
                     .accessibilityLabel(model.strings(.copyMessage))
                     .accessibilityIdentifier("copyMessage")
             }
@@ -147,6 +149,7 @@ struct ConversationScreen: View {
                 .onChange(of: conversation.messages.last?.id) { _, _ in
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("end", anchor: .bottom) }
                 }
+                .onChange(of: hasLoaded) { _, _ in if let target { show(target, scroll) } }
             }
         }
         .background { ChatWallpaper() }
@@ -158,7 +161,7 @@ struct ConversationScreen: View {
 
     private func row(_ message: ChatMessage, after previous: ChatMessage?, _ scroll: ScrollViewProxy) -> some View {
         MessageBubble(
-            message: message, nickname: nickname, quote: quote(for: message),
+            message: BubbleMessage(message, from: nickname), author: nickname, quote: quote(for: message),
             isTight: previous.map { $0.isOutgoing == message.isOutgoing && message.timestamp - $0.timestamp < 60_000 } ?? false,
             isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id, selects: !selection.isEmpty,
             onSelect: { selection.formSymmetricDifference([message.id]) },
@@ -193,13 +196,13 @@ struct ConversationScreen: View {
                 .padding(.top, 4)
         }
         .padding(32)
+        .accessibilityElement(children: .combine)
         .allowsHitTesting(false)
     }
 
     private func scrollButton(_ scroll: ScrollViewProxy) -> some View {
         Button { withAnimation { scroll.scrollTo("end", anchor: .bottom) } } label: {
-            Image(systemName: "chevron.down")
-                .icon(24)
+            Icon(.keyboardArrowDown, size: 24)
                 .foregroundStyle(palette.onBackground.color)
                 .frame(width: 44, height: 44)
                 .background(palette.surfaceContainerHigh.color, in: Circle())
@@ -213,38 +216,31 @@ struct ConversationScreen: View {
     }
 
     private var durations: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(model.strings(.vanishTitle))
-                    .typography(.titleMedium)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(VanishDuration.options, id: \.self) { duration in
-                    Button {
-                        choosesDuration = false
-                        change { try await $0.startVanishing(in: contactID, for: duration) }
-                    } label: {
-                        HStack(spacing: 16) {
-                            Image(systemName: "clock").icon(24).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
-                            Text(model.strings.duration(duration)).typography(.bodyLarge)
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.strings(.vanishTitle))
+                .typography(.titleMedium)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(VanishDuration.options, id: \.self) { duration in
+                Button {
+                    choosesDuration = false
+                    change { try await $0.startVanishing(in: contactID, for: duration) }
+                } label: {
+                    HStack(spacing: 16) {
+                        Icon(.schedule, size: 24).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+                        Text(model.strings.duration(duration)).typography(.bodyLarge).fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(StadePressStyle())
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(StadePressStyle())
             }
-            .padding(.top, 24)
-            .padding(.bottom, 12)
         }
-        .foregroundStyle(palette.onBackground.color)
-        .presentationDetents([.height(360), .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(28)
-        .presentationBackground(palette.surfaceContainerLow.color)
+        .padding(.bottom, 12)
     }
 
     private func scrolled(end: CGFloat, height: CGFloat) {
@@ -400,7 +396,7 @@ private struct VanishPull: View {
                 .trim(from: 0, to: progress)
                 .stroke(palette.primary.color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Image(systemName: "clock").icon(16).foregroundStyle(palette.onSurfaceVariant.color)
+            Icon(.schedule, size: 16).foregroundStyle(palette.onSurfaceVariant.color)
         }
         .frame(width: 40, height: 40)
         .padding(.vertical, 8)
@@ -420,7 +416,7 @@ private struct VanishBanner: View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let remaining = Int((Double(deadline) / 1000 - timeline.date.timeIntervalSince1970).rounded(.up))
             HStack(spacing: 8) {
-                Image(systemName: "clock").icon(16).accessibilityHidden(true)
+                Icon(.schedule, size: 16).accessibilityHidden(true)
                 Text(model.strings(.vanishActive, model.strings.remaining(max(0, remaining))))
                     .typography(.labelLarge)
                     .fixedSize(horizontal: false, vertical: true)

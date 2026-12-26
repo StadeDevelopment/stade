@@ -35,7 +35,7 @@ extension AppModel {
     }
 }
 
-extension Localizer {
+extension StadeTexts {
     func remaining(_ seconds: Int) -> String {
         switch seconds {
         case ..<60: self(.remainingSeconds, seconds)

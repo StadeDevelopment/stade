@@ -27,29 +27,29 @@ public enum LinkFinder {
     }
 
     private static func trimmedEnd(_ units: [UInt16], _ start: Int, _ limit: Int) -> Int {
-        var end = limit
-        var rounds = 0, squares = 0
-        func count(_ unit: UInt16, _ step: Int) {
-            switch unit {
-            case 0x28: rounds += step
-            case 0x29: rounds -= step
-            case 0x5b: squares += step
-            case 0x5d: squares -= step
-            default: break
+        units.withUnsafeBufferPointer { units in
+            var end = limit, rounds = 0, squares = 0, position = start
+            while position < limit {
+                let unit = units[position]
+                if unit == 0x28 { rounds += 1 } else if unit == 0x29 { rounds -= 1 }
+                if unit == 0x5b { squares += 1 } else if unit == 0x5d { squares -= 1 }
+                position += 1
             }
-        }
-        for unit in units[start..<limit] { count(unit, 1) }
-        while end > start {
-            let last = units[end - 1]
-            switch last {
-            case 0x29: guard rounds < 0 else { return end }
-            case 0x5d: guard squares < 0 else { return end }
-            default: guard trailing.contains(last) else { return end }
+            while end > start {
+                let last = units[end - 1]
+                if last == 0x29 {
+                    guard rounds < 0 else { return end }
+                    rounds += 1
+                } else if last == 0x5d {
+                    guard squares < 0 else { return end }
+                    squares += 1
+                } else if !trailing.contains(last) {
+                    return end
+                }
+                end -= 1
             }
-            count(last, -1)
-            end -= 1
+            return end
         }
-        return end
     }
 }
 

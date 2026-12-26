@@ -138,7 +138,9 @@ struct LockScreen: View {
             VStack(spacing: 4) {
                 if model.canUseBiometrics {
                     Button { Task { await model.unlockWithBiometrics() } } label: {
-                        Label(model.strings(.unlockWith, model.biometricAvailability.name), systemImage: model.biometricAvailability.symbol)
+                        Label {
+                            Text(model.strings(.unlockWith, model.biometricAvailability.name))
+                        } icon: { Icon(StadeIcon(symbol: model.biometricAvailability.symbol), size: 18) }
                     }
                     .buttonStyle(.action(.text))
                     .disabled(model.busy || remaining > 0)

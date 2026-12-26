@@ -23,37 +23,38 @@ struct SettingsScreen: View {
         .navigationTitle(model.strings(.settingsTitle))
         .dialog(isPresented: $exports, dismissable: false) { BackupDialog { exports = false } }
         .confirmation(
-            model.strings(.logout), message: model.strings(.logoutBody), symbol: "rectangle.portrait.and.arrow.right",
+            model.strings(.logout), message: model.strings(.logoutBody), icon: .logout,
             isPresented: $confirmsLogout, confirm: model.strings(.logoutConfirm), cancel: model.strings(.cancel)
         ) { Task { await model.wipe() } }
     }
 
     @ViewBuilder private var sections: some View {
         SectionLabel(model.strings(.settingsAppearance))
-        link(.settingsTheme, model.strings(model.theme.title), "paintpalette.fill", .theme)
+        link(.settingsTheme, model.strings(model.theme.title), .palette, .theme, tint: palette.tertiary.color)
         SectionLabel(model.strings(.languageSection))
-        link(.settingsLanguage, model.language.displayName, "translate", .language)
+        link(.settingsLanguage, model.language.displayName, .translate, .language)
         SectionLabel(model.strings(.networkSection))
-        link(.transportsTitle, model.strings(.transportsSubtitle), "point.3.connected.trianglepath.dotted", .transports)
+        link(.transportsTitle, model.strings(.transportsSubtitle), .settingsEthernet, .transports)
         SectionLabel(model.strings(.settingsSecurity))
-        link(.securityTitle, model.strings(.securitySubtitle), "lock.fill", .security)
+        link(.securityTitle, model.strings(.securitySubtitle), .lock, .security)
         SectionLabel(model.strings(.settingsAbout))
-        link(.settingsAbout, model.strings(.aboutSubtitle), "info.circle.fill", .about)
+        link(.settingsAbout, model.strings(.aboutSubtitle), .info, .about)
         SectionLabel(model.strings(.backupSection))
         RowButton(
             title: model.strings(.backupTitle), subtitle: model.strings(.backupSubtitle),
-            systemImage: "square.and.arrow.down.fill", tint: palette.primary.color, identifier: "backup"
+            icon: .save, tint: palette.primary.color, identifier: "backup"
         ) { exports = true } trailing: { EmptyView() }
         SectionLabel(model.strings(.accountSection))
         RowButton(
             title: model.strings(.logout), subtitle: model.strings(.logoutSubtitle),
-            systemImage: "rectangle.portrait.and.arrow.right", destructive: true, identifier: "wipe"
+            icon: .logout, destructive: true, identifier: "wipe"
         ) { confirmsLogout = true } trailing: { EmptyView() }
     }
 
-    private func link(_ title: TextKey, _ subtitle: String, _ symbol: String, _ route: Route) -> some View {
+    private func link(_ title: TextKey, _ subtitle: String, _ icon: StadeIcon, _ route: Route, tint: Color? = nil) -> some View {
         RowButton(
-            title: model.strings(title), subtitle: subtitle, systemImage: symbol, tint: palette.primary.color, identifier: title.rawValue
+            title: model.strings(title), subtitle: subtitle, icon: icon,
+            tint: tint ?? palette.primary.color, identifier: title.rawValue
         ) { model.open(route) } trailing: { Chevron() }
     }
 }
@@ -72,13 +73,13 @@ private struct ProfileHeader: View {
             Text(model.strings(.localIdentity)).typography(.bodySmall).foregroundStyle(tone.opacity(0.65)).padding(.top, 6)
             Button(action: copy) {
                 HStack(spacing: 10) {
-                    Image(systemName: copied ? "checkmark" : "touchid").icon(18).opacity(copied ? 1 : 0.7)
+                    Icon(copied ? .check : .fingerprint, size: 18).opacity(copied ? 1 : 0.7)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.strings(copied ? .fingerprintCopied : .fingerprint)).typography(.labelSmall).opacity(0.65)
                         Text(identity.fingerprint).typography(.bodySmall, design: .monospaced).multilineTextAlignment(.leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "doc.on.doc").icon(16).opacity(0.5)
+                    Icon(.contentCopy, size: 16).opacity(0.5)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -94,7 +95,7 @@ private struct ProfileHeader: View {
         .padding(.horizontal, 24)
         .padding(.bottom, 28)
         .frame(maxWidth: .infinity)
-        .background(palette.primaryContainer.color, in: UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28))
+        .background(palette.primaryContainer.color)
         .task(id: copied) {
             guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             withAnimation { copied = false }

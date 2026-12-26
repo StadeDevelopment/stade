@@ -45,8 +45,8 @@ struct AboutScreen: View {
             Social(name: "Instagram", handle: "@stade.dev", image: Image("BrandInstagram"), address: "https://instagram.com/stade.dev"),
             Social(name: "GitHub", handle: "StadeDevelopment", image: Image("BrandGitHub"), address: "https://github.com/StadeDevelopment"),
             Social(name: "Discord", handle: "https://discord.gg/stade", image: Image("BrandDiscord"), address: "https://discord.gg/stade"),
-            Social(name: "Website", handle: "stade.dev", image: Image(systemName: "globe"), address: "https://stade.dev"),
-            Social(name: "Email", handle: "contact@stade.dev", image: Image(systemName: "envelope.fill"), address: "mailto:contact@stade.dev")
+            Social(name: "Website", handle: "stade.dev", image: Image("IconPublic"), address: "https://stade.dev"),
+            Social(name: "Email", handle: "contact@stade.dev", image: Image("IconEmail"), address: "mailto:contact@stade.dev")
         ]
     }
 
@@ -90,7 +90,7 @@ struct AboutScreen: View {
     private var licenses: some View {
         Button { model.open(.licenses) } label: {
             content(
-                model.strings(.openSourceLicenses), model.strings(.openSourceLicensesSubtitle), Image(systemName: "doc.text.fill"), opens: false
+                model.strings(.openSourceLicenses), model.strings(.openSourceLicensesSubtitle), Image("IconDescription"), opens: false
             )
             .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 16))
         }
@@ -115,7 +115,7 @@ struct AboutScreen: View {
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             if opens {
-                Image(systemName: "arrow.up.forward.square").icon(18).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+                Icon(.openInNew, size: 18).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 16)

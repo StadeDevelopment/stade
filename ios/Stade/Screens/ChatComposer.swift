@@ -22,53 +22,23 @@ struct ChatComposer: View {
             if let replyTarget { replyBanner(replyTarget).padding(.horizontal, 12).padding(.top, 8) }
             if let problem { ErrorText(text: problem).padding(.horizontal, 20).padding(.top, 8) }
             if let photo { PhotoDraft(image: photo) { self.photo = nil }.padding(.horizontal, 12).padding(.top, 8) }
-            HStack(alignment: .bottom, spacing: 8) {
-                field
-                sendButton
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
+            ComposerBar(
+                text: $draft, isWriting: $isWriting, prompt: model.strings(.messagePlaceholder), identifier: "composer"
+            ) { EmptyView() } attachment: { attachment } action: {
+                ComposerAction(icon: .send, label: model.strings(.send), identifier: "send", isActive: canSend, perform: send)
+                    .disabled(!canSend)
+            } tools: { EmptyView() }
         }
         .background(palette.surface.color, ignoresSafeAreaEdges: .bottom)
         .task(id: picked) { await preparePhoto() }
         .onChange(of: replyTarget?.id) { _, target in if target != nil { isWriting = true } }
     }
 
-    private var field: some View {
-        HStack(alignment: .bottom, spacing: 0) {
-            TextField("", text: $draft, prompt: Text(model.strings(.messagePlaceholder)).foregroundStyle(palette.onSurfaceVariant.color), axis: .vertical)
-                .typography(.bodyLarge)
-                .lineLimit(1...5)
-                .focused($isWriting)
-                .padding(.vertical, 16)
-                .padding(.leading, 18)
-                .accessibilityLabel(model.strings(.messagePlaceholder))
-                .accessibilityIdentifier("composer")
-            PhotosPicker(selection: $picked, matching: .images) {
-                AttachmentIcon()
-            }
+    private var attachment: some View {
+        PhotosPicker(selection: $picked, matching: .images) { AttachmentIcon() }
             .buttonStyle(StadePressStyle())
             .accessibilityLabel(model.strings(.photoChoose))
             .accessibilityIdentifier("choosePhoto")
-        }
-        .frame(minHeight: 54)
-        .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 27))
-        .overlay { RoundedRectangle(cornerRadius: 27).strokeBorder(isWriting ? palette.primary.color : .clear, lineWidth: 1.5) }
-        .animation(.easeOut(duration: 0.22), value: isWriting)
-    }
-
-    private var sendButton: some View {
-        Button(action: send) {
-            Image(systemName: "paperplane.fill")
-                .icon(24)
-                .foregroundStyle(canSend ? palette.onPrimary.color : palette.onSurfaceVariant.color)
-                .frame(width: 54, height: 54)
-                .background(canSend ? palette.primary.color : palette.surfaceContainerHigh.color, in: Circle())
-        }
-        .buttonStyle(StadePressStyle())
-        .disabled(!canSend)
-        .accessibilityLabel(model.strings(.send))
-        .accessibilityIdentifier("send")
     }
 
     private var problem: String? {
@@ -92,7 +62,7 @@ struct ChatComposer: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("replyBanner")
             Button { replyTarget = nil } label: {
-                Image(systemName: "xmark").icon(24).foregroundStyle(palette.onSurfaceVariant.color).frame(width: 48, height: 48)
+                Icon(.close, size: 24).foregroundStyle(palette.onSurfaceVariant.color).frame(width: 48, height: 48).contentShape(Rectangle())
             }
             .buttonStyle(StadePressStyle())
             .accessibilityLabel(model.strings(.cancelReply))
@@ -130,8 +100,7 @@ private struct AttachmentIcon: View {
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
-        Image(systemName: "paperclip")
-            .icon(24)
+        Icon(.attachFile, size: 24)
             .foregroundStyle(palette.primary.color)
             .frame(width: 48, height: 54)
             .contentShape(Rectangle())

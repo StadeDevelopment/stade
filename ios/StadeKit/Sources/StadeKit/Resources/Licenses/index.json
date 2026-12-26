@@ -1,5 +1,5 @@
 {
- "components": 100,
+ "components": 102,
  "entries": [
   {
    "attribution": "Copyright Stade Development",
@@ -454,6 +454,24 @@
    "source": "https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz",
    "texts": [
     "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-icons-core:1.7.5",
+   "license": "Apache-2.0",
+   "name": "Material Icons (core)",
+   "source": "https://github.com/google/material-design-icons",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+   ]
+  },
+  {
+   "coordinate": "androidx.compose.material:material-icons-extended:1.7.5",
+   "license": "Apache-2.0",
+   "name": "Material Icons (extended)",
+   "source": "https://github.com/google/material-design-icons",
+   "texts": [
+    "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
    ]
   },
   {
