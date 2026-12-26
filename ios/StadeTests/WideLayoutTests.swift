@@ -17,6 +17,7 @@ final class WideLayoutTests: XCTestCase {
         )
         await model.open()
         await model.create(pin: SyntheticPins().current, nickname: "Synthetic")
+        await model.perform { try await $0.chooseOfficialStadium(false) }
         for name in ["Deniz", "Bora"] {
             _ = await model.accept(try Invitation.create(owner: .generate(nickname: name, createdAt: 0), addresses: []), alias: "")
         }

@@ -22,25 +22,26 @@ struct TwoPanelLayout: View {
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.3), value: content)
         .dialog(isPresented: Binding { creation != nil } set: { if !$0 { creation = nil } }) {
-            ModalCard(close: { creation = nil }) { AddContactScreen(isEmbedded: true) }
+            ModalCard(close: { creation = nil }) { CreationScreen(creation: creation ?? .contact, isEmbedded: true) }
         }
+        .onChange(of: model.path) { creation = nil }
     }
 
     private enum Detail: Hashable {
         case empty
-        case add
+        case add(HomeCreation)
         case route(Route)
     }
 
     private var content: Detail {
         if let route = model.path.last { return .route(route) }
-        return model.tab == .add ? .add : .empty
+        return model.tab == .add ? .add(model.creation) : .empty
     }
 
     @ViewBuilder private var detail: some View {
         switch content {
         case .empty: EmptyPanel()
-        case .add: AddContactScreen(isEmbedded: true)
+        case .add(let creation): CreationScreen(creation: creation, isEmbedded: true)
         case .route(let route): RouteScreen(route: route, isPanel: true)
         }
     }
@@ -170,8 +171,7 @@ private struct ContactPanel: View {
             Text(model.strings(.noChatsTitle)).typography(.titleMedium).accessibilityIdentifier("noContacts")
             Text(model.strings(.noChatsBody)).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
             Button {
-                model.path = []
-                model.tab = .add
+                model.create(.contact)
             } label: { Label { Text(model.strings(.addContact)) } icon: { Icon(.personAdd, size: 18) } }
                 .buttonStyle(.action(.tonal))
                 .padding(.top, 4)
@@ -192,10 +192,8 @@ private struct PanelRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if isSelected {
-                Capsule().fill(palette.primary.color).frame(width: 3, height: 36).padding(.trailing, 8)
-            }
-            Avatar(name: chat.nickname, key: chat.signingKey, size: 42)
+            Capsule().fill(isSelected ? palette.primary.color : .clear).frame(width: 3, height: 36).padding(.trailing, 8)
+            Avatar(name: chat.nickname, key: chat.signingKey, size: 44)
                 .overlay(alignment: .bottomTrailing) {
                     PresenceDot(presence: chat.presence, size: 11, ring: palette.surfaceContainerLow.color)
                 }

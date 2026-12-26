@@ -66,15 +66,6 @@ enum HomeCreation: Hashable {
         case .joinStadium: "joinStadium"
         }
     }
-
-    var route: Route? {
-        switch self {
-        case .contact: nil
-        case .group: .createGroup
-        case .stadium: .createStadium
-        case .joinStadium: .joinStadium
-        }
-    }
 }
 
 enum Route: Hashable {
@@ -85,9 +76,6 @@ enum Route: Hashable {
     case groupMembers(String)
     case stadiumInfo(String)
     case manageStadium(String)
-    case createGroup
-    case createStadium
-    case joinStadium
     case radar
     case settings
     case theme
@@ -110,7 +98,7 @@ enum Route: Hashable {
 
     var hasScreen: Bool {
         switch self {
-        case .group, .stadium, .groupMembers, .stadiumInfo, .manageStadium, .createGroup, .createStadium, .joinStadium, .radar: false
+        case .group, .stadium, .radar: false
         default: true
         }
     }

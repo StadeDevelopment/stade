@@ -96,8 +96,10 @@ struct OutlinedField<Trailing: View>: View {
     var placeholder = ""
     @Binding var text: String
     let identifier: String
+    var icon: StadeIcon?
     var height: CGFloat = 56
     var isMultiline = false
+    var lines = 1...3
     var isSecret = false
     var isInvalid = false
     var capitalization = TextInputAutocapitalization.never
@@ -107,6 +109,9 @@ struct OutlinedField<Trailing: View>: View {
     var body: some View {
         let floats = isFocused || !text.isEmpty
         HStack(alignment: isMultiline ? .top : .center, spacing: 4) {
+            if let icon {
+                Icon(icon, size: 24).foregroundStyle(palette.onSurfaceVariant.color).padding(.trailing, 12).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 if floats { Text(title).typography(.labelMedium).foregroundStyle(accent).accessibilityHidden(true) }
                 field(floats ? placeholder : "")
@@ -132,7 +137,7 @@ struct OutlinedField<Trailing: View>: View {
             .padding(.vertical, 8)
             trailing
         }
-        .padding(.leading, 16)
+        .padding(.leading, icon == nil ? 16 : 12)
         .padding(.trailing, 6)
         .frame(minHeight: height, alignment: isMultiline ? .top : .center)
         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(accent, lineWidth: isFocused ? 2 : 1) }
@@ -149,7 +154,7 @@ struct OutlinedField<Trailing: View>: View {
         if isSecret {
             SecureField("", text: $text, prompt: prompt).frame(minHeight: 28)
         } else if isMultiline {
-            TextField("", text: $text, prompt: prompt, axis: .vertical).lineLimit(1...3)
+            TextField("", text: $text, prompt: prompt, axis: .vertical).lineLimit(lines)
         } else {
             TextField("", text: $text, prompt: prompt)
         }
@@ -158,11 +163,11 @@ struct OutlinedField<Trailing: View>: View {
 
 extension OutlinedField where Trailing == EmptyView {
     init(
-        title: String, text: Binding<String>, identifier: String, isSecret: Bool = false, isInvalid: Bool = false,
+        title: String, text: Binding<String>, identifier: String, icon: StadeIcon? = nil, isSecret: Bool = false, isInvalid: Bool = false,
         capitalization: TextInputAutocapitalization = .never, keyboard: UIKeyboardType = .default
     ) {
         self.init(
-            title: title, text: text, identifier: identifier, isSecret: isSecret, isInvalid: isInvalid,
+            title: title, text: text, identifier: identifier, icon: icon, isSecret: isSecret, isInvalid: isInvalid,
             capitalization: capitalization, keyboard: keyboard
         ) { EmptyView() }
     }

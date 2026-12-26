@@ -15,6 +15,7 @@ enum AvatarTone {
 }
 
 struct Avatar: View {
+    @Environment(\.stadePalette) private var palette
     @State private var photo: UIImage?
     let name: String
     let key: Data
@@ -22,6 +23,7 @@ struct Avatar: View {
     var picture: Data?
     var icon: StadeIcon?
     var tone: Int?
+    var isOfficial = false
 
     var body: some View {
         let pair = AvatarTone.pairs[tone.map { abs($0 % AvatarTone.pairs.count) } ?? AvatarTone.index(name: name, key: key)]
@@ -30,9 +32,17 @@ struct Avatar: View {
                 colors: [TonePair(pair.0, pair.0).color, TonePair(pair.1, pair.1).color],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
-            .overlay { if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { mark } }
+            .overlay { if isOfficial { Image(.officialStadium).resizable().scaledToFill() } else if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { mark } }
             .clipShape(Circle())
             .frame(width: size, height: size)
+            .overlay(alignment: .bottomTrailing) {
+                if isOfficial {
+                    Icon(.verified, size: size * 0.3)
+                        .foregroundStyle(TonePair(0x3897f0, 0x3897f0).color)
+                        .padding(size * 0.03)
+                        .background(palette.surface.color, in: Circle())
+                }
+            }
             .task(id: picture) { await decode() }
             .accessibilityHidden(true)
     }

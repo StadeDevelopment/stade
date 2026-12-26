@@ -1,0 +1,158 @@
+import StadeKit
+import StadeUI
+import SwiftUI
+import Testing
+import UIKit
+@testable import Stade
+
+@MainActor
+@Suite("Group and Stadium screens", .serialized)
+struct RoomScreenTests {
+    private struct Pair {
+        let owner: AppModel
+        let guest: AppModel
+        let ownerID: String
+        let guestID: String
+
+        @MainActor func wipe() async {
+            await owner.wipe()
+            await guest.wipe()
+        }
+    }
+
+    private func soon(_ condition: () async -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if await condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+
+    private func pair(_ port: UInt16) async throws -> Pair {
+        let owner = await LocalNetworkTests.Device("Deniz", port: port).model
+        let guest = await LocalNetworkTests.Device("Mira", port: port + 1).model
+        await owner.allowLocalConnections(true)
+        await guest.allowLocalConnections(true)
+        #expect(await soon { !owner.localAddresses.isEmpty && !guest.localAddresses.isEmpty })
+        await guest.perform { try await $0.openInvitationWindow() }
+        #expect(await owner.accept(await guest.makeInvitation(), alias: "") == .added("Mira"))
+        let guestID = try #require(guest.snapshot.identity?.stadeID), ownerID = try #require(owner.snapshot.identity?.stadeID)
+        #expect(await owner.connect(to: guest.localAddresses[0].shortText, contactID: guestID) == .connected)
+        #expect(await soon { guest.snapshot.chats.first?.isConnected == true })
+        return Pair(owner: owner, guest: guest, ownerID: ownerID, guestID: guestID)
+    }
+
+    private func record(_ name: String, _ model: AppModel, dark: Bool = true, @ViewBuilder _ view: () -> some View) async throws {
+        let picture = try Snapshotter(RoomStage(screen: view).appLocale(.turkish).environment(model), dark: dark)
+        defer { picture.close() }
+        try await Task.sleep(for: .milliseconds(500))
+        try await picture.record("room-" + name)
+    }
+
+    @Test func aGroupIsMadeJoinedAndLosesItsMembers() async throws {
+        let pair = try await pair(47_710), owner = pair.owner, guest = pair.guest
+        let members = [pair.guestID]
+        let id = try #require(await owner.perform { try await $0.createGroup(named: "Hafta sonu", inviting: members) })
+        #expect(owner.group(id)?.isCreator == true)
+        #expect(await soon { guest.group(id) != nil && owner.group(id)?.memberCount == 2 })
+        let detail = try #require(await owner.perform { try await $0.group(id) } ?? nil)
+        #expect(detail.members.allSatisfy { $0.signingKey.count == 32 })
+        #expect(await guest.leave(.group(try #require(guest.group(id)))))
+        #expect(guest.group(id) == nil)
+        #expect(await soon { owner.group(id)?.memberCount == 1 })
+        await owner.perform { try await $0.invite(members, toGroup: id) }
+        #expect(await soon { guest.group(id) != nil })
+        try await record("group-members", owner) { GroupMembersScreen(groupID: id) }
+        let kicked = await owner.room { try await $0.removeMember(members[0], fromGroup: id) }
+        #expect((try? kicked?.get()) != nil)
+        #expect(await soon { guest.group(id) == nil })
+        let again = await owner.room { try await $0.removeMember(members[0], fromGroup: id) }
+        #expect(throws: RoomFailure.unknownMember) { try again?.get() }
+        await pair.wipe()
+    }
+
+    @Test func aStadiumIsJoinedWithItsCodeAndToldApart() async throws {
+        let pair = try await pair(47_720), owner = pair.owner, guest = pair.guest
+        let id = try #require(await owner.perform { try await $0.createStadium(named: "Haftalık bülten") })
+        #expect(owner.stadium(id)?.createdAt ?? 0 > 0)
+        let onion = try #require(await owner.perform { try await $0.onionAddress().text })
+        let missing = await owner.room { try await $0.stadiumInvitation(id, addresses: ["127.0.0.1:1"]) }
+        #expect(throws: RoomFailure.noAddress) { try missing?.get() }
+        let made = await owner.room { try await $0.stadiumInvitation(id, addresses: [onion]) }
+        let code = try #require(try made?.get())
+        let own = await owner.room { try await $0.joinStadium(code) }
+        #expect(throws: RoomFailure.ownInvitation) { try own?.get() }
+        let wrong = await guest.room { try await $0.joinStadium("STADE2-AAAA") }
+        #expect(throws: RoomFailure.notAnInvitation) { try wrong?.get() }
+        let started = await guest.room { try await $0.joinStadium(code) }
+        let join = try #require(try started?.get())
+        #expect(await guest.waitForStadium(join))
+        #expect(guest.stadium(id)?.isOwner == false)
+        #expect(await soon { owner.stadium(id)?.subscriberCount == 1 })
+        #expect(await owner.perform { try await $0.subscribers(ofStadium: id) } == [pair.guestID])
+        await owner.perform { try await $0.setAbout("Her pazar yayınlanan sentetik bülten.", ofStadium: id) }
+        #expect(await soon { guest.stadium(id)?.about.isEmpty == false })
+        for dark in [true, false] {
+            let theme = dark ? "-dark" : "-light"
+            try await record("stadium-info-owner" + theme, owner, dark: dark) { StadiumInfoScreen(stadiumID: id) }
+            try await record("stadium-info-subscriber" + theme, guest, dark: dark) { StadiumInfoScreen(stadiumID: id) }
+            try await record("stadium-manage" + theme, owner, dark: dark) { ManageStadiumScreen(stadiumID: id) }
+        }
+        let stadium = try #require(owner.stadium(id))
+        try await record("stadium-invite", owner) { StadiumInviteDialog(stadium: stadium) {} }
+        try await record("rows", owner) {
+            VStack(spacing: 0) {
+                ForEach(owner.snapshot.rooms) { room in RoomRow(room: room, onOpen: {}, onHold: {}) }
+                Spacer()
+            }
+        }
+        await owner.deleteStadium(id)
+        #expect(await soon { guest.stadium(id) == nil })
+        await pair.wipe()
+    }
+
+    @Test func theCreationScreensTakeTheirPlace() async throws {
+        let tests = AppModelTests()
+        let model = await tests.unlockedModel()
+        for name in ["Arda", "Mira", "Selin"] { _ = await model.accept(try tests.syntheticInvitation(name), alias: "") }
+        for creation in [HomeCreation.group, .stadium, .joinStadium, .contact] {
+            model.create(creation)
+            #expect(model.tab == .add && model.creation == creation && model.path.isEmpty)
+        }
+        for dark in [true, false] {
+            for (name, creation) in [("create-group", HomeCreation.group), ("create-stadium", .stadium), ("join-stadium", .joinStadium)] {
+                try await record(name + (dark ? "-dark" : "-light"), model, dark: dark) {
+                    CreationScreen(creation: creation).overlay(alignment: .bottom) { HomeActionBar() }
+                }
+            }
+        }
+        await model.wipe()
+    }
+
+    @Test func aRoomThatIsGoneClosesItsScreens() async throws {
+        let model = await AppModelTests().unlockedModel()
+        let id = try #require(await model.perform { try await $0.createStadium(named: "Synthetic") })
+        model.path = [.settings, .stadiumInfo(id), .manageStadium(id)]
+        await model.deleteStadium(id)
+        #expect(model.path == [.settings])
+        #expect(await model.perform { try await $0.officialStadiumChoice() } == .some(nil))
+        await model.perform { try await $0.chooseOfficialStadium(false) }
+        #expect(await model.perform { try await $0.officialStadiumChoice() } == .some(false))
+        await model.wipe()
+    }
+}
+
+private struct RoomStage<Screen: View>: View {
+    @Environment(\.stadePalette) private var palette
+    @ViewBuilder let screen: Screen
+
+    var body: some View {
+        ZStack {
+            palette.background.color.ignoresSafeArea()
+            screen
+        }
+        .foregroundStyle(palette.onBackground.color)
+        .tint(palette.primary.color)
+        .typography(.bodyMedium)
+    }
+}

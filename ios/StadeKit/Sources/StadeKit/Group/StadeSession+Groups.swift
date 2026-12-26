@@ -53,7 +53,8 @@ extension StadeSession {
             let contact = try storage.contact(member.id)
             return GroupMember(
                 id: member.id, name: memberName(member, contact: contact, in: storage), isSelf: member.id == storage.owner.id,
-                isCreator: member.id == group.creatorID, isContact: contact?.kind == .direct, isConnected: links[member.id] != nil
+                isCreator: member.id == group.creatorID, isContact: contact?.kind == .direct, isConnected: links[member.id] != nil,
+                signingKey: contact?.identity.signing ?? member.signing ?? Data()
             )
         }
         return GroupDetail(
