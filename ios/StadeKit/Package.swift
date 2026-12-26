@@ -24,6 +24,7 @@ let package = Package(
             resources: [
                 .process("Resources/en.lproj"),
                 .process("Resources/tr.lproj"),
+                .copy("Resources/Strings"),
                 .copy("Resources/Licenses")
             ]
         ),
