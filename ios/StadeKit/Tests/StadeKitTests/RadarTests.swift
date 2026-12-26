@@ -170,6 +170,48 @@ private final class Steps {
     var values = [Double]()
 }
 
+private actor HeldDirectory: RadarDirectory {
+    private(set) var broadcasts = [Bool]()
+    private(set) var served = 0
+    private(set) var isWaiting = false
+    private var holdsInvitation = false
+    private var holdsServed = false
+    private var failsInvitation = false
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    func hold(invitation: Bool = false, served: Bool = false, failing: Bool = false) {
+        (holdsInvitation, holdsServed, failsInvitation) = (invitation, served, failing)
+    }
+
+    func release() {
+        (holdsInvitation, holdsServed, isWaiting) = (false, false, false)
+        waiting?.resume()
+        waiting = nil
+    }
+
+    private func wait() async {
+        await withCheckedContinuation {
+            waiting = $0
+            isWaiting = true
+        }
+    }
+
+    func radarKeys() async throws -> RadarKeys { RadarKeys(own: Data(count: 32), contacts: []) }
+    func examine(radarInvitation: Data) async throws -> RadarCandidate { throw RadarProblem.ownInvitation }
+    func radarBroadcastingChanged(_ active: Bool) async { broadcasts.append(active) }
+
+    func radarInvitation(addresses: [String]) async throws -> Data {
+        if holdsInvitation { await wait() }
+        if failsInvitation { throw RadarProblem.noAnswer }
+        return Data(repeating: 7, count: 100)
+    }
+
+    func noteRadarInviteServed() async {
+        served += 1
+        if holdsServed { await wait() }
+    }
+}
+
 @Suite struct RadarFormatTests {
     private let golden: RadarGolden
 
@@ -496,7 +538,7 @@ private final class Steps {
         #expect(await settled { holder.gate.pending != nil })
         #expect(await ada.session.radarAdmissionRemaining == .zero)
         await holder.approveRequest()
-        #expect(await ada.session.radarAdmissionRemaining > .seconds(590))
+        #expect(await settled { await ada.session.radarAdmissionRemaining > .seconds(590) })
         #expect(await settled { reader.candidate != nil })
         let found = try #require(reader.candidate)
         let adaID = try await ada.identity.stadeID
@@ -520,6 +562,98 @@ private final class Steps {
         holder.detach()
         reader.detach()
         #expect(!radio.isScanning && holder.peers.isEmpty)
+    }
+
+    @Test func leavingTheScreenKeepsTheAdmissionWindowOpen() async throws {
+        let ada = try await TestDevice("Ada")
+        defer { ada.remove() }
+        let controller = RadarController(radio: radio, directory: ada.session)
+        controller.attach(broadcasting: true)
+        await ada.session.noteRadarInviteServed()
+        controller.detach()
+        #expect(!radio.isScanning && !radio.isBroadcasting)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await ada.session.radarAdmissionRemaining > .seconds(590))
+        controller.attach(broadcasting: true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await ada.session.radarAdmissionRemaining > .seconds(590))
+        controller.setBroadcasting(false)
+        #expect(await settled { await ada.session.radarAdmissionRemaining == .zero })
+        controller.detach()
+    }
+
+    @Test func leavingIsNotReportedAsHiding() async {
+        let directory = HeldDirectory()
+        let controller = RadarController(radio: radio, directory: directory)
+        controller.attach(broadcasting: true)
+        controller.detach()
+        controller.attach(broadcasting: true)
+        #expect(await settled { await directory.broadcasts.filter { $0 }.count == 2 })
+        #expect(await directory.broadcasts == [true, true])
+        controller.detach()
+    }
+
+    @Test func approvingOneReaderKeepsTheNextReadersTimeout() async {
+        let directory = HeldDirectory()
+        await directory.hold(served: true)
+        let controller = RadarController(radio: radio, directory: directory, consentLimit: .seconds(3))
+        controller.attach(broadcasting: true)
+        controller.radioRead(.info, offset: 0, from: UUID()) { _ in }
+        let first = controller.gate.pending
+        let approval = Task { await controller.approveRequest() }
+        #expect(await settled { controller.gate.pending != first })
+        controller.radioRead(.info, offset: 0, from: UUID()) { _ in }
+        #expect(controller.gate.pending != nil && controller.gate.pending != first)
+        await directory.release()
+        await approval.value
+        #expect(controller.gate.pending != nil)
+        #expect(await settled { controller.gate.pending == nil })
+        controller.detach()
+    }
+
+    @Test(arguments: [false, true]) func anApprovalThatArrivesLateLeavesTheNextReaderAlone(failing: Bool) async {
+        let directory = HeldDirectory()
+        await directory.hold(invitation: true, failing: failing)
+        let controller = RadarController(radio: radio, directory: directory, consentLimit: .seconds(3))
+        controller.attach(broadcasting: true)
+        controller.radioRead(.info, offset: 0, from: UUID()) { _ in }
+        let approval = Task { await controller.approveRequest() }
+        #expect(await settled { await directory.isWaiting })
+        controller.setBroadcasting(false)
+        controller.setBroadcasting(true)
+        var answers = [Result<Data, RadarReadFailure>]()
+        controller.radioRead(.info, offset: 0, from: UUID()) { answers.append($0) }
+        let next = controller.gate.pending
+        await directory.release()
+        await approval.value
+        #expect(next != nil && controller.gate.pending == next && answers.isEmpty)
+        #expect(await settled { controller.gate.pending == nil })
+        #expect(answers == [.failure(.refused)])
+        controller.detach()
+    }
+
+    @Test func theAdmissionWindowOpensWhenTheApprovedReaderTakesTheInvite() async throws {
+        let directory = HeldDirectory()
+        let controller = RadarController(radio: radio, directory: directory)
+        controller.attach(broadcasting: true)
+        let departed = UUID(), present = UUID()
+        controller.radioRead(.info, offset: 0, from: departed) { _ in }
+        await controller.approveRequest()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await directory.served == 0)
+        controller.radioRead(.info, offset: 0, from: present) { _ in }
+        await controller.approveRequest()
+        controller.radioRead(.data, offset: 0, from: present) { _ in }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await directory.served == 0)
+        #expect(controller.radioWrote(RadarProtocol.control(index: 0, size: 60), to: .control, from: present))
+        controller.radioRead(.data, offset: 0, from: present) { _ in }
+        #expect(await settled { await directory.served == 1 })
+        #expect(controller.radioWrote(RadarProtocol.control(index: 1, size: 60), to: .control, from: present))
+        controller.radioRead(.data, offset: 0, from: present) { _ in }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await directory.served == 1)
+        controller.detach()
     }
 
     @Test func lockingClosesTheAdmissionWindow() async throws {
