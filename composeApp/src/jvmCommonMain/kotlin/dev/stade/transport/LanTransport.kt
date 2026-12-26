@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 
@@ -142,18 +143,16 @@ class LanTransport(
             if (!ni.isUp || ni.isLoopback || ni.isVirtual) continue
             for (addr in ni.inetAddresses) {
                 val host = addr.hostAddress ?: continue
-                if (addr.isLoopbackAddress) continue
-                if (host.contains(":")) continue
-                if (!addr.isSiteLocalAddress &&
-                    !host.startsWith("10.") &&
-                    !host.startsWith("172.") &&
-                    !host.startsWith("192.168.")) continue
+                if (!isPrivateLanAddress(addr)) continue
                 out += host
             }
         }
         out
     }.getOrDefault(emptyList())
 }
+
+internal fun isPrivateLanAddress(address: InetAddress): Boolean =
+    address is Inet4Address && address.isSiteLocalAddress
 
 private const val READ_CHUNK_BYTES = 64 * 1024
 
