@@ -555,10 +555,10 @@ private actor HeldDirectory: RadarDirectory {
         let stranger = try await TestDevice("Cy")
         defer { stranger.remove() }
         let id = try await stranger.identity.stadeID
-        #expect(try await ada.session.admitsNewContact(stadeID: id))
+        #expect(try await ada.session.admission(of: id) == .granted)
         holder.setBroadcasting(false)
         #expect(!radio.isBroadcasting && !holder.isDiscoverable)
-        #expect(await settled { (try? await ada.session.admitsNewContact(stadeID: id)) == false })
+        #expect(await settled { (try? await ada.session.admission(of: id)) == .refused })
         holder.detach()
         reader.detach()
         #expect(!radio.isScanning && holder.peers.isEmpty)

@@ -23,7 +23,7 @@ public struct MessageBody: Equatable, Sendable {
     private static let control = [
         "STADE_RXN_V1:", "STADE_AVT_V1:", "STADE_TYP_V1:", "STADE_PRF_V1:", "STADE_VST_V1:", "STADE_VCL_V1:", "CTUP:",
         "STDJ:", "STDW:", "STDM:", "STDL:", "STDX:", "STDMX:", "STDI:", "STDC:", "STDQ:", "STDA:",
-        "\u{2}GRP"
+        "\u{2}GRP", "GRPR:"
     ]
     private static let replyPrefix = "STADE_RPL_V1:"
 

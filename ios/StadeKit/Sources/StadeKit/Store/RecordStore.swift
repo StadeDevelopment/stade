@@ -18,6 +18,16 @@ enum RecordKind: Int64, CaseIterable, Sendable {
     case processed = 7
     case vanishing = 8
     case onion = 9
+    case note = 10
+    case parcel = 11
+    case group = 12
+    case groupMember = 13
+    case groupRemoval = 14
+    case groupMessage = 15
+    case appliedFrame = 16
+    case stadium = 17
+    case stadiumMember = 18
+    case stadiumMessage = 19
 }
 
 final class RecordStore {

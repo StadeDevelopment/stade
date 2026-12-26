@@ -48,7 +48,7 @@ extension StadeSession: RadarDirectory {
         case .failure(let failure): throw RadarProblem.invalid(failure)
         case .success(let invitation):
             guard invitation.identity.signing != storage.owner.signing.publicKey else { throw RadarProblem.ownInvitation }
-            guard try storage.contact(invitation.stadeID) == nil else { throw RadarProblem.alreadyAdded(invitation.stadeID) }
+            guard try storage.contact(invitation.stadeID)?.kind != .direct else { throw RadarProblem.alreadyAdded(invitation.stadeID) }
             return RadarCandidate(
                 stadeID: invitation.stadeID, nickname: DisplayName.sanitize(invitation.nickname), code: code,
                 hasAddresses: !invitation.addresses.isEmpty,
