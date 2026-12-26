@@ -3469,6 +3469,11 @@
         <sha256 value="1bacb542a9feff34f56577284c8a7e23225097530a4d601b592f7cde59b7acb7" origin="BUILD_ONLY_DEBUG_EXCEPTION" />
       </artifact>
     </component>
+    <component group="org.jetbrains.compose.desktop" name="desktop-jvm-macos-x64" version="1.7.1">
+      <artifact name="desktop-jvm-macos-x64-1.7.1.pom">
+        <sha256 value="c2656955086fb50211df789f71f2f9338e13aabfad6d13c2f02d10bb888f9a27" origin="SIGNATURE_VALID https://repo1.maven.org/maven2 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+    </component>
     <component group="org.jetbrains.compose.foundation" name="foundation" version="1.7.1">
       <artifact name="foundation-1.7.1.jar">
         <sha256 value="27cc50df906eaca50b954b3ceb5e97984beeba4e142116ea18bcd3e6de7ee64a" origin="SIGNATURE_VALID_UNBOUND_PUBLISHER debug-only" />
@@ -4379,6 +4384,14 @@
       </artifact>
       <artifact name="skiko-awt-runtime-macos-arm64-0.8.18.pom">
         <sha256 value="3828a04847f1a88d90c63052608c9869fbf97df94efc5f26cf02c7be0e4826f7" origin="VERIFIED" />
+      </artifact>
+    </component>
+    <component group="org.jetbrains.skiko" name="skiko-awt-runtime-macos-x64" version="0.8.18">
+      <artifact name="skiko-awt-runtime-macos-x64-0.8.18.jar">
+        <sha256 value="733bbe16e4a535ba78fb361869a336d237d95e2a5289d2569d2959b9d59e7861" origin="SIGNATURE_VALID https://repo1.maven.org/maven2 20723A6399BC060154283B37CFAE163B64AC9189" />
+      </artifact>
+      <artifact name="skiko-awt-runtime-macos-x64-0.8.18.pom">
+        <sha256 value="cb21196eda184f678966f9ffdb770125ed0f38fa2a608052ece6ccf9f2c38edc" origin="SIGNATURE_VALID https://repo1.maven.org/maven2 20723A6399BC060154283B37CFAE163B64AC9189" />
       </artifact>
     </component>
     <component group="org.jgrapht" name="jgrapht" version="1.5.2">

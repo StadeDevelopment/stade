@@ -1,0 +1,126 @@
+name: macOS Intel Final Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v27.0.0)"
+        required: true
+        type: string
+      dmg_sha256:
+        description: "SHA-256 of the approved Developer ID signed, notarized and stapled DMG already attached to the release"
+        required: true
+        type: string
+      ci_run_id:
+        description: "Run id of the macOS Package Build that produced the verification DMG for the same tag"
+        required: true
+        type: string
+      verify_only:
+        description: "Run every verification without signing or changing the release"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-final-release
+  cancel-in-progress: false
+
+jobs:
+  attach-final-dmg:
+    runs-on: macos-15-intel
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+      APPROVED_SHA256: ${{ inputs.dmg_sha256 }}
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      RECORD: .github/release/macos-approved-dmg.json
+      RECORD_KEY: ${{ inputs.tag }}-x86_64
+    steps:
+      - name: Checkout the verification scripts and the approved release record
+        uses: actions/checkout@v4
+
+      - name: Checkout the tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          path: tagged
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Fetch the approved DMG and the verification DMG of the same commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          test "$(git -C tagged rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          test "$(gh run view "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,workflowName --jq '.headSha + " " + .conclusion + " " + .workflowName')" = "$(git -C tagged rev-parse HEAD) success macOS Package Build"
+          mkdir -p final ci build/final-release
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Stade-Intel-$VERSION.dmg" --dir final
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name stade-intel-dmg --dir ci
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name stade-macos-intel-core-release-report --dir ci-core
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["status"] == "PASS"' ci-core/packages.json
+          mkdir -p build/core-release
+          cp ci-core/core.json build/core-release/ci-core.json
+          python3 .github/scripts/core_release_gate.py approved-core "$RECORD" "$RECORD_KEY" build/final-release/approved-core.json
+          CI_DMG="$(find ci -name '*.dmg' -print)"
+          test "$(printf '%s\n' "$CI_DMG" | wc -l | tr -d ' ')" = "1"
+          python3 -c 'import hashlib,json,sys; assert json.load(open(sys.argv[1]))["packages"][".dmg"]["sha256"] == hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()' ci-core/packages.json "$CI_DMG"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "CI_DMG=$CI_DMG" >> "$GITHUB_ENV"
+
+      - name: Verify approval, Developer ID, Hardened Runtime, notarization and content mapping
+        shell: bash
+        run: python3 .github/scripts/release_assets.py final-dmg Stade-Intel "$VERSION" "final/Stade-Intel-$VERSION.dmg" "$APPROVED_SHA256" "$TEAM_ID" "$CI_DMG" build/final-release/final-dmg.json "$RECORD" "$RECORD_KEY"
+
+      - name: Verify Stade Core inside the approved DMG
+        shell: bash
+        run: python3 .github/scripts/core_release_gate.py packages stade build/final-release/approved-core.json build/final-release/core-packages.json "final/Stade-Intel-$VERSION.dmg"
+
+      - name: Verify the Keychain entitlements, the Developer ID profile and a signed launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p keychain-mount
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint keychain-mount "final/Stade-Intel-$VERSION.dmg"
+          trap 'hdiutil detach keychain-mount -quiet || true' EXIT
+          python3 .github/scripts/check_macos_keychain_signing.py app keychain-mount/Stade.app
+          python3 .github/scripts/check_macos_intel_package.py keychain-mount/Stade.app tagged build/final-release/intel-package.json
+          python3 .github/scripts/macos_keychain_launch.py keychain-mount/Stade.app
+
+      - name: Sign the approved DMG for the in-app updater
+        if: ${{ !inputs.verify_only }}
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          java tagged/.github/scripts/UpdateSigner.java sign "final/Stade-Intel-$VERSION.dmg"
+          KEY="$(python3 .github/scripts/release_assets.py updater-key tagged/composeApp/src/commonMain/kotlin/dev/stade/update/UpdateCheck.kt | head -n 1)"
+          python3 .github/scripts/release_assets.py record-signature build/final-release/final-dmg.json "final/Stade-Intel-$VERSION.dmg.sig" "$KEY" tagged/.github/scripts/UpdateSigner.java
+
+      - name: Attach the updater signature next to the approved DMG
+        if: ${{ !inputs.verify_only }}
+        shell: bash
+        run: python3 .github/scripts/release_assets.py upload "$GITHUB_REPOSITORY" "$TAG" build/final-release/final-dmg.json -- "final/Stade-Intel-$VERSION.dmg" "final/Stade-Intel-$VERSION.dmg.sig"
+
+      - name: Check that installed Apple Silicon releases are not offered the Intel DMG
+        if: ${{ !inputs.verify_only }}
+        shell: bash
+        run: python3 .github/scripts/release_assets.py installed-mac-update "$GITHUB_REPOSITORY" "$TAG"
+
+      - name: Upload the final release report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stade-macos-intel-final-release-report
+          path: build/final-release/
+          if-no-files-found: ignore
