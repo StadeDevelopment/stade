@@ -30,6 +30,12 @@ public struct Negotiated: Sendable {
 
     public let peer: Hello
     public let session: Session
+    var peerHeldSession = true
+
+    var isNew: Bool {
+        if case .established = session { return true }
+        return false
+    }
 }
 
 public struct HandshakeNegotiator: Sendable {
@@ -95,7 +101,9 @@ public struct HandshakeNegotiator: Sendable {
 
         if stored != nil, !answer.lacksContact { return Negotiated(peer: peer, session: .resumed) }
         try await admit(peer, expected: expected)
-        return try await establish(with: peer, ephemeral: ephemeral, over: connection)
+        var negotiated = try await establish(with: peer, ephemeral: ephemeral, over: connection)
+        negotiated.peerHeldSession = !answer.lacksContact
+        return negotiated
     }
 
     private func check(_ peer: Hello, expected: ExpectedPeer?, stored: PublicIdentity?) throws {

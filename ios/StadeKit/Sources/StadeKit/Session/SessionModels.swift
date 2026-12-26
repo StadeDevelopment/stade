@@ -134,7 +134,10 @@ struct ContactRecord: Codable, Equatable {
     let createdAt: Int64
     var isVerified = false
     var hasSession = false
+    var unconfirmedLink: UUID?
     var unread = 0
+
+    var hasConfirmedSession: Bool { hasSession && unconfirmedLink == nil }
 }
 
 struct SessionRecord: Codable {
