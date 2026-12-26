@@ -23,6 +23,25 @@ enum KotlinText {
         String(decoding: trimmed(Array(text.utf16)), as: UTF16.self)
     }
 
+    static func contains(_ text: String, _ wanted: String) -> Bool {
+        let wanted = folded(wanted), text = folded(text)
+        guard let first = wanted.first else { return true }
+        guard text.count >= wanted.count else { return false }
+        return (0...text.count - wanted.count).contains { start in
+            text[start] == first && text[start..<start + wanted.count].elementsEqual(wanted)
+        }
+    }
+
+    private static func folded(_ text: String) -> [UInt16] {
+        text.utf16.map { unit in
+            if unit < 0x80 { return (0x41...0x5a).contains(unit) ? unit + 0x20 : unit }
+            guard let scalar = Unicode.Scalar(unit) else { return unit }
+            let upper = scalar.properties.uppercaseMapping.unicodeScalars
+            let raised = upper.count == 1 ? upper.first ?? scalar : scalar
+            return raised.properties.lowercaseMapping.utf16.first ?? unit
+        }
+    }
+
     static func sameBytes(_ left: String, _ right: String) -> Bool {
         left.utf8.elementsEqual(right.utf8)
     }

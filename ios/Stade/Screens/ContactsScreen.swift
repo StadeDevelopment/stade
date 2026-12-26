@@ -22,7 +22,7 @@ struct ContactsScreen: View {
         let chats = model.listed(archived: isArchive, matching: query)
         let picked = chats.filter { chosen.contains($0.id) }
         VStack(spacing: 0) {
-            if isArchive { archiveBar } else { topBar }
+            Group { if isArchive { archiveBar } else { topBar } }.zIndex(1)
             if !picked.isEmpty {
                 HomeSelectionBar(chats: picked) { choose([]) }.transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -44,7 +44,6 @@ struct ContactsScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .overlay { if isEmpty, !isArchive { empty } }
         }
-        .clipped()
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .contactActions(selected: $held, deleting: $deleting)
         .roomActions($heldRoom)

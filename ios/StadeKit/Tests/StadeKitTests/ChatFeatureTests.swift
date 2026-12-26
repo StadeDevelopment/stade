@@ -243,6 +243,14 @@ struct ChatFeatureTests {
         #expect(try await session.searchEverywhere("dünya").map(\.message.id) == [first])
     }
 
+    @Test(arguments: [
+        ("Sahilde", "SAHİLDE", true), ("ışık", "IŞIK", true), ("KIŞ", "kiş", true), ("Straße", "STRASSE", false), ("Ölçü", "öLÇÜ", true),
+        ("Привет", "ПРИВЕТ", true), ("a😀b", "😀B", true), ("kısa", "daha uzun", false), ("metin", "", true)
+    ])
+    func searchFoldsLettersLikeTheOriginal(text: String, query: String, isFound: Bool) {
+        #expect(KotlinText.contains(text, query) == isFound)
+    }
+
     @Test func roomsAreSearchedAndStarredToo() async throws {
         let (device, contact) = try await lone()
         defer { device.remove() }

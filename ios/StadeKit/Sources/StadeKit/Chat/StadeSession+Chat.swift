@@ -218,7 +218,7 @@ extension StadeSession {
 
     private static func matches(_ content: MessageBody, _ query: String, _ filter: SearchFilter) -> Bool {
         guard filter.includes(content.kind) else { return false }
-        return filter != .all || content.content.range(of: query, options: .caseInsensitive) != nil
+        return filter != .all || KotlinText.contains(content.content, query)
     }
 
     private func edit(_ chat: String, _ body: (inout ChatRecord) -> Void) throws {

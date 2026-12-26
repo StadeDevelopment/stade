@@ -51,6 +51,7 @@ struct HomeListTests {
         #expect(Set(model.listed(archived: true).map(\.id)) == [arda, group, stadium])
         #expect(!model.listed(archived: false).contains { $0.id == group })
         #expect(model.listed(archived: false, matching: "HAFTA").map(\.id) == [group])
+        #expect(model.listed(archived: false, matching: "MİRA").map(\.id) == [mira])
         #expect(model.listed(archived: true, matching: "mira").isEmpty)
         #expect(model.archivedCount == 3 && model.archivedUnread == 0)
         await model.archive(both, false)
