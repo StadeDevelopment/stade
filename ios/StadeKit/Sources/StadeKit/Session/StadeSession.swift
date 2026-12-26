@@ -180,9 +180,12 @@ public actor StadeSession {
     }
 
     public func wipe() async -> Bool {
-        await lock()
         let destroyed = vault.destroy()
-        return removeStoreFiles() && destroyed
+        opened?.erase()
+        opened = nil
+        let removed = removeStoreFiles()
+        await lock()
+        return removed && destroyed
     }
 
     public func snapshot() throws -> SessionSnapshot {
