@@ -17,7 +17,6 @@ public enum RoomFailure: Error, Equatable, Sendable {
     case unknownMember
     case unknownMessage
     case notCreator
-    case noMembers
     case ownerCannotLeave
     case officialStadiumUnavailable
 }
