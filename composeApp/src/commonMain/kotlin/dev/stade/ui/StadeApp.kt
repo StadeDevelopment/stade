@@ -288,11 +288,12 @@ fun StadeApp(boot: BootContext) {
                             pendingNickname = null
                         },
                         onDuressTriggered = {
+                            runCatching { vault.destroyKeys() }
+                            runCatching { dev.stade.security.clearBiometricUnlock() }
                             (container ?: boot.activeContainer())?.let { runCatching { it.close() } }
                             container = null
                             boot.markLocked()
                             unlocked = false
-                            runCatching { dev.stade.security.clearBiometricUnlock() }
                             runCatching { vault.wipe() }
                             initialized = vault.isInitialized()
                             autoUnlockTried = true
