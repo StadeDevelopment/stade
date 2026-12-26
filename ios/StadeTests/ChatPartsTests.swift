@@ -198,6 +198,13 @@ final class ChatPartsTests: XCTestCase {
         XCTAssertTrue(tools.stickers.isEmpty)
     }
 
+    func testOnlyWebAddressesBecomeLinks() {
+        let text = "Bak 👀 www.example.com, (http://a.onion/x) javascript:alert(1) tel:123"
+        let linked = LinkedText.linked(text, .red)
+        XCTAssertEqual(String(linked.characters), text)
+        XCTAssertEqual(linked.runs.compactMap { $0.link?.absoluteString }, ["https://www.example.com", "http://a.onion/x"])
+    }
+
     func testSearchStepsWrapAround() {
         let state = ChatSearchState()
         state.show(["a", "b", "c"])
@@ -264,7 +271,7 @@ final class ChatPartsTests: XCTestCase {
         await turkish.addSticker(still)
         await turkish.send(turkish.stickers[0])
         let sent = await messages()
-        let page = "<title>Başlık</title><meta name=\"description\" content=\"Kısa açıklama metni\">"
+        let page = "<title>Başlık</title><meta property=\"og:description\" content=\"Kısa açıklama metni\">"
         let link = try XCTUnwrap(LinkPreview(url: "http://example.onion/a", page: Data(page.utf8)))
         let stored = await model.perform { try await $0.preferences() }
         let preferences = try XCTUnwrap(stored)
@@ -278,7 +285,7 @@ final class ChatPartsTests: XCTestCase {
         turkish.video = film
         for scheme in [ColorScheme.dark, .light] {
             let name = scheme == .dark ? "dark" : "light"
-            show(VStack(alignment: .leading, spacing: 12) {
+            try await show(VStack(alignment: .leading, spacing: 12) {
                 VoiceMessageContent(message: sent[2], player: VoicePlayer())
                 VideoMessageContent(message: sent[1])
                 StickerMessageContent(message: sent[3])
@@ -288,34 +295,34 @@ final class ChatPartsTests: XCTestCase {
                 MoneroPaymentCard(payment: payment, isOutgoing: true)
                 TypingBubble()
             }.padding(), scheme, "messages-" + name)
-            show(VStack(spacing: 0) {
+            try await show(VStack(spacing: 0) {
                 PinnedMessageBanner(snippet: "Sabit mesaj", count: 1) {} onUnpin: {}
                 ChatSearchBar(state: turkish.search) { _, _ in [] }
                 Spacer()
                 ConversationComposer(tools: turkish, nickname: "Mira") {}
             }, scheme, "composer-" + name)
-            show(RecordingStrip(elapsed: 7000, cancelProgress: 0.3) {}.padding(), scheme, "recording-" + name)
-            show(StickerPanel(
+            try await show(RecordingStrip(elapsed: 7000, cancelProgress: 0.3) {}.padding(), scheme, "recording-" + name)
+            try await show(StickerPanel(
                 stickers: turkish.stickers, packs: [], onSend: { _ in }, onCreate: {}, onImport: {}, onDelete: { _ in }, onDeletePack: { _ in },
                 tab: .stickers
             ), scheme, "stickers-" + name)
-            show(ScheduleMessageSheet {} onConfirm: { _ in }, scheme, "schedule-" + name)
-            show(ScheduledMessagesSheet(messages: turkish.scheduled) { _ in }, scheme, "scheduled-" + name)
-            show(MyProfilePanel(nickname: "Deniz", preferences: preferences, onSave: { _, _ in }, onAvatar: { _ in }, onClose: {}) {
+            try await show(ScheduleMessageSheet {} onConfirm: { _ in }, scheme, "schedule-" + name)
+            try await show(ScheduledMessagesSheet(messages: turkish.scheduled) { _ in }, scheme, "scheduled-" + name)
+            try await show(MyProfilePanel(nickname: "Deniz", preferences: preferences, onSave: { _, _ in }, onAvatar: { _ in }, onClose: {}) {
                 Circle().fill(.gray)
             }, scheme, "profile-" + name)
-            show(NavigationStack { StarredMessagesList(messages: []) { _ in } onUnstar: { _ in } }, scheme, "starred-" + name)
-            show(NavigationStack { ArchiveSettings(keepsArchived: .constant(true), archivedCount: 2) {} }, scheme, "archive-" + name)
+            try await show(NavigationStack { StarredMessagesList(messages: []) { _ in } onUnstar: { _ in } }, scheme, "starred-" + name)
+            try await show(NavigationStack { ArchiveSettings(keepsArchived: .constant(true), archivedCount: 2) {} }, scheme, "archive-" + name)
         }
-        show(try XCTUnwrap(PictureEditor(contents: still, onSave: { _ in }, onCancel: {})), .dark, "editor")
-        show(try XCTUnwrap(PictureEditor(contents: still, isCircular: true, onSave: { _ in }, onCancel: {})), .dark, "avatar-editor")
-        show(StickerMaker(contents: still, onSave: { _ in }, onCancel: {}), .dark, "sticker-maker")
-        show(PictureViewer(contents: still, picture: try XCTUnwrap(UIImage(data: still))) {}, .dark, "viewer")
-        show(StickerDetails(contents: moving, timestamp: 1_790_000_000_000, canSave: true, onSave: {}, onClose: {}), .dark, "sticker-details")
+        try await show(try XCTUnwrap(PictureEditor(contents: still, onSave: { _ in }, onCancel: {})), .dark, "editor")
+        try await show(try XCTUnwrap(PictureEditor(contents: still, isCircular: true, onSave: { _ in }, onCancel: {})), .dark, "avatar-editor")
+        try await show(StickerMaker(contents: still, onSave: { _ in }, onCancel: {}), .dark, "sticker-maker")
+        try await show(PictureViewer(contents: still, picture: try XCTUnwrap(UIImage(data: still))) {}, .dark, "viewer")
+        try await show(StickerDetails(contents: moving, timestamp: 1_790_000_000_000, canSave: true, onSave: {}, onClose: {}), .dark, "sticker-details")
         XCTAssertNil(PictureEditor(contents: Data("x".utf8), onSave: { _ in }, onCancel: {}))
     }
 
-    private func show(_ content: some View, _ scheme: ColorScheme, _ name: String) {
+    private func show(_ content: some View, _ scheme: ColorScheme, _ name: String) async throws {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return XCTFail("no scene") }
         window?.isHidden = true
         window = UIWindow(windowScene: scene)
@@ -327,7 +334,7 @@ final class ChatPartsTests: XCTestCase {
         .environment(\.chatStrings, ChatStrings(.turkish)))
         window.isHidden = false
         window.layoutIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        try await Task.sleep(for: .milliseconds(900))
         let image = UIGraphicsImageRenderer(size: window.bounds.size).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         let attachment = XCTAttachment(image: image)
         attachment.name = "stade-parts-" + name

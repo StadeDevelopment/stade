@@ -77,7 +77,7 @@ struct ArchiveSettings: View {
         ScrollView {
             VStack(spacing: 0) {
                 Toggle(isOn: $keepsArchived) { texts(.keepChatsArchivedTitle, .keepChatsArchivedSubtitle) }
-                    .tint(palette.primary.color)
+                    .tint(TonePair(0x000000, 0x8a8a8a).color)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 18)
                     .accessibilityIdentifier("keepsArchived")

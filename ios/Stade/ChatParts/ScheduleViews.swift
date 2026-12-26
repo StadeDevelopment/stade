@@ -35,7 +35,7 @@ struct ScheduleMessageSheet: View {
                         DatePicker("", selection: $time, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
                             .environment(\.locale, strings.locale)
                     }
-                    HStack {
+                    HStack(spacing: 28) {
                         Spacer()
                         Button(strings(picksTime ? .back : .cancel)) { if picksTime { picksTime = false } else { onCancel() } }
                         Button(strings(picksTime ? .scheduleConfirmAction : .scheduleNextAction)) {
@@ -103,11 +103,11 @@ struct ScheduledMessagesBanner: View {
     var body: some View {
         Button(action: onOpen) {
             Label(strings.plural(.scheduledMessagesBanner, count), systemImage: "clock")
-                .font(StadeFont.titleSmall)
-                .foregroundStyle(palette.onSecondaryContainer.color)
+                .font(StadeFont.label)
+                .foregroundStyle(palette.primary.color)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 14)
-                .background(palette.secondaryContainer.color)
+                .padding(.horizontal, 16)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("scheduledBanner")
