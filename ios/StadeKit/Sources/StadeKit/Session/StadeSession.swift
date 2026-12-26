@@ -22,6 +22,7 @@ public actor StadeSession {
 
     private let directory: ProtectedDirectory
     private let vault: PinVault
+    private let backupParameters: Argon2Parameters
     private let now: @Sendable () -> Int64
     private var opened: SessionStorage?
     private var links = [String: Link]()
@@ -36,6 +37,7 @@ public actor StadeSession {
         now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) throws {
         self.directory = try ProtectedDirectory(url: directory)
+        backupParameters = parameters ?? BackupFile.production
         self.now = now
         (changes, changeFeed) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
         vault = PinVault(
@@ -65,6 +67,45 @@ public actor StadeSession {
         let storage = try SessionStorage(records: records)
         try vault.commit(dataKey, pin: pin)
         opened = storage
+    }
+
+    public func exportBackup(to file: URL, passphrase: String, pin: String) throws -> UnlockOutcome {
+        guard BackupFile.accepts(passphrase: passphrase) else { throw BackupFailure.weakPassphrase }
+        let confirmed = try confirm(pin: pin)
+        guard let dataKey = confirmed.dataKey else { return confirmed.outcome }
+        dataKey.erase()
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        do {
+            let writer = try BackupWriter(file, passphrase: passphrase, parameters: backupParameters)
+            defer { writer.close() }
+            try storage.export(to: writer)
+            try writer.finish()
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        return .success
+    }
+
+    public func restoreBackup(from file: URL, passphrase: String, pin: String) throws {
+        guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
+        guard !vault.isInitialized else { throw VaultFailure.alreadyInitialized }
+        let reader = try BackupReader(file, passphrase: passphrase)
+        defer { reader.close() }
+        let dataKey = try vault.prepare()
+        defer { dataKey.erase() }
+        _ = removeStoreFiles()
+        let records = try RecordStore(file: storeFile, dataKey: dataKey, creating: true)
+        do {
+            let storage = try records.transaction { try SessionStorage.restore(from: reader, into: records) }
+            try vault.commit(dataKey, pin: pin)
+            opened = storage
+        } catch {
+            records.erase()
+            _ = removeStoreFiles()
+            throw error
+        }
     }
 
     public func unlock(pin: String) throws -> UnlockOutcome {
@@ -245,6 +286,14 @@ public actor StadeSession {
         let body = KotlinText.trimmed(text)
         guard !body.isEmpty else { throw MessageFailure.empty }
         guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
+        try await deliver(body, to: contactID, replyingTo: target)
+    }
+
+    public func send(_ image: MessageImage, caption: String = "", to contactID: String, replyingTo target: String? = nil) async throws {
+        try await deliver(image.body(caption: KotlinText.trimmed(caption)), to: contactID, replyingTo: target)
+    }
+
+    private func deliver(_ body: String, to contactID: String, replyingTo target: String?) async throws {
         let storage = try stored()
         let contact = try knownContact(contactID, in: storage)
         if let target, try storage.message(target, with: contactID) == nil { throw MessageFailure.unknownMessage }

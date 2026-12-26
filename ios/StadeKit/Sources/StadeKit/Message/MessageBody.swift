@@ -17,7 +17,7 @@ public struct MessageBody: Equatable, Sendable {
     public let caption: String
 
     private static let media: [(prefix: String, kind: MessageKind)] = [
-        ("STADE_IMG_V1:", .image), ("STADE_VOI_V1:", .voice), ("STADE_VID_V1:", .video), ("STADE_STK_V1:", .sticker)
+        (MessageImage.prefix, .image), ("STADE_VOI_V1:", .voice), ("STADE_VID_V1:", .video), ("STADE_STK_V1:", .sticker)
     ]
     private static let unsupported = ["STADE_MEM_V1:", "STADE_PAD_V1:", "STADE_VTG_V1:"]
     private static let control = [

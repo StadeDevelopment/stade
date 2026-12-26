@@ -14,6 +14,22 @@ public enum TextKey: String, CaseIterable, Sendable {
     case autoLockNever
     case autoLockSeconds
     case back
+    case backupAction
+    case backupBody
+    case backupContents
+    case backupDamaged
+    case backupNewerVersion
+    case backupNotABackup
+    case backupOtherPlatform
+    case backupPassphrase
+    case backupPassphraseMismatch
+    case backupPassphraseRepeat
+    case backupPassphraseShort
+    case backupPinSubtitle
+    case backupSaved
+    case backupSubtitle
+    case backupTitle
+    case backupWrongPassphrase
     case biometricBody
     case biometricEnrollSubtitle
     case biometricInvalidated
@@ -104,6 +120,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case messageFrom
     case messageNotSent
     case messagePhoto
+    case messagePhotoOpen
     case messagePlaceholder
     case messageReserved
     case messageSticker
@@ -129,6 +146,10 @@ public enum TextKey: String, CaseIterable, Sendable {
     case operationFailed
     case originalUnavailable
     case pasteInvite
+    case photoChoose
+    case photoPreviewBody
+    case photoRemove
+    case photoUnreadable
     case pinMismatch
     case pinsMustDiffer
     case preview
@@ -145,6 +166,10 @@ public enum TextKey: String, CaseIterable, Sendable {
     case replyingTo
     case resetAndWipe
     case resetBody
+    case restoreAction
+    case restoreBody
+    case restoreNote
+    case restoreTitle
     case retryIn
     case safetyNumber
     case safetyNumberNote

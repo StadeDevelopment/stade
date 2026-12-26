@@ -5,7 +5,7 @@ final class SessionStorage {
     let records: RecordStore
     let owner: LocalIdentity
 
-    private static let identityID = "owner"
+    static let identityID = "owner"
     private static let settingsID = "settings"
     private static let processedRetention: Int64 = 30 * 24 * 60 * 60 * 1000
 
@@ -129,6 +129,13 @@ final class SessionStorage {
     func markProcessed(_ messageID: String, from contactID: String, at time: Int64) throws {
         let id = Self.join(contactID, messageID)
         try put(.processed, id: id, parent: contactID, ProcessedRecord(id: id, time: time))
+    }
+
+    func processed(from contactID: String) throws -> [ProcessedRecord] { try values(.processed, parent: contactID) }
+
+    func restore(_ record: ProcessedRecord, from contactID: String) throws {
+        guard record.id.hasPrefix(contactID + "|") else { throw BackupFailure.damaged }
+        try put(.processed, id: record.id, parent: contactID, record)
     }
 
     func pruneProcessed(now: Int64) throws {
