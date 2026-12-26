@@ -27,6 +27,7 @@ public actor StadeSession {
     private let now: @Sendable () -> Int64
     private var opened: SessionStorage?
     private var links = [String: Link]()
+    var radarExchange = RadarExchangeWindow()
     private let changeFeed: AsyncStream<Void>.Continuation
 
     public nonisolated let changes: AsyncStream<Void>
@@ -166,6 +167,7 @@ public actor StadeSession {
     }
 
     public func lock() async {
+        radarExchange.close()
         opened?.erase()
         opened = nil
         let closing = links.values
@@ -273,7 +275,10 @@ public actor StadeSession {
     public func markRead(_ id: String) throws { try change(id) { $0.unread = 0 } }
 
     public func removeContact(_ id: String) async throws {
-        try stored().removeContact(id)
+        let storage = try stored()
+        try storage.removeContact(id)
+        var settings = try storage.settings
+        if settings.platform.mutedChats.remove(ChatKey.contact(id)) != nil { try storage.save(settings) }
         await links.removeValue(forKey: id)?.connection.close()
     }
 
@@ -677,6 +682,6 @@ extension StadeSession: HandshakeDirectory {
     public func admitsNewContact(stadeID: String) throws -> Bool {
         let storage = try stored()
         if let known = try storage.contact(stadeID), !known.hasConfirmedSession { return true }
-        return try storage.settings.invitationsOpenUntil > now()
+        return try radarExchange.isOpen() || storage.settings.invitationsOpenUntil > now()
     }
 }

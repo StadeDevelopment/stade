@@ -12,6 +12,7 @@ public struct SessionSettings: Codable, Equatable, Sendable {
     public var autoLockSeconds = 0
     public var allowsLocalConnections = false
     public internal(set) var invitationsOpenUntil: Int64 = 0
+    public var platform = PlatformSettings()
 
     public init() {}
 
@@ -20,6 +21,7 @@ public struct SessionSettings: Codable, Equatable, Sendable {
         autoLockSeconds = try values.decodeIfPresent(Int.self, forKey: .autoLockSeconds) ?? 0
         allowsLocalConnections = try values.decodeIfPresent(Bool.self, forKey: .allowsLocalConnections) ?? false
         invitationsOpenUntil = try values.decodeIfPresent(Int64.self, forKey: .invitationsOpenUntil) ?? 0
+        platform = try values.decodeIfPresent(PlatformSettings.self, forKey: .platform) ?? PlatformSettings()
     }
 }
 
