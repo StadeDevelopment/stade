@@ -119,7 +119,7 @@ struct RadarScreen<Own: View>: View {
                 dismiss: .init(title: strings(.cancel), identifier: "radarCancel") { controller.cancelConnecting() }
             ) {
                 ProgressView(value: min(max(connecting.progress, 0), 1)).tint(palette.primary.color)
-                Text(connecting.progress > 0 ? strings(.radarScanning) : strings(.radarWaitingApproval)).platformText(.bodySmall)
+                Text(connecting.progress > 0 ? strings(.radarScanning) : strings(.radarWaitingApproval)).typography(.bodySmall)
             }
         } else if let candidate = controller.candidate {
             PlatformDialog(
@@ -141,9 +141,9 @@ struct RadarScreen<Own: View>: View {
 
     private func identity(_ stadeID: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "person.text.rectangle").foregroundStyle(palette.primary.color).accessibilityHidden(true)
+            Icon(.badge, size: 22).foregroundStyle(palette.primary.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Stade ID").platformText(.labelSmall)
+                Text("Stade ID").typography(.labelSmall)
                 Text(stadeID)
                     .font(.system(.headline, design: .monospaced))
                     .foregroundStyle(palette.onBackground.color)
@@ -161,7 +161,7 @@ struct RadarScreen<Own: View>: View {
 
     private func notice(_ text: String) -> some View {
         Text(text)
-            .platformText(.bodySmall)
+            .typography(.bodySmall)
             .foregroundStyle(palette.onSecondaryContainer.color)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -290,15 +290,15 @@ private struct RadarPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(peers.isEmpty ? strings(.radarScanning) : strings(.radarNearbyCount, peers.count))
-                    .platformText(.titleSmall)
+                    .typography(.titleSmall)
                     .foregroundStyle(palette.onBackground.color)
                     .accessibilityIdentifier("radarCount")
                 Spacer(minLength: 8)
                 if peers.isEmpty { ProgressView().controlSize(.small).accessibilityHidden(true) }
             }
-            Text(presence).platformText(.bodySmall).padding(.top, 4).accessibilityIdentifier("radarPresence")
+            Text(presence).typography(.bodySmall).padding(.top, 4).accessibilityIdentifier("radarPresence")
             if peers.isEmpty {
-                Text(strings(.radarEmptyBody)).platformText(.bodySmall).padding(.top, 12)
+                Text(strings(.radarEmptyBody)).typography(.bodySmall).padding(.top, 12)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 6) { ForEach(peers) { row($0) } }
@@ -326,13 +326,13 @@ private struct RadarPanel: View {
                 PlatformAvatar(name: peer.nickname.isEmpty ? "?" : peer.nickname, size: 40, paletteIndex: peer.paletteIndex)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(peer.nickname.isEmpty ? strings(.radarUnknownPeer) : peer.nickname)
-                        .platformText(.bodyLarge, weight: .medium)
+                        .typography(.bodyLarge, weight: .medium)
                         .foregroundStyle(palette.onBackground.color)
                         .lineLimit(1)
-                    Text(proximity(peer)).platformText(.bodySmall)
+                    Text(proximity(peer)).typography(.bodySmall)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "person.fill.badge.plus").foregroundStyle(palette.primary.color).accessibilityHidden(true)
+                Icon(.personAdd, size: 22).foregroundStyle(palette.primary.color).accessibilityHidden(true)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -361,18 +361,17 @@ private struct RadarBlocked: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 34, weight: .medium))
+            Icon(.bluetoothSearching, size: 40)
                 .foregroundStyle(palette.primary.color)
                 .frame(width: 92, height: 92)
                 .background(palette.surfaceContainerHighest.color, in: Circle())
                 .accessibilityHidden(true)
-            Text(title).platformText(.titleMedium).foregroundStyle(palette.onBackground.color).padding(.top, 20)
-            Text(message).platformText(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color).padding(.top, 8)
+            Text(title).typography(.titleMedium).foregroundStyle(palette.onBackground.color).padding(.top, 20)
+            Text(message).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color).padding(.top, 8)
             if let action {
                 Button(action: resolve) {
                     Text(action)
-                        .platformText(.titleSmall)
+                        .typography(.titleSmall)
                         .foregroundStyle(palette.onSecondaryContainer.color)
                         .padding(.horizontal, 24)
                         .frame(minHeight: 44)
@@ -397,19 +396,19 @@ private struct RadarIntro: View {
 
     var body: some View {
         PlatformDialog(
-            title: strings(.radarIntroTitle), symbol: "dot.radiowaves.left.and.right",
+            title: strings(.radarIntroTitle), icon: .bluetoothSearching,
             confirm: .init(title: strings(.radarIntroAction), identifier: "radarStart") { onDone(suppresses) },
             onOutsideTap: { onDone(suppresses) }
         ) {
             Text(strings(.radarIntroBody))
-            point("wifi", .radarIntroStepOne)
-            point("person.badge.plus", .radarIntroStepTwo)
-            point("lock.fill", .radarIntroStepThree)
+            point(.wifiTethering, .radarIntroStepOne)
+            point(.personAdd, .radarIntroStepTwo)
+            point(.lock, .radarIntroStepThree)
             Button { suppresses.toggle() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: suppresses ? "checkmark.square.fill" : "square").font(.system(size: 20))
                         .foregroundStyle(palette.primary.color)
-                    Text(strings(.radarIntroDontShowAgain)).platformText(.bodySmall).foregroundStyle(palette.onBackground.color)
+                    Text(strings(.radarIntroDontShowAgain)).typography(.bodySmall).foregroundStyle(palette.onBackground.color)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -420,10 +419,10 @@ private struct RadarIntro: View {
         }
     }
 
-    private func point(_ symbol: String, _ text: AppText) -> some View {
+    private func point(_ icon: StadeIcon, _ text: AppText) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(palette.primary.color).frame(width: 18).accessibilityHidden(true)
-            Text(strings(text)).platformText(.bodySmall)
+            Icon(icon, size: 18).foregroundStyle(palette.primary.color).accessibilityHidden(true)
+            Text(strings(text)).typography(.bodySmall)
         }
     }
 }
@@ -436,37 +435,36 @@ private struct RadarSettingsSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(strings(.radarSettingsTitle)).platformText(.titleLarge).foregroundStyle(palette.onBackground.color)
+                Text(strings(.radarSettingsTitle)).typography(.titleLarge).foregroundStyle(palette.onBackground.color)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, 10)
                 row(
-                    "person.slash.fill", .radarAnonymousTitle, isInvisible ? .radarAnonymousLockedBody : .radarAnonymousBody,
+                    .noAccounts, .radarAnonymousTitle, isInvisible ? .radarAnonymousLockedBody : .radarAnonymousBody,
                     isOn: .constant(true), isEnabled: false
                 )
-                row("eye.slash.fill", .radarGhostTitle, .radarGhostBody, isOn: $isInvisible, isEnabled: true)
+                row(.visibilityOff, .radarGhostTitle, .radarGhostBody, isOn: $isInvisible, isEnabled: true)
             }
             .padding(EdgeInsets(top: 28, leading: 20, bottom: 28, trailing: 20))
         }
         .background(PlatformTone.surfaceLow)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .environment(\.layoutDirection, strings.locale.isRightToLeft ? .rightToLeft : .leftToRight)
+        .environment(\.layoutDirection, strings.isRightToLeft ? .rightToLeft : .leftToRight)
     }
 
-    private func row(_ symbol: String, _ title: AppText, _ message: AppText, isOn: Binding<Bool>, isEnabled: Bool) -> some View {
+    private func row(_ icon: StadeIcon, _ title: AppText, _ message: AppText, isOn: Binding<Bool>, isEnabled: Bool) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .medium))
+            Icon(icon, size: 20)
                 .foregroundStyle(palette.primary.color)
                 .frame(width: 40, height: 40)
                 .background(palette.surfaceContainerHighest.color, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings(title)).platformText(.bodyLarge, weight: .medium).foregroundStyle(palette.onBackground.color)
-                Text(strings(message)).platformText(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
+                Text(strings(title)).typography(.bodyLarge, weight: .medium).foregroundStyle(palette.onBackground.color)
+                Text(strings(message)).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
             }
             Spacer(minLength: 0)
-            Toggle(strings(title), isOn: isOn).labelsHidden().tint(StadeSignal.excellent).accessibilityIdentifier("\(title)")
+            Toggle(strings(title), isOn: isOn).labelsHidden().toggleStyle(TrackToggleStyle()).accessibilityIdentifier("\(title)")
         }
         .padding(.vertical, 12)
         .disabled(!isEnabled)

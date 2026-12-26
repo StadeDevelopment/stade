@@ -92,20 +92,73 @@ struct IdentityHeader: View {
     }
 }
 
+private struct ItemPop: ViewModifier, Animatable {
+    nonisolated var reveal: Double
+    let index: Int
+    let count: Int
+
+    nonisolated var animatableData: Double {
+        get { reveal }
+        set { reveal = newValue }
+    }
+
+    private var appear: Double {
+        let center = Double(count - 1) / 2
+        let start = 0.30 + 0.34 * abs(Double(index) - center) / max(center, 0.001)
+        return min(max((reveal - start) / 0.36, 0), 1)
+    }
+
+    func body(content: Content) -> some View {
+        let rest = appear - 1, pop = 1 + 3.4 * rest * rest * rest + 2.4 * rest * rest
+        content
+            .rotationEffect(.degrees((1 - pop) * 22))
+            .scaleEffect(0.2 + 0.8 * pop)
+            .offset(y: (1 - pop) * 26)
+            .opacity(min(appear * 2, 1))
+    }
+}
+
+private struct PillDrop: ViewModifier, Animatable {
+    nonisolated var fall: Double
+    nonisolated var impact: Double
+    let height: CGFloat
+
+    nonisolated var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(fall, impact) }
+        set { (fall, impact) = (newValue.first, newValue.second) }
+    }
+
+    func body(content: Content) -> some View {
+        let stretch = 1 + 0.42 * (1 - fall)
+        content
+            .scaleEffect(x: 1 / stretch * (1 + 0.34 * 0.55 * impact), y: stretch * (1 - 0.34 * impact))
+            .offset(y: -(1 - fall) * height * 2.2)
+            .opacity(fall)
+    }
+}
+
 struct HomeActionBar: View {
     static let clearance: CGFloat = 96
     private static let maximumWidth: CGFloat = 440
+    private static let startWidth = 0.1
+    private static var hasPlayed = false
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var reveal = HomeActionBar.hasPlayed ? 1.0 : 0
+    @State private var fall = HomeActionBar.hasPlayed ? 1.0 : 0
+    @State private var impact = 0.0
+    @State private var available: CGFloat?
 
     var body: some View {
         let destinations = HomeDestination.visible
         HStack(spacing: 0) {
-            ForEach(destinations, id: \.self) { destination in
+            ForEach(Array(destinations.enumerated()), id: \.element) { index, destination in
                 Group {
                     if destination == .add { create } else { item(destination) }
                 }
+                .modifier(ItemPop(reveal: reveal, index: index, count: destinations.count))
                 .frame(maxWidth: .infinity)
             }
         }
@@ -113,9 +166,29 @@ struct HomeActionBar: View {
         .padding(8)
         .background(palette.surfaceContainerHigh.color, in: Capsule())
         .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
-        .frame(maxWidth: Self.maximumWidth)
+        .frame(maxWidth: min(available ?? Self.maximumWidth, Self.maximumWidth) * (Self.startWidth + (1 - Self.startWidth) * reveal))
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { available = $0 }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .task { await playIntro() }
+    }
+
+    private func playIntro() async {
+        guard !Self.hasPlayed else { return }
+        Self.hasPlayed = true
+        guard !reduceMotion else {
+            reveal = 1
+            fall = 1
+            return
+        }
+        withAnimation(.timingCurve(0.45, 0, 0.15, 1, duration: 1.15)) { reveal = 1 }
+        try? await Task.sleep(for: .milliseconds(1150))
+        withAnimation(.timingCurve(0.5, 0, 0.9, 0.62, duration: 0.36)) { fall = 1 }
+        try? await Task.sleep(for: .milliseconds(360))
+        withAnimation(.linear(duration: 0.09)) { impact = 1 }
+        try? await Task.sleep(for: .milliseconds(90))
+        withAnimation(.interpolatingSpring(stiffness: 200, damping: 14)) { impact = 0 }
     }
 
     @ViewBuilder private func selection(_ destinations: [HomeDestination]) -> some View {
@@ -131,6 +204,7 @@ struct HomeActionBar: View {
                 shape
                     .fill(palette.onBackground.color.opacity(0.10))
                     .overlay { shape.stroke(palette.onBackground.color.opacity(0.14), lineWidth: 1) }
+                    .modifier(PillDrop(fall: fall, impact: impact, height: proxy.size.height))
                     .frame(width: width)
                     .padding(.leading, CGFloat(index) * width)
             }
@@ -166,43 +240,84 @@ struct HomeActionBar: View {
 struct CreateButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @State private var isOpen = false
     let size: CGFloat
     let icon: CGFloat
     let isSelected: Bool
+    var isPlain = false
+    var onRadar: (() -> Void)?
     let onChoose: (HomeCreation) -> Void
 
     var body: some View {
-        Menu {
-            ForEach(HomeCreation.available, id: \.self) { creation in
-                Button { onChoose(creation) } label: { Label { Text(model.strings(creation.title)) } icon: { Icon(creation.icon, size: 24) } }
-                    .accessibilityIdentifier(creation.identifier)
-            }
-        } label: {
+        let isFilled = !isPlain && (isSelected || isOpen)
+        Button { isOpen = true } label: {
             Icon(.add, size: icon)
-                .foregroundStyle(isSelected ? palette.onPrimary.color : palette.onPrimaryContainer.color)
+                .rotationEffect(.degrees(isOpen ? 135 : 0))
+                .foregroundStyle(isPlain ? palette.onBackground.color : isFilled ? palette.onPrimary.color : palette.onPrimaryContainer.color)
                 .frame(width: size, height: size)
-                .background(isSelected ? palette.primary.color : palette.primaryContainer.color, in: Circle())
+                .background(isPlain ? .clear : isFilled ? palette.primary.color : palette.primaryContainer.color, in: Circle())
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(StadePressStyle())
+        .animation(.easeInOut(duration: 0.24), value: isOpen)
         .accessibilityLabel(model.strings(.createAction))
         .accessibilityIdentifier("create")
+        .popover(isPresented: $isOpen) { menu.presentationCompactAdaptation(.popover) }
+    }
+
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(HomeCreation.available, id: \.self) { creation in
+                entry(model.strings(creation.title), creation.icon, creation.identifier) { onChoose(creation) }
+            }
+            if let onRadar {
+                Divider()
+                entry(model.strings(.radarTitle), .sensors, "openRadar", onRadar)
+            }
+        }
+        .padding(.vertical, 8)
+        .foregroundStyle(palette.onBackground.color)
+        .background(palette.surfaceContainer.color, ignoresSafeAreaEdges: .all)
+    }
+
+    private func entry(_ title: String, _ icon: StadeIcon, _ identifier: String, _ action: @escaping () -> Void) -> some View {
+        Button {
+            isOpen = false
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Icon(icon, size: 24).foregroundStyle(palette.onSurfaceVariant.color)
+                Text(title).typography(.labelLarge)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(StadePressStyle())
+        .accessibilityIdentifier(identifier)
     }
 }
 
 struct SettingsGear: View {
+    private static let rapid = 0.7
+    private static let patience = 3
+
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var turns = 0.0
+    @State private var wobble = 0.0
+    @State private var taps = 0
+    @State private var lastTap = Date.distantPast
+    @State private var isAnnoyed = false
     let isPill: Bool
 
     var body: some View {
         Button(action: open) {
             Icon(.settings, size: 20)
-                .rotationEffect(.degrees(turns * 360))
-                .foregroundStyle(isPill ? palette.onBackground.color : palette.onSurfaceVariant.color)
+                .rotationEffect(.degrees(turns * 360 + wobble * 14))
+                .foregroundStyle(isAnnoyed ? palette.error.color : isPill ? palette.onBackground.color : palette.onSurfaceVariant.color)
                 .frame(width: isPill ? 40 : 38, height: isPill ? 40 : 38)
                 .background(isPill ? palette.surfaceContainerHigh.color : .clear, in: Circle())
                 .shadow(color: .black.opacity(isPill ? 0.18 : 0), radius: 2, y: 1)
@@ -210,12 +325,64 @@ struct SettingsGear: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(StadePressStyle())
+        .animation(.easeInOut(duration: 0.18), value: isAnnoyed)
+        .overlay(alignment: .top) { if isAnnoyed { bubble } }
         .accessibilityLabel(model.strings(.settingsTitle))
         .accessibilityIdentifier("openSettings")
+        .task(id: isAnnoyed) { await calmDown() }
+    }
+
+    private var isShowingSettings: Bool { !isPill && model.path.contains(.settings) }
+
+    private var bubble: some View {
+        VStack(spacing: 0) {
+            Text(model.strings(.gearAnnoyed))
+                .typography(.labelLarge)
+                .lineLimit(1)
+                .foregroundStyle(palette.onErrorContainer.color)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(palette.errorContainer.color, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("gearAnnoyed")
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: 12, y: 0))
+                path.addLine(to: CGPoint(x: 6, y: 6))
+                path.closeSubpath()
+            }
+            .fill(palette.errorContainer.color)
+            .frame(width: 12, height: 6)
+        }
+        .fixedSize()
+        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+        .alignmentGuide(.top) { $0[.bottom] + 4 }
+        .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+    }
+
+    private func calmDown() async {
+        guard isAnnoyed else { return }
+        if !reduceMotion {
+            for side in [1.0, -1, 1, -1, 1, -1, 0] {
+                withAnimation(.linear(duration: 0.07)) { wobble = side }
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(1600))
+        isAnnoyed = false
+        taps = 0
     }
 
     private func open() {
+        let now = Date.now
+        taps = now.timeIntervalSince(lastTap) <= Self.rapid ? taps + 1 : 1
+        lastTap = now
+        if isShowingSettings, taps >= Self.patience {
+            isAnnoyed = true
+            return
+        }
         guard !reduceMotion else { return model.show(.settings) }
-        withAnimation(.easeInOut(duration: 0.4)) { turns += 1 } completion: { if model.isUnlocked { model.show(.settings) } }
+        withAnimation(.easeInOut(duration: 0.4)) { turns += 1 } completion: {
+            if model.isUnlocked, !isAnnoyed { model.show(.settings) }
+        }
     }
 }

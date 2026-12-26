@@ -204,12 +204,13 @@ struct ToggleRow: View {
     let title: String
     var subtitle: String?
     var icon: StadeIcon?
+    var tint: Color?
     @Binding var isOn: Bool
     var position = GroupPosition.single
     var identifier: String?
 
     var body: some View {
-        Row(title: title, subtitle: subtitle, icon: icon, position: position) {
+        Row(title: title, subtitle: subtitle, icon: icon, tint: tint, position: position) {
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(TrackToggleStyle())

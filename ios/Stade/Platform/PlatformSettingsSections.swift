@@ -4,60 +4,58 @@ import SwiftUI
 
 struct NotificationSettingsSection: View {
     @Environment(\.appStrings) private var strings
+    @Environment(\.stadePalette) private var palette
     @Environment(\.openURL) private var openURL
     @Binding var isEnabled: Bool
     @Binding var hidesContent: Bool
 
     var body: some View {
-        PlatformGroup(title: strings(.notificationsSection)) {
-            PlatformSwitchRow(
-                symbol: isEnabled ? "bell.fill" : "bell.slash.fill", title: strings(.messageNotificationsTitle),
-                subtitle: strings(isEnabled ? .notificationsOnSubtitle : .notificationsOffSubtitle),
-                position: .top, identifier: "notificationsEnabled", isOn: $isEnabled
+        SectionLabel(strings(.notificationsSection))
+        VStack(spacing: 2) {
+            ToggleRow(
+                title: strings(.messageNotificationsTitle), subtitle: strings(isEnabled ? .notificationsOnSubtitle : .notificationsOffSubtitle),
+                icon: isEnabled ? .notifications : .notificationsOff, tint: isEnabled ? palette.primary.color : palette.onSurfaceVariant.color,
+                isOn: $isEnabled, position: .top, identifier: "notificationsEnabled"
             )
             if isEnabled {
-                PlatformSwitchRow(
-                    symbol: "eye.slash.fill", title: strings(.hideNotificationTitle),
+                ToggleRow(
+                    title: strings(.hideNotificationTitle),
                     subtitle: strings(hidesContent ? .hiddenNotificationSubtitle : .visibleNotificationSubtitle),
-                    position: .middle, identifier: "notificationsHideContent", isOn: $hidesContent
+                    icon: .visibilityOff, tint: palette.primary.color, isOn: $hidesContent, position: .middle, identifier: "notificationsHideContent"
                 )
             }
-            Button {
+            RowButton(
+                title: strings(.systemNotificationsTitle), subtitle: strings(.systemNotificationsSubtitle), icon: .openInNew,
+                tint: palette.primary.color, position: .bottom, identifier: "systemNotifications"
+            ) {
                 if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
-            } label: {
-                PlatformRow(
-                    symbol: "arrow.up.forward.app.fill", title: strings(.systemNotificationsTitle),
-                    subtitle: strings(.systemNotificationsSubtitle), position: .bottom
-                ) { EmptyView() }
-            }
-            .buttonStyle(StadePressStyle())
-            .accessibilityIdentifier("systemNotifications")
+            } trailing: { Chevron() }
         }
     }
 }
 
 struct PrivacySettingsRows: View {
     @Environment(\.appStrings) private var strings
+    @Environment(\.stadePalette) private var palette
     @Binding var typingSignal: Bool
     @Binding var transportsLocked: Bool
     @Binding var conversationShortcuts: Bool
-    var isFirst = true
     var isLast = true
 
     var body: some View {
         VStack(spacing: 2) {
-            PlatformSwitchRow(
-                symbol: "keyboard.fill", title: strings(.typingSignalSettingTitle), subtitle: strings(.typingSignalSettingSubtitle),
-                position: isFirst ? .top : .middle, identifier: "typingSignal", isOn: $typingSignal
+            ToggleRow(
+                title: strings(.typingSignalSettingTitle), subtitle: strings(.typingSignalSettingSubtitle), icon: .keyboard,
+                tint: palette.primary.color, isOn: $typingSignal, position: .top, identifier: "typingSignal"
             )
-            PlatformSwitchRow(
-                symbol: "lock.fill", title: strings(.transportsLockTitle), subtitle: strings(.transportsLockSubtitle),
-                position: .middle, identifier: "transportsLock", isOn: $transportsLocked
+            ToggleRow(
+                title: strings(.transportsLockTitle), subtitle: strings(.transportsLockSubtitle), icon: .lock,
+                tint: palette.primary.color, isOn: $transportsLocked, position: .middle, identifier: "transportsLock"
             )
-            PlatformSwitchRow(
-                symbol: "hand.tap.fill", title: strings(.conversationShortcutsTitle),
-                subtitle: strings(conversationShortcuts ? .conversationShortcutsOnSubtitle : .conversationShortcutsOffSubtitle),
-                position: isLast ? .bottom : .middle, identifier: "conversationShortcuts", isOn: $conversationShortcuts
+            ToggleRow(
+                title: strings(.conversationShortcutsTitle),
+                subtitle: strings(conversationShortcuts ? .conversationShortcutsOnSubtitle : .conversationShortcutsOffSubtitle), icon: .touchApp,
+                tint: palette.primary.color, isOn: $conversationShortcuts, position: isLast ? .bottom : .middle, identifier: "conversationShortcuts"
             )
         }
     }
@@ -65,6 +63,7 @@ struct PrivacySettingsRows: View {
 
 struct ScrambleKeypadRow: View {
     @Environment(\.appStrings) private var strings
+    @Environment(\.stadePalette) private var palette
     @State private var isOn: Bool
     private let preferences: PlatformPreferences
     private let position: GroupPosition
@@ -76,10 +75,9 @@ struct ScrambleKeypadRow: View {
     }
 
     var body: some View {
-        PlatformSwitchRow(
-            symbol: "circle.grid.3x3.fill", title: strings(.scrambleKeypadTitle),
-            subtitle: strings(isOn ? .scrambleKeypadOnSubtitle : .scrambleKeypadOffSubtitle),
-            position: position, identifier: "scrambleKeypad", isOn: $isOn
+        ToggleRow(
+            title: strings(.scrambleKeypadTitle), subtitle: strings(isOn ? .scrambleKeypadOnSubtitle : .scrambleKeypadOffSubtitle), icon: .grid3x3,
+            tint: palette.primary.color, isOn: $isOn, position: position, identifier: "scrambleKeypad"
         )
         .onChange(of: isOn) { _, isOn in preferences.scramblesKeypad = isOn }
     }
@@ -88,18 +86,17 @@ struct ScrambleKeypadRow: View {
 struct LanguagePicker: View {
     @Environment(\.appStrings) private var strings
     @Environment(\.stadePalette) private var palette
-    @State private var query = ""
-    @FocusState private var isSearching: Bool
     @Binding var locale: AppLocale
+    var query = ""
+    var isSearching = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 2) {
-                search.padding(.bottom, 12)
                 let matches = AppLocale.matching(query)
                 if matches.isEmpty {
                     Text(strings(.languageSearchNoResults))
-                        .platformText(.bodyMedium)
+                        .typography(.bodyMedium)
                         .foregroundStyle(palette.onSurfaceVariant.color)
                         .multilineTextAlignment(.center)
                         .padding(32)
@@ -107,12 +104,12 @@ struct LanguagePicker: View {
                 }
                 ForEach(Array(matches.enumerated()), id: \.element) { index, choice in
                     Button { locale = choice } label: {
-                        PlatformRow(symbol: nil, title: choice.displayName, position: .at(index, of: matches.count)) {
-                            if !query.isEmpty {
-                                Text(choice.englishName).platformText(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
+                        Row(title: choice.displayName, position: .at(index, of: matches.count)) {
+                            if isSearching {
+                                Text(choice.englishName).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
                             }
                             if choice == locale {
-                                Image(systemName: "checkmark").font(.system(size: 16, weight: .semibold))
+                                Icon(.check, size: 20)
                                     .foregroundStyle(palette.primary.color)
                                     .accessibilityHidden(true)
                             }
@@ -129,30 +126,5 @@ struct LanguagePicker: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(palette.background.color)
-    }
-
-    private var search: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
-            TextField(strings(.languageSearchPlaceholder), text: $query)
-                .focused($isSearching)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .accessibilityIdentifier("languageSearch")
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                    isSearching = false
-                } label: {
-                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(palette.onSurfaceVariant.color)
-                .accessibilityLabel(strings(.closeSearch))
-            }
-        }
-        .padding(.leading, 16)
-        .frame(minHeight: 48)
-        .background(palette.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }

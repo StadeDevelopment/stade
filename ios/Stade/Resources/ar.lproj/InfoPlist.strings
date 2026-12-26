@@ -1,0 +1,5 @@
+"NSFaceIDUsageDescription" = "يستخدم Stade ميزة Face ID لفتح التطبيق دون كتابة رمز PIN.";
+"NSLocalNetworkUsageDescription" = "عند تشغيل الاتصال المحلي، يتصل Stade مباشرةً بجهاز جهة الاتصال على شبكة Wi-Fi نفسها.";
+"NSBluetoothAlwaysUsageDescription" = "يستخدم رادار Stade البلوتوث للعثور على الأشخاص بجانبك. لا يُرسل أي شيء عبر الإنترنت.";
+"NSMicrophoneUsageDescription" = "يستخدم Stade الميكروفون فقط أثناء تسجيلك رسالة صوتية.";
+"NSPhotoLibraryAddUsageDescription" = "يضيف Stade الصورة إلى مكتبة صورك فقط عندما تختار حفظها.";

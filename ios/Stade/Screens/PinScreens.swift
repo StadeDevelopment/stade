@@ -47,21 +47,23 @@ struct Keypad: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @State private var order = KeypadOrder.standard
     @Binding var pin: String
     var limit = PinPolicy.maximumLength
     var isDisabled = false
     var offersSubmit = true
+    var isScrambled = false
     var cancel: Cancel?
     let onSubmit: () -> Void
 
     var body: some View {
         VStack(spacing: 14) {
-            ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]], id: \.self) { row in
-                HStack(spacing: 14) { ForEach(row, id: \.self, content: digit) }
+            ForEach(0..<3) { row in
+                HStack(spacing: 14) { ForEach(order[row * 3..<row * 3 + 3], id: \.self, content: digit) }
             }
             HStack(spacing: 14) {
                 corner
-                digit("0")
+                digit(order[9])
                 Button { if !pin.isEmpty { pin.removeLast() } } label: {
                     key(palette.surfaceContainerHigh.color) { Icon(.backspace, size: 24) }
                 }
@@ -72,6 +74,7 @@ struct Keypad: View {
             }
         }
         .foregroundStyle(palette.onBackground.color)
+        .onAppear { order = KeypadOrder.digits(scrambled: isScrambled) }
         .onDisappear { pin = "" }
     }
 
@@ -144,6 +147,7 @@ struct PinPrompt<Extra: View>: View {
     var attempt = 0
     var isBusy = false
     var isBlocked = false
+    var isScrambled = false
     var expected: Int?
     var cancel: Keypad.Cancel?
     let onEdit: () -> Void
@@ -174,7 +178,7 @@ struct PinPrompt<Extra: View>: View {
             .padding(.bottom, title == nil ? 20 : 16)
             Keypad(
                 pin: $pin, limit: expected ?? PinPolicy.maximumLength, isDisabled: isBusy || isBlocked,
-                offersSubmit: expected == nil, cancel: cancel, onSubmit: submit
+                offersSubmit: expected == nil, isScrambled: isScrambled, cancel: cancel, onSubmit: submit
             )
             extra
         }

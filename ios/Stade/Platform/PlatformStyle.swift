@@ -9,54 +9,10 @@ enum PlatformTone {
     static let surfaceLow = TonePair(0xf6f6f6, 0x121212).color
 }
 
-enum PlatformText {
-    case titleLarge
-    case titleMedium
-    case titleSmall
-    case bodyLarge
-    case bodyMedium
-    case bodySmall
-    case labelSmall
-
-    fileprivate var size: CGFloat {
-        switch self {
-        case .titleLarge: 22
-        case .titleMedium: 17
-        case .bodyLarge: 16
-        case .titleSmall, .bodyMedium: 14
-        case .bodySmall: 13
-        case .labelSmall: 11
-        }
-    }
-
-    fileprivate var weight: Font.Weight {
-        switch self {
-        case .titleLarge, .titleMedium, .titleSmall: .semibold
-        case .bodyLarge, .bodyMedium, .bodySmall: .regular
-        case .labelSmall: .medium
-        }
-    }
-}
-
-private struct PlatformTextStyle: ViewModifier {
-    @ScaledMetric private var size: CGFloat
-    private let weight: Font.Weight
-
-    init(_ text: PlatformText, _ weight: Font.Weight?) {
-        _size = ScaledMetric(wrappedValue: text.size, relativeTo: .body)
-        self.weight = weight ?? text.weight
-    }
-
-    func body(content: Content) -> some View { content.font(.system(size: size, weight: weight)) }
-}
-
 extension View {
-    func platformText(_ text: PlatformText, weight: Font.Weight? = nil) -> some View {
-        modifier(PlatformTextStyle(text, weight))
-    }
-
     func appLocale(_ locale: AppLocale) -> some View {
         environment(\.appStrings, .cached(locale))
+            .environment(\.chatStrings, .cached(locale))
             .environment(\.locale, locale.locale)
             .environment(\.layoutDirection, locale.isRightToLeft ? .rightToLeft : .leftToRight)
     }
@@ -93,7 +49,6 @@ struct PlatformAvatar: View {
     let name: String
     let size: CGFloat
     var paletteIndex: Int?
-    var symbol: String?
 
     var body: some View {
         let slot = paletteIndex ?? Int(name.utf16.reduce(Int32(0)) { ($0 &* 31 &+ Int32($1)) & 0x7fff_ffff })
@@ -104,13 +59,9 @@ struct PlatformAvatar: View {
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
             .overlay {
-                Group {
-                    if let symbol { Image(systemName: symbol) } else {
-                        Text(name.first { $0.isLetter || $0.isNumber }.map { $0.uppercased() } ?? "?")
-                    }
-                }
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(.white)
+                Text(name.first { $0.isLetter || $0.isNumber }.map { $0.uppercased() } ?? "?")
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(.white)
             }
             .frame(width: size, height: size)
             .accessibilityHidden(true)
@@ -127,7 +78,7 @@ struct PlatformDialogAction {
 struct PlatformDialog<Content: View>: View {
     @Environment(\.stadePalette) private var palette
     let title: String
-    var symbol: String?
+    var icon: StadeIcon?
     var dismiss: PlatformDialogAction?
     var confirm: PlatformDialogAction?
     var onOutsideTap: (() -> Void)?
@@ -136,18 +87,17 @@ struct PlatformDialog<Content: View>: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.5).ignoresSafeArea().onTapGesture { onOutsideTap?() }.accessibilityHidden(true)
-            VStack(alignment: symbol == nil ? .leading : .center, spacing: 16) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 24, weight: .medium))
+            VStack(alignment: icon == nil ? .leading : .center, spacing: 16) {
+                if let icon {
+                    Icon(icon, size: 28)
                         .foregroundStyle(PlatformTone.onPrimaryContainer)
                         .frame(width: 56, height: 56)
                         .background(PlatformTone.primaryContainer, in: Circle())
                         .accessibilityHidden(true)
                 }
                 Text(title)
-                    .platformText(.titleLarge, weight: .regular)
-                    .multilineTextAlignment(symbol == nil ? .leading : .center)
+                    .typography(.titleLarge, weight: .regular)
+                    .multilineTextAlignment(icon == nil ? .leading : .center)
                     .accessibilityAddTraits(.isHeader)
                 ViewThatFits(in: .vertical) {
                     contentColumn
@@ -170,7 +120,7 @@ struct PlatformDialog<Content: View>: View {
 
     private var contentColumn: some View {
         VStack(alignment: .leading, spacing: 12) { content }
-            .platformText(.bodyMedium)
+            .typography(.bodyMedium)
             .foregroundStyle(palette.onSurfaceVariant.color)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,7 +129,7 @@ struct PlatformDialog<Content: View>: View {
     private func button(_ action: PlatformDialogAction) -> some View {
         Button(action: action.perform) {
             Text(action.title)
-                .platformText(.titleSmall)
+                .typography(.titleSmall)
                 .foregroundStyle(action.isDestructive ? palette.error.color : palette.primary.color)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)

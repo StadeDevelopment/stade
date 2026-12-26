@@ -24,6 +24,11 @@ struct TwoPanelLayout: View {
         .dialog(isPresented: Binding { creation != nil } set: { if !$0 { creation = nil } }) {
             ModalCard(close: { creation = nil }) { AddContactScreen(isEmbedded: true) }
         }
+        .onChange(of: model.pendingInvitation, initial: true) { _, pending in
+            guard pending != nil, creation == nil else { return }
+            model.path = []
+            model.create(.contact)
+        }
     }
 
     private enum Detail: Hashable {
@@ -110,6 +115,8 @@ private struct ContactPanel: View {
             TorCard().padding(.horizontal, -8)
             ScrollView {
                 VStack(spacing: 0) {
+                    VersionBanner()
+                    if query.isEmpty { PanelStadeyRow() }
                     ForEach(chats) { chat in
                         PanelRow(chat: chat, isSelected: model.path.contains { $0.conversation == chat.id }) {
                             model.show(.chat(chat.id))
@@ -246,7 +253,7 @@ private struct UserBar: View {
                 }
             }
             Spacer(minLength: 8)
-            CreateButton(size: 38, icon: 22, isSelected: false, onChoose: onCreate)
+            CreateButton(size: 38, icon: 22, isSelected: false, isPlain: true, onRadar: { model.show(.radar) }, onChoose: onCreate)
             SettingsGear(isPill: false)
         }
         .padding(.leading, 8)

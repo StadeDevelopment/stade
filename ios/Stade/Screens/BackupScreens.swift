@@ -145,6 +145,76 @@ struct BackupDialog: View {
     }
 }
 
+struct BackupCheckDialog: View {
+    @Environment(AppModel.self) private var model
+    @State private var passphrase = ""
+    @State private var picksFile = false
+    @State private var isWorking = false
+    @State private var result: String?
+    let close: () -> Void
+
+    var body: some View {
+        Group {
+            if let result {
+                MessageDialog(title: model.strings(.backupSection)) {
+                    Text(result).accessibilityIdentifier("backupCheckResult")
+                } actions: {
+                    Button(model.strings(.closeAction), action: close).buttonStyle(.action(.text)).accessibilityIdentifier("backupCheckDone")
+                }
+            } else { entry }
+        }
+        .fileImporter(isPresented: $picksFile, allowedContentTypes: [.data]) { picked in
+            if case .success(let file) = picked { check(file) }
+        }
+        .onDisappear {
+            passphrase = ""
+            model.forgetBackups()
+        }
+    }
+
+    private var entry: some View {
+        MessageDialog(title: model.strings(.backupVerifyDialogTitle)) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(model.strings(.backupVerifyDialogBody)).padding(.bottom, 6)
+                OutlinedField(
+                    title: model.strings(.backupPassphrase), text: $passphrase, identifier: "backupPassphrase", isSecret: true, isInvalid: isShort
+                )
+                if isShort { ErrorText(text: model.strings(.backupPassphraseShort)) }
+            }
+        } actions: {
+            Button(model.strings(.cancel), action: close).buttonStyle(.action(.text)).disabled(isWorking).accessibilityIdentifier("cancel")
+            Button { picksFile = true } label: {
+                if isWorking { ProgressView() } else { Text(model.strings(.backupVerifyAction)) }
+            }
+            .buttonStyle(.action(.text))
+            .disabled(isWorking || !BackupFile.accepts(passphrase: passphrase))
+            .accessibilityIdentifier("continue")
+        }
+    }
+
+    private var isShort: Bool { !passphrase.isEmpty && !BackupFile.accepts(passphrase: passphrase) }
+
+    private func check(_ file: URL) {
+        let entered = passphrase
+        isWorking = true
+        Task {
+            let copy = await model.importBackup(file)
+            result = if let copy { model.describe(await model.verifyBackup(copy, passphrase: entered)) } else { model.strings(.backupNotABackup) }
+            isWorking = false
+        }
+    }
+}
+
+extension AppModel {
+    func describe(_ check: Result<BackupContents, BackupFailure>) -> String {
+        switch check {
+        case .success(let contents):
+            strings(.backupVerifyOk, contents.size) + (contents.hasOnionAddress ? "" : "\n\n" + strings(.backupVerifyOkNoOnion))
+        case .failure(let failure): strings(failure.text)
+        }
+    }
+}
+
 struct RestorePassphraseScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette

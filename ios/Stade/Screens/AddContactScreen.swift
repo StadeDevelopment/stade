@@ -41,18 +41,23 @@ struct AddContactScreen: View {
     @State private var working = false
     @State private var importsFile = false
     @State private var shared: SharedFile?
+    @State private var progress: InviteProgress?
+    @State private var radarMinutes = 0
+    @State private var showsTip = false
     var isEmbedded = false
 
     var body: some View {
         VStack(spacing: 0) {
             if isEmbedded {
-                TopBar(tone: palette.surfaceContainerHighest) { BarTitle(text: model.strings(.addContact), style: .titleMedium) } actions: { EmptyView() }
+                TopBar(tone: palette.surfaceContainerHighest) { BarTitle(text: model.strings(.addContact), style: .titleMedium) } actions: { tip.padding(.trailing, 48) }
             } else {
                 HStack {
                     IdentityHeader()
                     Spacer()
+                    tip
                 }
-                .padding(.horizontal, 16)
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
                 .frame(minHeight: 64)
                 .background(palette.surfaceContainerHighest.color, ignoresSafeAreaEdges: .top)
             }
@@ -72,7 +77,20 @@ struct AddContactScreen: View {
             guard let notice, !notice.stays, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
             self.notice = nil
         }
+        .task {
+            repeat { radarMinutes = await model.radarMinutes() } while (try? await Task.sleep(for: .seconds(30))) != nil
+        }
         .onChange(of: model.pendingInvitation, initial: true) { takePending() }
+        .modifier(FollowsInvite(progress: $progress) { joined in
+            notice = Notice(text: model.strings(.contactAdded, joined.name), stays: true)
+        } onTimeout: {
+            notice = Notice(text: model.strings(.connectionTimeout), stays: true)
+        })
+        .dialog(isPresented: $showsTip) {
+            MessageDialog(icon: .lightbulb, title: model.strings(.addContactTipTitle)) { Text(model.strings(.addContactTipBody)) } actions: {
+                Button(model.strings(.closeAction)) { showsTip = false }.buttonStyle(.action(.text)).accessibilityIdentifier("dialogClose")
+            }
+        }
         .fileImporter(isPresented: $importsFile, allowedContentTypes: [.stadeInvitation]) { result in
             if case .success(let url) = result { model.receive(url) }
         }
@@ -83,6 +101,17 @@ struct AddContactScreen: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+
+    private var tip: some View {
+        Button { showsTip = true } label: {
+            HStack(spacing: 6) {
+                Icon(.lightbulb, size: 18).accessibilityHidden(true)
+                Text(model.strings(.addContactTipAction))
+            }
+        }
+        .buttonStyle(.action(.text))
+        .accessibilityIdentifier("radarTip")
     }
 
     private func step(_ number: Int, _ title: TextKey, @ViewBuilder content: () -> some View) -> some View {
@@ -135,20 +164,29 @@ struct AddContactScreen: View {
 
     @ViewBuilder private func window(_ remaining: Int) -> some View {
         if remaining > 0 {
-            HStack(spacing: 8) {
-                Text(model.strings(.inviteWindowOpen, remaining / 3600, remaining % 3600 / 60))
-                    .typography(.labelSmall)
-                    .foregroundStyle(palette.primary.color)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("inviteWindow")
-                Button(model.strings(.inviteWindowClose), action: closeWindow)
-                    .buttonStyle(.action(.text))
-                    .accessibilityIdentifier("closeInviteWindow")
+            let minutes = (remaining + 59) / 60
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    windowLine(model.strings(.inviteWindowOpen, minutes / 60, minutes % 60)).accessibilityIdentifier("inviteWindow")
+                    Button(model.strings(.inviteWindowClose), action: closeWindow)
+                        .buttonStyle(.action(.text))
+                        .accessibilityIdentifier("closeInviteWindow")
+                }
+                if radarMinutes > 0 { windowLine(model.strings(.radarAdmissionOpenFor, radarMinutes)).accessibilityIdentifier("radarWindow") }
             }
+        } else if radarMinutes > 0 {
+            windowLine(model.strings(.inviteClosedRadarOpen, radarMinutes)).accessibilityIdentifier("radarWindow")
         } else {
             quiet(.inviteWindowClosed, .labelSmall).accessibilityIdentifier("inviteWindow")
         }
+    }
+
+    private func windowLine(_ text: String) -> some View {
+        Text(text)
+            .typography(.labelSmall)
+            .foregroundStyle(palette.primary.color)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var accept: some View {
@@ -178,12 +216,13 @@ struct AddContactScreen: View {
             .buttonStyle(.action(.tonal, radius: 16, fills: true))
             .padding(.vertical, 8)
             .accessibilityIdentifier("importInvite")
-        OutlinedField(title: model.strings(.contactName), text: $alias, identifier: "contactAlias", capitalization: .words)
+        OutlinedField(title: model.strings(.contactNameLabel), text: $alias, identifier: "contactAlias", capitalization: .words)
         Button(model.strings(.acceptInvite), action: submit)
             .buttonStyle(.action(.tonal, radius: 16, fills: true))
             .disabled(working || code.allSatisfy(\.isWhitespace) || alias.allSatisfy(\.isWhitespace))
             .padding(.top, 12)
             .accessibilityIdentifier("acceptInvite")
+        if let progress { DialLines(progress: progress).padding(.top, 8) }
         if let notice {
             Text(notice.text)
                 .typography(.labelMedium)
@@ -223,10 +262,11 @@ struct AddContactScreen: View {
     }
 
     private func takePending() {
+        guard isEmbedded || model.path.isEmpty else { return }
         switch model.takePendingInvitation() {
         case .code(let text):
             code = text
-            notice = Notice(text: model.strings(.inviteOpened), stays: true)
+            notice = Notice(text: model.strings(.pendingInviteOpened), stays: true)
         case .invalid: notice = Notice(text: model.strings(.inviteBadFile), isError: true)
         case nil: break
         }
@@ -235,16 +275,18 @@ struct AddContactScreen: View {
     private func submit() {
         guard !working else { return }
         working = true
-        let entered = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        progress = nil
+        let entered = code
         Task {
-            let result = await model.accept(entered, alias: alias)
+            let answer = await model.answerInvitation(entered, alias: alias)
             working = false
-            switch result {
-            case .added(let name): finish(model.strings(.inviteAccepted, name))
-            case .updated(let name): finish(model.strings(.inviteUpdated, name))
-            case .refused(let failure): notice = Notice(text: text(for: failure, entered), isError: true)
-            case .differentKeys: notice = Notice(text: model.strings(.inviteDifferentKeys), isError: true)
-            case .failed: notice = Notice(text: model.strings(.operationFailed), isError: true)
+            switch answer {
+            case .joining(let started):
+                let accepted = model.strings(.inviteAccepted, started.name, started.addresses.count)
+                finish(started.isLocalOnly ? accepted + "\n" + model.strings(.inviteLanOnlyWarning) : accepted)
+                progress = started
+            case .waiting(let text), .known(let text): finish(text)
+            case .refused(let text): notice = Notice(text: text, isError: true)
             }
         }
     }
@@ -253,18 +295,5 @@ struct AddContactScreen: View {
         code = ""
         alias = ""
         notice = Notice(text: text, stays: true)
-    }
-
-    private func text(for failure: AcceptFailure, _ entered: String) -> String {
-        guard case .invalid(let reason) = failure else { return model.strings(.inviteOwn) }
-        return switch reason {
-        case .missingPrefix: model.strings(.inviteMissingPrefix, String(entered.prefix(8)))
-        case .stadeIDInstead: model.strings(.inviteIsStadeID)
-        case .tooShort: model.strings(.inviteIncomplete)
-        case .badVersion: model.strings(.inviteBadVersion)
-        case .badMagic, .badNickname, .badAddresses: model.strings(.inviteDamaged)
-        case .classicalSignature, .postQuantumSignature: model.strings(.inviteBadSignature)
-        case .trailingBytes: model.strings(.inviteTooLong)
-        }
     }
 }

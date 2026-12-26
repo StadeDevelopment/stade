@@ -246,6 +246,9 @@
 			knownRegions = (
 				en,
 				tr,
+				ar,
+				fa,
+				ko,
 				Base,
 			);
 			mainGroup = 535441444500000000000002;
