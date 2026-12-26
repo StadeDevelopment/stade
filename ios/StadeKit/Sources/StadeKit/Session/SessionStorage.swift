@@ -142,6 +142,7 @@ final class SessionStorage {
 
     func pruneProcessed(now: Int64) throws {
         try records.transaction {
+            try pruneAppliedFrames(before: now - Self.processedRetention)
             for contact in try contacts() {
                 let known: [ProcessedRecord] = try values(.processed, parent: contact.id)
                 for record in known where record.time < now - Self.processedRetention {
@@ -153,25 +154,26 @@ final class SessionStorage {
 
     func removeContact(_ id: String) throws {
         try records.transaction {
-            for kind in [RecordKind.message, .outgoing, .processed] { try records.deleteAll(kind, parent: id) }
+            for kind in [RecordKind.message, .outgoing, .processed, .parcel] { try records.deleteAll(kind, parent: id) }
             for session in try vanishSessions(with: id) { try records.delete(.vanishing, id: Self.join(id, session.id)) }
             try records.delete(.session, id: id)
             try records.delete(.contact, id: id)
+            try setNote(NoteKey.farewell(id), nil)
         }
     }
 
-    private static func join(_ contactID: String, _ messageID: String) -> String { contactID + "|" + messageID }
+    static func join(_ contactID: String, _ messageID: String) -> String { contactID + "|" + messageID }
 
-    private func value<Value: Decodable>(_ kind: RecordKind, id: String) throws -> Value? {
+    func value<Value: Decodable>(_ kind: RecordKind, id: String) throws -> Value? {
         try records.get(kind, id: id).map { try JSONDecoder().decode(Value.self, from: $0) }
     }
 
-    private func values<Value: Decodable>(_ kind: RecordKind, parent: String = "", newest limit: Int? = nil) throws -> [Value] {
+    func values<Value: Decodable>(_ kind: RecordKind, parent: String = "", newest limit: Int? = nil) throws -> [Value] {
         let decoder = JSONDecoder()
         return try records.list(kind, parent: parent, newest: limit).map { try decoder.decode(Value.self, from: $0) }
     }
 
-    private func put(_ kind: RecordKind, id: String, parent: String = "", _ value: some Encodable) throws {
+    func put(_ kind: RecordKind, id: String, parent: String = "", _ value: some Encodable) throws {
         try records.put(kind, id: id, parent: parent, JSONEncoder().encode(value))
     }
 }

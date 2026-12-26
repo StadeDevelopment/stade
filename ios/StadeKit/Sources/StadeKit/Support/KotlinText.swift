@@ -39,4 +39,14 @@ enum KotlinText {
     static func dropping(_ prefix: String, from text: String) -> String {
         String(decoding: text.utf8.dropFirst(prefix.utf8.count), as: UTF8.self)
     }
+
+    static func cut(_ text: String, at unit: UInt8) -> (String, String)? {
+        let units = text.utf8
+        guard let index = units.firstIndex(of: unit) else { return nil }
+        return (String(decoding: units[..<index], as: UTF8.self), String(decoding: units[units.index(after: index)...], as: UTF8.self))
+    }
+
+    static func split(_ text: String, at unit: UInt8, limit: Int = Int.max) -> [String] {
+        text.utf8.split(separator: unit, maxSplits: limit - 1, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+    }
 }

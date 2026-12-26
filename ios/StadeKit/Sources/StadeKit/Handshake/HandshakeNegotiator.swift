@@ -17,9 +17,28 @@ public struct ExpectedPeer: Equatable, Sendable {
     }
 }
 
+public enum PeerAdmission: Equatable, Sendable {
+    case refused
+    case subscribersOnly
+    case granted
+}
+
+public struct PeerRecord: Equatable, Sendable {
+    public let identity: PublicIdentity
+    public let isDirect: Bool
+}
+
+public struct PeerIntent: Equatable, Sendable {
+    public var isForgotten = false
+    public var isReAdding = false
+    public var joinsStadium = false
+}
+
 public protocol HandshakeDirectory: Sendable {
-    func storedIdentity(stadeID: String, signingKey: Data) async throws -> PublicIdentity?
-    func admitsNewContact(stadeID: String) async throws -> Bool
+    func storedPeer(stadeID: String, signingKey: Data) async throws -> PeerRecord?
+    func intent(toward stadeID: String) async throws -> PeerIntent
+    func admission(of stadeID: String) async throws -> PeerAdmission
+    func admitsSubscribers() async throws -> Bool
 }
 
 public struct Negotiated: Sendable {
@@ -31,6 +50,7 @@ public struct Negotiated: Sendable {
     public let peer: Hello
     public let session: Session
     var peerHeldSession = true
+    var isSubscriber = false
 
     var isNew: Bool {
         if case .established = session { return true }
@@ -64,30 +84,39 @@ public struct HandshakeNegotiator: Sendable {
         var hello = Hello(owner: owner, ephemeral: ephemeral, nonce: try CoreCrypto.randomBytes(32))
         hello.addresses = AddressSharing.shareable(addresses, with: connection.remoteAddress)
         hello.wireProtocol = Hello.currentWireProtocol
+        hello.groupProtocol = GroupWire.protocolVersion
+        if outbound, let expected { hello.requestsReAdd = try await directory.intent(toward: expected.stadeID).isReAdding }
         hello.commitment = try hello.transcriptCommitment()
-        let greeting = WireRecord(type: .hello, payload: hello.json)
 
-        if outbound { try await send(greeting, over: connection) }
+        if outbound { try await send(WireRecord(type: .hello, payload: hello.json), over: connection) }
         guard let peer = Hello(json: try await receive(.hello, over: connection)) else { throw ProtocolFailure.unexpectedRecord }
-        let stored = try await directory.storedIdentity(stadeID: peer.stadeID, signingKey: peer.identity.signing)
+        let record = try await directory.storedPeer(stadeID: peer.stadeID, signingKey: peer.identity.signing)
+        let stored = record?.identity
+        let intent = try await directory.intent(toward: peer.stadeID)
+        if !outbound, intent.isReAdding {
+            hello.requestsReAdd = true
+            hello.commitment = try hello.transcriptCommitment()
+        }
+        let greeting = WireRecord(type: .hello, payload: hello.json)
         guard peer.protocolVersion == Hello.currentProtocol else {
-            guard let stored, stored.isSamePerson(as: peer.identity), try peer.identity.stadeID() == peer.stadeID else {
+            guard let stored, record?.isDirect == true, stored.isSamePerson(as: peer.identity), try peer.identity.stadeID() == peer.stadeID else {
                 throw ProtocolFailure.notAdmitted
             }
             if !outbound { try await send(greeting, over: connection) }
             throw ProtocolFailure.versionMismatch(peerIsNewer: peer.protocolVersion > Hello.currentProtocol)
         }
         try check(peer, expected: expected, stored: stored)
+        guard !intent.isForgotten || peer.requestsReAdd else { throw ProtocolFailure.notAdmitted }
         if !outbound {
-            if stored == nil { try await admit(peer, expected: expected) }
+            if stored == nil, try await admission(of: peer, expected: expected) == .refused { throw ProtocolFailure.notAdmitted }
             try await send(greeting, over: connection)
         }
 
         let message = Authentication.message(
             nonce: peer.nonce, signer: hello.commitment, peer: peer.commitment,
-            isStadiumJoin: false, lacksContact: stored == nil, linkBinding: connection.linkBinding
+            isStadiumJoin: intent.joinsStadium, lacksContact: stored == nil, linkBinding: connection.linkBinding
         )
-        let authentication = Authentication(stadeID: owner.id, signature: try owner.sign(message), lacksContact: stored == nil)
+        let authentication = Authentication(stadeID: owner.id, signature: try owner.sign(message), isStadiumJoin: intent.joinsStadium, lacksContact: stored == nil)
         try await send(WireRecord(type: .auth, payload: authentication.json), over: connection)
         guard let answer = Authentication(json: try await receive(.auth, over: connection)) else { throw ProtocolFailure.unexpectedRecord }
         guard answer.stadeID == peer.stadeID else { throw ProtocolFailure.identityMismatch }
@@ -100,9 +129,16 @@ public struct HandshakeNegotiator: Sendable {
         else { throw ProtocolFailure.signatureRejected }
 
         if stored != nil, !answer.lacksContact { return Negotiated(peer: peer, session: .resumed) }
-        try await admit(peer, expected: expected)
+        switch try await admission(of: peer, expected: expected) {
+        case .granted: break
+        case .subscribersOnly where answer.isStadiumJoin: break
+        case .subscribersOnly, .refused: throw ProtocolFailure.notAdmitted
+        }
+        var isSubscriber = false
+        if answer.isStadiumJoin, expected == nil { isSubscriber = try await directory.admitsSubscribers() }
         var negotiated = try await establish(with: peer, ephemeral: ephemeral, over: connection)
         negotiated.peerHeldSession = !answer.lacksContact
+        negotiated.isSubscriber = isSubscriber
         return negotiated
     }
 
@@ -116,9 +152,9 @@ public struct HandshakeNegotiator: Sendable {
         guard try peer.transcriptCommitment() == peer.commitment else { throw ProtocolFailure.transcriptMismatch }
     }
 
-    private func admit(_ peer: Hello, expected: ExpectedPeer?) async throws {
-        if expected != nil { return }
-        guard try await directory.admitsNewContact(stadeID: peer.stadeID) else { throw ProtocolFailure.notAdmitted }
+    private func admission(of peer: Hello, expected: ExpectedPeer?) async throws -> PeerAdmission {
+        if expected != nil { return .granted }
+        return try await directory.admission(of: peer.stadeID)
     }
 
     private func establish(with peer: Hello, ephemeral: HandshakeEphemeral, over connection: any PeerConnection) async throws -> Negotiated {
