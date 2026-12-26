@@ -18,7 +18,6 @@ struct ConversationScreen: View {
     @State private var confirmsStop = false
     @State private var deletes: ChatSummary?
     @State private var pull: CGFloat = 0
-    @State private var isArmed = true
     @State private var isFar = false
     let contactID: String
     var isPanel = false
@@ -128,6 +127,7 @@ struct ConversationScreen: View {
                             }
                         }
                     }
+                    .background { PullObserver(onPull: pulled) }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 12)
                     .frame(minHeight: area.size.height, alignment: .top)
@@ -250,14 +250,15 @@ struct ConversationScreen: View {
     private func scrolled(end: CGFloat, height: CGFloat) {
         let far = end - height > Self.farFromEnd
         if far != isFar { withAnimation(.easeOut(duration: 0.15)) { isFar = far } }
-        let progress = selection.isEmpty && hasLoaded ? min(max((height - 12 - end) / VanishPull.threshold, 0), 1) : 0
-        let shown = progress < 0.08 ? 0 : progress
-        if abs(shown - pull) > 0.02 || shown == 0 && pull != 0 { pull = shown }
-        if progress >= 1, isArmed {
-            isArmed = false
-            askAboutVanishing()
-        } else if progress == 0 {
-            isArmed = true
+    }
+
+    private func pulled(_ distance: CGFloat, isReleased: Bool) {
+        let progress = selection.isEmpty && hasLoaded ? min(max(distance / VanishPull.threshold, 0), 1) : 0
+        if isReleased {
+            withAnimation(.easeOut(duration: 0.18)) { pull = 0 }
+            if progress >= 1 { askAboutVanishing() }
+        } else if progress != pull {
+            pull = progress
         }
     }
 
@@ -322,6 +323,47 @@ private struct EndOffset: PreferenceKey {
 private struct SelectedBounds: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+struct PullObserver: UIViewRepresentable {
+    let onPull: (CGFloat, Bool) -> Void
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ probe: Probe, context: Context) { probe.onPull = onPull }
+
+    static func distance(offset: CGFloat, height: CGFloat, content: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
+        max(offset - max(content + bottom - height, -top), 0)
+    }
+
+    final class Probe: UIView {
+        var onPull: (CGFloat, Bool) -> Void = { _, _ in }
+        private weak var observed: UIScrollView?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            observed?.panGestureRecognizer.removeTarget(self, action: nil)
+            observed = nil
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            observed = ancestor as? UIScrollView
+            observed?.panGestureRecognizer.addTarget(self, action: #selector(panned))
+        }
+
+        @objc private func panned(_ recognizer: UIPanGestureRecognizer) {
+            guard let scroll = observed else { return }
+            let distance = PullObserver.distance(
+                offset: scroll.contentOffset.y, height: scroll.bounds.height, content: scroll.contentSize.height,
+                top: scroll.adjustedContentInset.top, bottom: scroll.adjustedContentInset.bottom
+            )
+            switch recognizer.state {
+            case .changed: onPull(distance, false)
+            case .ended: onPull(distance, true)
+            case .cancelled, .failed: onPull(0, true)
+            default: break
+            }
+        }
+    }
 }
 
 struct ChatWallpaper: View {

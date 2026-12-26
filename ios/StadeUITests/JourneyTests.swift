@@ -102,6 +102,8 @@ final class JourneyTests: XCTestCase {
     }
 
     private func useVanishingMessages() {
+        XCTAssertFalse(driver.element("vanishBanner").exists)
+        XCTAssertFalse(app.buttons["30 minutes"].exists)
         driver.pullUp()
         XCTAssertTrue(app.buttons["30 minutes"].waitForExistence(timeout: 5))
         app.buttons["30 minutes"].tap()

@@ -18,7 +18,7 @@ struct TwoPanelLayout: View {
                 .id(content)
                 .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
+                .mask { Rectangle().ignoresSafeArea() }
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.3), value: content)
         .dialog(isPresented: Binding { creation != nil } set: { if !$0 { creation = nil } }) {

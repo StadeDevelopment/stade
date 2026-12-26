@@ -94,6 +94,18 @@ final class WideLayoutTests: XCTestCase {
         }
     }
 
+    func testOnlyScrollingPastTheEndCountsAsAPull() {
+        func distance(_ offset: CGFloat, content: CGFloat) -> CGFloat {
+            PullObserver.distance(offset: offset, height: 600, content: content, top: 0, bottom: 0)
+        }
+        XCTAssertEqual(distance(0, content: 400), 0)
+        XCTAssertEqual(distance(90, content: 400), 90)
+        XCTAssertEqual(distance(400, content: 1000), 0)
+        XCTAssertEqual(distance(100, content: 1000), 0)
+        XCTAssertEqual(distance(490, content: 1000), 90)
+        XCTAssertEqual(distance(-80, content: 400), 0)
+    }
+
     private func isStacked(_ controllers: [UIViewController]) -> Bool { controllers.contains { $0 is UINavigationController } }
 
     func testTheOpenConversationSurvivesANarrowWindow() throws {
