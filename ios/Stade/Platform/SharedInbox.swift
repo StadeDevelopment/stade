@@ -54,3 +54,14 @@ final class SharedInbox {
         try? FileManager.default.removeItem(at: file)
     }
 }
+
+extension AppModel {
+    @discardableResult
+    func open(_ url: URL, inbox: SharedInbox = .shared) -> Task<Void, Never>? {
+        guard url.isFileURL else { return nil }
+        guard url.pathExtension.lowercased() == InvitationFile.fileExtension else { return Task { await inbox.receive(url) } }
+        receive(url)
+        SharedInbox.removeCopy(url)
+        return nil
+    }
+}

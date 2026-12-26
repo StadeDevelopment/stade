@@ -275,10 +275,7 @@ public actor StadeSession {
     public func markRead(_ id: String) throws { try change(id) { $0.unread = 0 } }
 
     public func removeContact(_ id: String) async throws {
-        let storage = try stored()
-        try storage.removeContact(id)
-        var settings = try storage.settings
-        if settings.platform.mutedChats.remove(ChatKey.contact(id)) != nil { try storage.save(settings) }
+        try stored().removeContact(id)
         await links.removeValue(forKey: id)?.connection.close()
     }
 

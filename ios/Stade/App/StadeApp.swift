@@ -20,7 +20,7 @@ struct StadeApp: App {
                 .environment(model)
                 .environment(\.locale, model.language.locale)
                 .background(WindowBridge(style: model.theme.style) { model.recordActivity() })
-                .onOpenURL { model.receive($0) }
+                .onOpenURL { model.open($0) }
                 .task { await model.start() }
         }
         .onChange(of: scenePhase) { _, phase in

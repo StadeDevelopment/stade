@@ -82,7 +82,7 @@ private struct StringSample: Decodable {
         let settings = try JSONDecoder().decode(SessionSettings.self, from: old)
         #expect(settings.autoLockSeconds == 60 && settings.platform == PlatformSettings())
         #expect(settings.platform.notificationsHideContent && settings.platform.torEnabled && !settings.platform.transportsLocked)
-        let partial = Data(#"{"platform":{"radarInvisible":true,"future":1}}"#.utf8)
+        let partial = Data(#"{"platform":{"radarInvisible":true,"future":1,"mutedChats":["someone"],"typingSignal":false}}"#.utf8)
         #expect(try JSONDecoder().decode(SessionSettings.self, from: partial).platform.radarInvisible)
     }
 
@@ -94,28 +94,22 @@ private struct StringSample: Decodable {
         }
         try await ada.session.update {
             $0.platform.radarInvisible = true
-            $0.platform.mutedChats = [ChatKey.contact("someone"), ChatKey.group("one")]
+            $0.platform.stadeyVisible = false
         }
         await ada.session.lock()
         #expect(try await ada.session.unlock(pin: SyntheticPin.current) == .success)
         let kept = try await ada.session.snapshot().settings.platform
-        #expect(kept.radarInvisible && kept.mutedChats == ["someone", "grp_one"])
+        #expect(kept.radarInvisible && !kept.stadeyVisible)
         let file = ada.directory.appendingPathComponent("copy.stadeios")
         #expect(try await ada.session.exportBackup(to: file, passphrase: "synthetic passphrase", pin: SyntheticPin.current) == .success)
         try await copy.session.restoreBackup(from: file, passphrase: "synthetic passphrase", pin: SyntheticPin.current)
         #expect(try await copy.session.snapshot().settings.platform == kept)
     }
+}
 
-    @Test func removingAPersonForgetsTheMute() async throws {
-        let ada = try await TestDevice("Ada"), bo = try await TestDevice("Bo")
-        defer {
-            ada.remove()
-            bo.remove()
-        }
-        let id = try await ada.session.accept(bo.session.invitation(addresses: []), alias: "").contactID
-        try await ada.session.update { $0.platform.mutedChats = [id, "other"] }
-        try await ada.session.removeContact(id)
-        #expect(try await ada.session.snapshot().settings.platform.mutedChats == ["other"])
+@Suite struct ChatKeyTests {
+    @Test func everyKindOfChatHasItsOwnKey() {
+        #expect([ChatKey.contact("one"), ChatKey.group("one"), ChatKey.stadium("one")] == ["one", "grp_one", "std_one"])
     }
 }
 

@@ -24,6 +24,7 @@ public final class RadarController {
     @ObservationIgnored private let directory: any RadarDirectory
     @ObservationIgnored private let server: RadarInviteServer
     @ObservationIgnored private let fetchLimit: Duration
+    @ObservationIgnored private let consentLimit: Duration
     @ObservationIgnored private let addresses: @MainActor () -> [String]
     @ObservationIgnored private let time: @MainActor () -> Int64
     @ObservationIgnored private var sightings = RadarPeers()
@@ -31,7 +32,7 @@ public final class RadarController {
     @ObservationIgnored private var isAttached = false
     @ObservationIgnored private var broadcasts = false
     @ObservationIgnored private var ticker: Task<Void, Never>?
-    @ObservationIgnored private var consent: Task<Void, Never>?
+    @ObservationIgnored private var consent: (id: Int, timer: Task<Void, Never>)?
     @ObservationIgnored private var fetch: Task<Void, Never>?
     @ObservationIgnored private var announcement: Task<Void, Never>?
 
@@ -41,17 +42,20 @@ public final class RadarController {
 
     init(
         radio: any RadarRadio, directory: any RadarDirectory, gate: RadarInviteGate = RadarInviteGate(),
-        fetchLimit: Duration = RadarProtocol.fetchLimit, addresses: @escaping @MainActor () -> [String] = { [] },
+        fetchLimit: Duration = RadarProtocol.fetchLimit, consentLimit: Duration = RadarInviteGate.consentLimit,
+        addresses: @escaping @MainActor () -> [String] = { [] },
         time: @escaping @MainActor () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
         self.radio = radio
         self.directory = directory
         self.gate = gate
         self.fetchLimit = fetchLimit
+        self.consentLimit = consentLimit
         self.addresses = addresses
         self.time = time
         server = RadarInviteServer(gate: gate)
         radio.delegate = self
+        server.onTaken = { [weak self] in self?.report { await $0.noteRadarInviteServed() } }
     }
 
     public func attach(broadcasting: Bool) {
@@ -94,7 +98,6 @@ public final class RadarController {
         stopRadio()
         sightings.clear()
         peers = []
-        announce(false)
     }
 
     public func requestAccess() {
@@ -119,19 +122,26 @@ public final class RadarController {
 
     public func approveRequest() async {
         guard let id = gate.pending else { return }
-        guard let invitation = try? await directory.radarInvitation(addresses: addresses()) else { return refuseRequest() }
-        if gate.approve(id, with: invitation) { await directory.noteRadarInviteServed() }
-        consent?.cancel()
+        guard let invitation = try? await directory.radarInvitation(addresses: addresses()) else { return refuse(id) }
+        _ = gate.approve(id, with: invitation)
+        endConsent(id)
     }
 
-    public func refuseRequest() {
-        guard let id = gate.pending else { return }
-        gate.refuse(id)
-        consent?.cancel()
-    }
+    public func refuseRequest() { if let id = gate.pending { refuse(id) } }
 
     public func dismissCandidate() { candidate = nil }
     public func dismissProblem() { problem = nil }
+
+    private func refuse(_ id: Int) {
+        gate.refuse(id)
+        endConsent(id)
+    }
+
+    private func endConsent(_ id: Int) {
+        guard consent?.id == id else { return }
+        consent?.timer.cancel()
+        consent = nil
+    }
 
     private func run(_ peer: RadarPeer) async {
         let result: Result<RadarCandidate, RadarProblem>
@@ -185,15 +195,18 @@ public final class RadarController {
 
     private func stopBroadcasting() {
         server.stop()
-        consent?.cancel()
+        consent?.timer.cancel()
+        consent = nil
         radio.stopBroadcasting()
     }
 
-    private func announce(_ broadcasting: Bool) {
+    private func announce(_ broadcasting: Bool) { report { await $0.radarBroadcastingChanged(broadcasting) } }
+
+    private func report(_ news: @escaping @Sendable (any RadarDirectory) async -> Void) {
         let previous = announcement
         announcement = Task { [directory] in
             await previous?.value
-            await directory.radarBroadcastingChanged(broadcasting)
+            await news(directory)
         }
     }
 
@@ -221,10 +234,10 @@ extension RadarController: RadarRadioDelegate {
         let before = gate.pending
         server.read(characteristic, offset: offset, from: reader, reply: reply)
         guard let id = gate.pending, id != before else { return }
-        consent = Task { [gate] in
-            try? await Task.sleep(for: RadarInviteGate.consentLimit)
+        consent = (id, Task { [gate, consentLimit] in
+            try? await Task.sleep(for: consentLimit)
             if !Task.isCancelled { gate.refuse(id) }
-        }
+        })
     }
 
     func radioWrote(_ value: Data, to characteristic: RadarProtocol.Characteristic, from reader: UUID) -> Bool {

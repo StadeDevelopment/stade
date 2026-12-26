@@ -18,6 +18,10 @@ public struct NotificationChat: Equatable, Sendable {
     }
 }
 
+public protocol ChatMuteReading {
+    func isMuted(_ chatKey: String) -> Bool
+}
+
 public struct LocalNotification: Equatable, Sendable {
     public static let hiddenID = "messages"
 

@@ -13,8 +13,10 @@ final class RadarInviteServer {
         let invitation: Data
         let until: ContinuousClock.Instant
         var chunk: (index: Int, size: Int)?
+        var isTaken = false
     }
 
+    var onTaken: (@MainActor () -> Void)?
     private let gate: RadarInviteGate
     private let now: @MainActor () -> ContinuousClock.Instant
     private var grants = [UUID: Grant]()
@@ -41,7 +43,12 @@ final class RadarInviteServer {
                 return reply(.failure(.refused))
             }
             let start = chunk.index * chunk.size
-            reply(Self.slice(grant.invitation.slice(start, min(chunk.size, grant.invitation.count - start)), from: offset))
+            let value = Self.slice(grant.invitation.slice(start, min(chunk.size, grant.invitation.count - start)), from: offset)
+            if case .success = value, !grant.isTaken {
+                grants[reader]?.isTaken = true
+                onTaken?()
+            }
+            reply(value)
         case .control:
             reply(.failure(.refused))
         }

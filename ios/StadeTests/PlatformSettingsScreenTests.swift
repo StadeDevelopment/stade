@@ -73,11 +73,11 @@ struct PlatformSettingsScreenTests {
         let model = await tests.unlockedModel()
         #expect(model.setting(\.transportsLocked).wrappedValue == false)
         model.setting(\.transportsLocked).wrappedValue = true
-        model.setting(\.typingSignal).wrappedValue = false
-        for _ in 0..<200 where !model.snapshot.settings.platform.transportsLocked || model.snapshot.settings.platform.typingSignal {
+        model.setting(\.stadeyVisible).wrappedValue = false
+        for _ in 0..<200 where !model.snapshot.settings.platform.transportsLocked || model.snapshot.settings.platform.stadeyVisible {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(model.snapshot.settings.platform.transportsLocked && !model.snapshot.settings.platform.typingSignal)
+        #expect(model.snapshot.settings.platform.transportsLocked && !model.snapshot.settings.platform.stadeyVisible)
         #expect(await model.makeRadar() != nil)
         model.lockNow()
         await tests.settle(model)
