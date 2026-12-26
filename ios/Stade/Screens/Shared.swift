@@ -36,17 +36,16 @@ extension AppModel {
 }
 
 extension StadeTexts {
-    func remaining(_ seconds: Int) -> String {
-        switch seconds {
-        case ..<60: self(.remainingSeconds, seconds)
-        case ..<3600: self(.remainingMinutes, (seconds + 59) / 60)
-        default: self(.remainingHours, (seconds + 3599) / 3600)
-        }
-    }
+    func remaining(_ seconds: Int) -> String { remaining(seconds: seconds) }
 
     func duration(_ milliseconds: Int64) -> String {
-        let minutes = Int(milliseconds / 60_000)
-        return minutes < 60 ? plural(.vanishMinutes, minutes) : plural(.vanishHours, minutes / 60)
+        switch milliseconds / 3_600_000 {
+        case ..<1: self(.vanishDuration30Min)
+        case ..<6: self(.vanishDuration1Hour)
+        case ..<12: self(.vanishDuration6Hours)
+        case ..<24: self(.vanishDuration12Hours)
+        default: self(.vanishDuration1Day)
+        }
     }
 
     func body(of content: MessageBody) -> String {

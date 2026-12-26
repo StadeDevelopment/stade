@@ -227,7 +227,7 @@ struct AppModelTests {
         model.receive(file)
         #expect(model.stage == .locked)
         await model.unlock(pin: pins.current)
-        #expect(model.tab == .add)
+        #expect(model.tab == .chats)
         #expect(model.snapshot.chats.isEmpty)
         #expect(model.takePendingInvitation() == .code(code))
         #expect(model.takePendingInvitation() == nil)
@@ -417,8 +417,7 @@ struct NavigationTests {
 
     @Test func nothingOffersAScreenThatIsNotThereYet() {
         #expect(HomeDestination.visible == [.chats, .add])
-        #expect(!Route.radar.hasScreen)
-        for route in [Route.group("a"), .stadium("a")] { #expect(route.hasScreen) }
+        #expect(HomeCreation.available == [.contact, .group, .stadium, .joinStadium])
         #expect(Route.chat("a", message: "b").conversation == "a")
         #expect(Route.group("a").conversation == "a")
     }

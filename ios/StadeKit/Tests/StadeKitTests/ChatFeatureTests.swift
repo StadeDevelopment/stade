@@ -146,6 +146,26 @@ struct ChatFeatureTests {
         await pair.close()
     }
 
+    @Test func anArchivedRoomReturnsOnlyWhenAsked() async throws {
+        let circle = try await Circle(["Alice", "Bob"])
+        try await circle.befriend(0, 1)
+        let group = try await circle.group(0, [1]), stadium = try await circle[0].createStadium(named: "Saha")
+        try await circle[0].invite([circle.ids[1]], toStadium: stadium, addresses: [syntheticOnion])
+        #expect(try await eventually { try await circle[1].stadium(stadium) != nil })
+        let rooms = [group, stadium]
+        for room in rooms { try await circle[1].setArchived(true, chat: room) }
+        for (text, staysArchived) in [("one", true), ("two", false)] {
+            try await circle[1].setUnarchivesOnMessage(!staysArchived)
+            try await circle[0].send(text, toGroup: group)
+            try await circle[0].post(text, toStadium: stadium)
+            #expect(try await eventually { try await circle.texts(1, group).last == text })
+            #expect(try await eventually { try await circle.posts(1, stadium).last == text })
+            let attributes = try await circle[1].chatAttributes()
+            for room in rooms { #expect((attributes[room]?.isArchived == true) == staysArchived) }
+        }
+        await circle.finish()
+    }
+
     @Test func pinnedChatsComeFirst() {
         func chat(_ id: String, _ time: Int64, unread: Int = 0) -> ChatSummary {
             ChatSummary(
@@ -236,7 +256,7 @@ struct ChatFeatureTests {
         try await session.post("merhaba saha", toStadium: stadium)
         try await session.addSticker(sticker())
         let image = try await session.stickers()[0]
-        try await session.send(.sticker(image), toGroup: group)
+        try await session.send(.sticker(image.contents), toGroup: group)
         let found = try await session.searchEverywhere(" MERHABA ")
         #expect(found.map(\.scope) == [.stadium, .group, .direct])
         #expect(found.map(\.chatID) == [stadium, group, contact])

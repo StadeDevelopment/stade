@@ -39,6 +39,11 @@ struct ConversationScreen: View {
             } else {
                 topBar
             }
+            if let chat, !chat.isConnected {
+                ConnectionCard(
+                    contactID: contactID, notice: Binding { tools?.notice } set: { tools?.notice = $0 }, isLast: conversation.vanishing == nil
+                )
+            }
             if let deadline = conversation.vanishing?.deadline { VanishBanner(deadline: deadline) }
             if let tools {
                 pinned(tools)

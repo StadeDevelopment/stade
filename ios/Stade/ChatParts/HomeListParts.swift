@@ -31,10 +31,12 @@ struct HomeSelectionBar: View {
             button(.close, .cancelSelection, "cancelSelection", onClear)
             Text(strings(.selectedCount, chats.count)).typography(.titleMedium).frame(maxWidth: .infinity, alignment: .leading)
             button(isMuted ? .volumeUp : .volumeOff, isMuted ? .unmuteChatAction : .muteChatAction, "muteChats") {
-                run { await model.mute($0, !$1) }
+                let mutes = !isMuted
+                run { await model.mute(chats, mutes) }
             }
             button(isArchived ? .unarchive : .archive, isArchived ? .unarchiveChatAction : .archiveChatAction, "archiveChats") {
-                run { await model.archive($0, !$2) }
+                let archives = !isArchived
+                run { await model.archive(chats, archives) }
             }
             if let removal {
                 button(removal == .contacts ? .delete : .logout, removal == .contacts ? .deleteContact : .leaveAction, "removeChats") {
@@ -59,8 +61,8 @@ struct HomeSelectionBar: View {
         }
     }
 
-    private func run(_ action: @escaping ([HomeChat], Bool, Bool) async -> Void) {
-        Task { [chats, isMuted, isArchived] in await action(chats, isMuted, isArchived) }
+    private func run(_ action: @escaping () async -> Void) {
+        Task { await action() }
         onClear()
     }
 

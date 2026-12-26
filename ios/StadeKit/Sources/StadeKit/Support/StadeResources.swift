@@ -2,7 +2,7 @@ import Foundation
 import StadeUI
 
 public enum StadeResources {
-    public static func localizer(_ language: StadeLanguage) -> StadeTexts {
+    public static func localizer(_ language: AppLocale) -> StadeTexts {
         StadeTexts(language)
     }
 

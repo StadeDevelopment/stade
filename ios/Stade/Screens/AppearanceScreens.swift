@@ -93,19 +93,50 @@ private struct ThemeMock: View {
 struct LanguageScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @State private var isSearching = false
+    @State private var query = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        Panel(title: model.strings(.settingsLanguage), top: 12) {
-            ForEach(Array(StadeLanguage.allCases.enumerated()), id: \.element) { index, language in
-                RowButton(
-                    title: language.displayName, position: .at(index, of: StadeLanguage.allCases.count), identifier: "language." + language.rawValue
-                ) { model.language = language } trailing: {
-                    if model.language == language {
-                        Icon(.check, size: 20).foregroundStyle(palette.primary.color).accessibilityHidden(true)
-                    }
+        @Bindable var model = model
+        VStack(spacing: 0) {
+            if isSearching { searchBar } else {
+                TopBar(tone: palette.primaryContainer, onBack: model.back) { BarTitle(text: model.strings(.languageTitle)) } actions: {
+                    Button {
+                        isSearching = true
+                        isFocused = true
+                    } label: { Icon(.search, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                        .accessibilityLabel(model.strings(.search))
+                        .accessibilityIdentifier("languageSearchOpen")
                 }
-                .accessibilityAddTraits(model.language == language ? .isSelected : [])
             }
+            LanguagePicker(locale: $model.language, query: query, isSearching: isSearching)
         }
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
+        .navigationTitle(model.strings(.languageTitle))
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 0) {
+            Button {
+                isSearching = false
+                query = ""
+            } label: { Icon(.close, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                .buttonStyle(StadePressStyle())
+                .accessibilityLabel(model.strings(.closeSearch))
+                .accessibilityIdentifier("languageSearchClose")
+            TextField(model.strings(.languageSearchPlaceholder), text: $query)
+                .typography(.bodyLarge)
+                .focused($isFocused)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("languageSearch")
+        }
+        .padding(.horizontal, 4)
+        .frame(minHeight: 64)
+        .background(palette.primaryContainer.color, ignoresSafeAreaEdges: .top)
+        .onAppear { isFocused = true }
     }
 }

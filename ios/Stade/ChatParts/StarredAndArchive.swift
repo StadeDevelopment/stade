@@ -44,9 +44,17 @@ struct StarredMessagesList: View {
         .accessibilityIdentifier("starredMessages")
     }
 
+    private func icon(_ scope: StarScope) -> StadeIcon {
+        switch scope {
+        case .direct: .person
+        case .group: .group
+        case .stadium: .podcasts
+        }
+    }
+
     private func row(_ entry: StarredMessage) -> some View {
         HStack(spacing: 14) {
-            Icon(.person, size: 22).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+            Icon(icon(entry.reference.scope), size: 22).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.nickname).typography(.titleSmall).foregroundStyle(palette.primary.color).lineLimit(1)
                 Text(ChatText.preview(of: entry.message.content, labels: strings.labels)).typography(.bodyMedium).lineLimit(2)

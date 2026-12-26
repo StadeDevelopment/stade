@@ -183,13 +183,16 @@ struct NotificationTests {
         #expect(model.pendingInvitation == nil && model.tab == .chats)
         #expect(inbox.takeStickers().map(\.name) == [picture.lastPathComponent, archive.lastPathComponent])
         await model.open(invitation, inbox: inbox)?.value
-        #expect(model.takePendingInvitation() == .code("STADE2-ABC") && model.tab == .add)
+        #expect(model.takePendingInvitation() == .code("STADE2-ABC") && model.tab == .chats)
         #expect(inbox.takeStickers().isEmpty && inbox.takeInvitation() == nil)
         #expect(![picture, archive, invitation].contains { FileManager.default.fileExists(atPath: $0.path) })
     }
 
     @Test func onlyFilesTheAppCanUseAreOffered() throws {
         let types = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
-        #expect(types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] } == ["dev.stade.invitation"])
+        #expect(types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] } == [
+            "dev.stade.invitation", "org.webmproject.webp", "public.png", "public.jpeg", "com.compuserve.gif", "public.zip-archive"
+        ])
+        #expect(types.map { $0["LSHandlerRank"] as? String } == ["Owner", "Alternate"])
     }
 }

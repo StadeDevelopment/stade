@@ -127,7 +127,8 @@ struct LockScreen: View {
         PinPrompt(
             title: nil, message: model.strings(remaining > 0 ? .tooManyAttempts : .unlockSubtitle),
             error: remaining > 0 ? model.strings(.retryIn, model.strings.remaining(remaining)) : hidesError ? nil : model.unlockMessage.map(text),
-            attempt: attempt, isBusy: model.busy, isBlocked: remaining > 0, onEdit: { hidesError = true }
+            attempt: attempt, isBusy: model.busy, isBlocked: remaining > 0, isScrambled: PlatformPreferences(defaults: model.defaults).scramblesKeypad,
+            onEdit: { hidesError = true }
         ) { entered in
             Task {
                 await model.unlock(pin: entered)
@@ -154,7 +155,7 @@ struct LockScreen: View {
 
     private func text(for message: AppModel.UnlockMessage) -> String {
         switch message {
-        case .wrongPin: model.strings(.wrongPin)
+        case .wrongPin: model.attemptsLeft > 0 ? model.strings(.wrongPinRemaining, model.attemptsLeft) : model.strings(.wrongPin)
         case .biometricInvalidated: model.strings(.biometricInvalidated, model.biometricAvailability.name)
         case .failed: model.strings(.operationFailed)
         }

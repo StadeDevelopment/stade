@@ -28,11 +28,13 @@ struct ContactsScreen: View {
             }
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if !isArchive { TorCard() }
+                    VersionBanner()
                     if isArchive {
                         ArchiveNotice()
                         if chats.isEmpty { note(.noArchivedChats).multilineTextAlignment(.center).padding(32) }
-                    } else {
-                        TorCard()
+                    } else if query.allSatisfy(\.isWhitespace) {
+                        StadeyRow()
                     }
                     ForEach(chats) { row($0, chooses: !picked.isEmpty) }
                     MessageMatches(query: query, hasChats: !chats.isEmpty)

@@ -25,6 +25,11 @@ struct TwoPanelLayout: View {
             ModalCard(close: { creation = nil }) { CreationScreen(creation: creation ?? .contact, isEmbedded: true) }
         }
         .onChange(of: model.path) { creation = nil }
+        .onChange(of: model.pendingInvitation, initial: true) { _, pending in
+            guard pending != nil, creation == nil else { return }
+            model.path = []
+            model.create(.contact)
+        }
     }
 
     private enum Detail: Hashable {
@@ -111,6 +116,8 @@ private struct ContactPanel: View {
             TorCard().padding(.horizontal, -8)
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    VersionBanner()
+                    if !showsArchive, !isSearching { PanelStadeyRow() }
                     if showsArchive, !isSearching {
                         ArchiveNotice()
                         if chats.isEmpty {
@@ -282,13 +289,13 @@ private struct UserBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
     @Environment(\.appStrings) private var strings
-    @Environment(\.openMyProfile) private var openMyProfile
+    @Environment(\.showsMyProfile) private var showsMyProfile
     let onCreate: (HomeCreation) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             if let identity = model.snapshot.identity {
-                Button { openMyProfile?() } label: { MyAvatar(identity: identity, ring: palette.surfaceContainerHigh).frame(minWidth: 44, minHeight: 44) }
+                Button { showsMyProfile?.wrappedValue = true } label: { MyAvatar(identity: identity, ring: palette.surfaceContainerHigh).frame(minWidth: 44, minHeight: 44) }
                     .buttonStyle(StadePressStyle())
                     .accessibilityLabel(strings(.profileOpenAction))
                     .accessibilityIdentifier("openProfile")
@@ -299,7 +306,7 @@ private struct UserBar: View {
                 }
             }
             Spacer(minLength: 8)
-            CreateButton(size: 38, icon: 22, isSelected: false, onChoose: onCreate)
+            CreateButton(size: 38, icon: 22, isSelected: false, isPlain: true, onRadar: { model.show(.radar) }, onChoose: onCreate)
             SettingsGear(isPill: false)
         }
         .padding(.leading, 5)
