@@ -25,13 +25,18 @@ extension StadeSession {
         try edit {
             $0.status = status == .none ? nil : status.rawValue
             $0.bio = text.isEmpty ? nil : text
+            if status != .none || !text.isEmpty { $0.hasSharedProfile = true }
         }
         try await push(.profile(ChatProfile(status: status.rawValue, bio: text)))
     }
 
     public func setAvatar(picture contents: Data?) async throws {
         let prepared = try contents.map(PictureEditing.avatar)
-        try stored().save(prepared, as: .avatar, SessionStorage.ownKey)
+        let storage = try stored()
+        try storage.records.transaction {
+            try storage.save(prepared, as: .avatar, SessionStorage.ownKey)
+            if prepared != nil { try edit { $0.hasSharedAvatar = true } }
+        }
         changeFeed.yield()
         try await push(.avatar(prepared))
     }
@@ -39,20 +44,23 @@ extension StadeSession {
     public func reportTyping(_ isTyping: Bool, to contactID: String) async throws {
         let storage = try stored()
         guard try storage.ownSettings.hidesTyping != true, hasConfirmedLink(to: contactID),
-              let contact = try storage.contact(contactID), contact.hasSession
+              let contact = try storage.contact(contactID), contact.isDirect, contact.hasSession
         else { return }
         try storage.records.transaction { try queue(.typing(isTyping), for: contact, in: storage) }
         await offerOutgoing(to: contactID)
     }
 
     func queueOwnProfile(for contact: ContactRecord, in storage: SessionStorage) throws {
-        if let avatar = try storage.blob(.avatar, SessionStorage.ownKey) { try queue(.avatar(avatar), for: contact, in: storage) }
-        let profile = try storage.ownSettings
-        guard profile.status != nil || profile.bio != nil else { return }
+        guard contact.isDirect else { return }
+        let profile = try storage.ownSettings, avatar = try storage.blob(.avatar, SessionStorage.ownKey)
+        if avatar != nil || profile.hasSharedAvatar == true { try queue(.avatar(avatar), for: contact, in: storage) }
+        guard profile.status != nil || profile.bio != nil || profile.hasSharedProfile == true else { return }
         try queue(.profile(ChatProfile(status: profile.status ?? "", bio: profile.bio ?? "")), for: contact, in: storage)
     }
 
-    func apply(_ presence: PresenceBody, from contactID: String, in storage: SessionStorage) throws {
+    func apply(_ presence: PresenceBody, from contact: ContactRecord, in storage: SessionStorage) throws {
+        guard contact.isDirect else { return }
+        let contactID = contact.id
         switch presence {
         case .avatar(let contents): try storage.save(contents, as: .avatar, contactID)
         case .profile(let profile):
@@ -96,7 +104,7 @@ extension StadeSession {
 
     private func push(_ presence: PresenceBody) async throws {
         let storage = try stored()
-        let contacts = try storage.contacts().filter(\.hasSession)
+        let contacts = try storage.directContacts().filter(\.hasSession)
         try storage.records.transaction { for contact in contacts { try queue(presence, for: contact, in: storage) } }
         for contact in contacts { await offerOutgoing(to: contact.id) }
     }

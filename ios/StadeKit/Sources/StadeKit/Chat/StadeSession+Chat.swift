@@ -14,7 +14,6 @@ extension StadeSession {
             entry.draft = record.draft ?? ""
             entry.pinnedAt = record.pinnedAt
             entry.isArchived = record.archivedAt != nil
-            entry.isMuted = record.isMuted ?? false
             entry.status = record.status ?? ""
             entry.bio = record.bio ?? ""
             entry.everConnected = record.lastSeen != nil
@@ -23,7 +22,7 @@ extension StadeSession {
         for (key, contents) in try storage.blobs(.avatar) where key != SessionStorage.ownKey {
             attributes[key, default: ChatAttributes()].avatar = contents
         }
-        for contact in try storage.contacts() where typing.contains(contact.id) {
+        for contact in try storage.directContacts() where typing.contains(contact.id) {
             attributes[contact.id, default: ChatAttributes()].isTyping = true
         }
         return attributes
@@ -38,12 +37,10 @@ extension StadeSession {
 
     public func setPinned(_ isPinned: Bool, chat: String) throws { try edit(chat) { $0.pinnedAt = isPinned ? now() : nil } }
     public func setArchived(_ isArchived: Bool, chat: String) throws { try edit(chat) { $0.archivedAt = isArchived ? now() : nil } }
-    public func setMuted(_ isMuted: Bool, chat: String) throws { try edit(chat) { $0.isMuted = isMuted ? true : nil } }
 
-    public func silences(_ chat: String) throws -> Bool {
+    public func isQuietlyArchived(_ chat: String) throws -> Bool {
         let storage = try stored()
-        let record = try storage.chat(chat)
-        return try record.isMuted == true || (record.archivedAt != nil && storage.ownSettings.unarchivesOnMessage != true)
+        return try storage.chat(chat).archivedAt != nil && storage.ownSettings.unarchivesOnMessage != true
     }
 
     public func setPinned(_ isPinned: Bool, message messageID: String, in chat: String) throws {
@@ -114,7 +111,7 @@ extension StadeSession {
         guard !wanted.isEmpty else { return [] }
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
-        let found = try storage.contacts().flatMap { contact in
+        let found = try storage.directContacts().flatMap { contact in
             try storage.messages(with: contact.id).filter { Self.matches($0, wanted, .all) }
                 .map { MessageMatch(message: $0, nickname: contact.nickname) }
         }
@@ -125,7 +122,8 @@ extension StadeSession {
         let body = KotlinText.trimmed(text)
         guard !body.isEmpty else { throw MessageFailure.empty }
         guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
-        guard body.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
+        let sent = target.map { MessageBody.reply(to: $0, body) } ?? body
+        guard sent.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
         let storage = try stored()
         _ = try knownContact(contactID, in: storage)
         try storage.save(ScheduledMessage(
@@ -145,16 +143,21 @@ extension StadeSession {
         let time = now()
         for message in try stored().scheduled() where message.scheduledAt <= time {
             let storage = try stored()
-            guard try storage.scheduled(for: message.contactID).contains(where: { $0.id == message.id }) else { continue }
-            let contact = try storage.contact(message.contactID)
-            let target = try message.replyTo.flatMap { try storage.message($0, with: message.contactID)?.id }
-            try storage.records.transaction {
-                if let contact { try enqueue(message.text, for: contact, replyingTo: target, in: storage) }
-                try storage.removeScheduled(message.id)
-            }
+            guard (try? sendDue(message, from: storage)) == true else { continue }
             changeFeed.yield()
-            if contact != nil { await offerOutgoing(to: message.contactID) }
+            await offerOutgoing(to: message.contactID)
         }
+    }
+
+    private func sendDue(_ message: ScheduledMessage, from storage: SessionStorage) throws -> Bool {
+        guard try storage.scheduled(for: message.contactID).contains(where: { $0.id == message.id }) else { return false }
+        let contact = try storage.contact(message.contactID)
+        let target = try message.replyTo.flatMap { try storage.message($0, with: message.contactID)?.id }
+        try storage.records.transaction {
+            if let contact, contact.isDirect { try enqueue(message.text, id: message.id, for: contact, replyingTo: target, in: storage) }
+            try storage.removeScheduled(message.id)
+        }
+        return true
     }
 
     public func wallpaper(in chat: String) throws -> Data? { try stored().blob(.wallpaper, chat) }
@@ -170,24 +173,24 @@ extension StadeSession {
         guard try stored().ownSettings.showsLinkPreviews == true else { return nil }
         if let known = try stored().linkPreview(for: url) { return known }
         guard let address = URL(string: url), ["http", "https"].contains(address.scheme?.lowercased()) else { return nil }
-        guard let page = try? await Self.load(address, using: loader),
-              page.contentType.lowercased().split(separator: ";").first.map({ KotlinText.trimmed(String($0)) }) == "text/html",
-              let preview = LinkPreview(url: url, page: page.contents)
-        else { return nil }
+        guard let preview = (try? await Self.load(address, named: url, using: loader)) ?? nil else { return nil }
         try stored().save(preview)
         return preview
     }
 
-    private static func load(_ address: URL, using loader: any LinkPreviewLoader) async throws -> (contents: Data, contentType: String) {
-        try await withThrowingTaskGroup(of: (contents: Data, contentType: String).self) { group in
-            group.addTask { try await loader.page(at: address) }
+    private static func load(_ address: URL, named url: String, using loader: any LinkPreviewLoader) async throws -> LinkPreview? {
+        try await withThrowingTaskGroup(of: LinkPreview?.self) { group in
+            group.addTask {
+                let page = try await loader.page(at: address)
+                let type = page.contentType.lowercased().split(separator: ";").first.map { KotlinText.trimmed(String($0)) }
+                return type == "text/html" ? LinkPreview(url: url, page: page.contents) : nil
+            }
             group.addTask {
                 try await Task.sleep(for: LinkPreview.timeLimit)
                 throw URLError(.timedOut)
             }
             defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw URLError(.unknown) }
-            return first
+            return try await group.next() ?? nil
         }
     }
 

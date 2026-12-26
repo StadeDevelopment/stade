@@ -33,7 +33,7 @@ struct StickerPanel: View {
             Divider()
             Group {
                 if tab == .emoji {
-                    Text(strings(.noCustomEmojiYet)).font(StadeFont.body).foregroundStyle(palette.onSurfaceVariant.color).padding(24)
+                    Text(strings(.noCustomEmojiYet)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color).padding(24)
                 } else if stickers.isEmpty {
                     empty
                 } else {
@@ -43,14 +43,14 @@ struct StickerPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(palette.background.color)
-        .alert(strings(.deleteStickerConfirmTitle), isPresented: isShown($doomedSticker), presenting: doomedSticker) { sticker in
-            Button(strings(.delete), role: .destructive) { onDelete(sticker) }
-            Button(strings(.cancel), role: .cancel) {}
-        } message: { _ in Text(strings(.deleteStickerConfirmBody)) }
-        .alert(strings(.stickerPackDeleteTitle), isPresented: isShown($doomedPack), presenting: doomedPack) { pack in
-            Button(strings(.delete), role: .destructive) { onDeletePack(pack) }
-            Button(strings(.cancel), role: .cancel) {}
-        } message: { _ in Text(strings(.stickerPackDeleteBody)) }
+        .confirmation(
+            strings(.deleteStickerConfirmTitle), message: strings(.deleteStickerConfirmBody), symbol: "trash", isPresented: isShown($doomedSticker),
+            confirm: strings(.delete), cancel: strings(.cancel)
+        ) { [doomedSticker] in if let doomedSticker { onDelete(doomedSticker) } }
+        .confirmation(
+            strings(.stickerPackDeleteTitle), message: strings(.stickerPackDeleteBody), symbol: "trash", isPresented: isShown($doomedPack),
+            confirm: strings(.delete), cancel: strings(.cancel)
+        ) { [doomedPack] in if let doomedPack { onDeletePack(doomedPack) } }
     }
 
     private func isShown<Value>(_ item: Binding<Value?>) -> Binding<Bool> {
@@ -59,25 +59,25 @@ struct StickerPanel: View {
 
     private func title(_ target: Tab, _ text: String) -> some View {
         Button { tab = target } label: {
-            Text(text).font(StadeFont.titleSmall)
+            Text(text).typography(.titleSmall)
                 .foregroundStyle(tab == target ? palette.primary.color : palette.onSurfaceVariant.color)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .overlay(alignment: .bottom) { if tab == target { Rectangle().fill(palette.primary.color).frame(height: 2) } }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StadePressStyle())
         .accessibilityAddTraits(tab == target ? .isSelected : [])
     }
 
     private var empty: some View {
         ScrollView {
             VStack(spacing: 10) {
-                Text(strings(.noStickersYet)).font(StadeFont.body).foregroundStyle(palette.onSurfaceVariant.color)
-                Button(action: onCreate) { Label(strings(.createStickerAction), systemImage: "plus") }.buttonStyle(ChatCapsuleButtonStyle())
+                Text(strings(.noStickersYet)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
+                Button(action: onCreate) { Label(strings(.createStickerAction), systemImage: "plus") }.buttonStyle(.action(.tonal))
                 Button(action: onImport) { Label(strings(.importStickersAction), systemImage: "arrow.down.to.line").frame(minHeight: 44) }
-                    .font(StadeFont.titleSmall)
+                    .typography(.titleSmall)
                     .tint(palette.primary.color)
-                Text(strings(.importStickersHint)).font(StadeFont.label).multilineTextAlignment(.center)
+                Text(strings(.importStickersHint)).typography(.labelMedium).multilineTextAlignment(.center)
                     .foregroundStyle(palette.onSurfaceVariant.color).padding(.horizontal, 32)
             }
             .padding(.vertical, 24)
@@ -98,7 +98,7 @@ struct StickerPanel: View {
                             ForEach(members) { cell($0) }
                         } header: {
                             HStack {
-                                Text(pack.title).font(StadeFont.titleSmall).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(pack.title).typography(.titleSmall).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                 ChatIconButton(symbol: "xmark", title: strings(.stickerPackDeleteAction), size: 14) { doomedPack = pack }
                             }
                             .foregroundStyle(palette.onSurfaceVariant.color)
@@ -117,12 +117,12 @@ struct StickerPanel: View {
                 .overlay { Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(palette.primary.color) }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StadePressStyle())
         .accessibilityLabel(title)
     }
 
     private func cell(_ sticker: Sticker) -> some View {
-        AnimatedPictureView(contents: sticker.contents)
+        AnimatedPictureView(contents: sticker.contents, size: 88, moves: false)
             .aspectRatio(1, contentMode: .fit)
             .contentShape(Rectangle())
             .onTapGesture { onSend(sticker) }

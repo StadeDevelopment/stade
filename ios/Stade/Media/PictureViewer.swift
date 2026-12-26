@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum PictureExport {
-    static func save(_ contents: Data) async -> ChatKey {
+    static func save(_ contents: Data) async -> ChatTextKey {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return .imageSaveFailed }
         do {
             try await PHPhotoLibrary.shared().performChanges {
@@ -17,7 +17,7 @@ enum PictureExport {
         }
     }
 
-    @MainActor static func copy(_ contents: Data) -> ChatKey {
+    @MainActor static func copy(_ contents: Data) -> ChatTextKey {
         guard let source = CGImageSourceCreateWithData(contents as CFData, nil), let type = CGImageSourceGetType(source) as String? else {
             return .imageCopyFailed
         }
@@ -34,7 +34,7 @@ struct PictureViewer: View {
     @State private var scale = 1.0
     @State private var offset = CGSize.zero
     @State private var isShown = false
-    @State private var note: ChatKey?
+    @State private var note: ChatTextKey?
     @GestureState private var pinch = 1.0
     @GestureState private var pan = CGSize.zero
     let contents: Data
@@ -90,7 +90,7 @@ struct PictureViewer: View {
         }
         .overlay(alignment: .bottom) {
             if let note {
-                Text(strings(note)).font(StadeFont.body).foregroundStyle(.white).padding(12)
+                Text(strings(note)).typography(.bodyMedium).foregroundStyle(.white).padding(12)
                     .background(.black.opacity(0.7), in: Capsule()).padding(24)
                     .task(id: note) {
                         try? await Task.sleep(for: .milliseconds(3500))

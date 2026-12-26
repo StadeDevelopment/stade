@@ -2,7 +2,7 @@ import StadeKit
 import StadeUI
 import SwiftUI
 
-struct ScheduleMessageSheet: View {
+struct ScheduleMessageDialog: View {
     @Environment(\.stadePalette) private var palette
     @Environment(\.chatStrings) private var strings
     @State private var time = Date.now
@@ -20,39 +20,32 @@ struct ScheduleMessageSheet: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let isFuture = target > context.date
-            ScrollView {
-                VStack(spacing: 16) {
-                    Text(strings(picksTime ? .scheduleMessagePickTime : .scheduleMessagePickDate))
-                        .font(StadeFont.titleMedium).frame(maxWidth: .infinity, alignment: .leading)
-                    if picksTime {
-                        DatePicker("", selection: $time, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden()
-                            .environment(\.locale, Locale(identifier: strings.locale.identifier + "@hours=h23"))
-                        Text(isFuture ? strings(.scheduleDeliveryAt, ChatClock.scheduled(milliseconds)) : strings(.scheduleTimeInPast))
-                            .font(StadeFont.bodySmall)
-                            .foregroundStyle(isFuture ? palette.onSurfaceVariant.color : palette.error.color)
-                            .accessibilityIdentifier("scheduleTime")
-                    } else {
-                        DatePicker("", selection: $time, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
-                            .environment(\.locale, strings.locale)
-                    }
-                    HStack(spacing: 28) {
-                        Spacer()
-                        Button(strings(picksTime ? .back : .cancel)) { if picksTime { picksTime = false } else { onCancel() } }
-                        Button(strings(picksTime ? .scheduleConfirmAction : .scheduleNextAction)) {
-                            if picksTime { onConfirm(milliseconds) } else { picksTime = true }
-                        }
-                        .disabled(picksTime && !isFuture)
-                        .accessibilityIdentifier("scheduleNext")
-                    }
-                    .buttonStyle(.borderless)
-                    .font(StadeFont.titleSmall)
-                    .frame(minHeight: 44)
+            DialogCard {
+                Text(strings(picksTime ? .scheduleMessagePickTime : .scheduleMessagePickDate))
+                    .typography(.titleMedium).frame(maxWidth: .infinity, alignment: .leading)
+                if picksTime {
+                    DatePicker("", selection: $time, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden()
+                        .environment(\.locale, Locale(identifier: strings.locale.identifier + "@hours=h23"))
+                    Text(isFuture ? strings(.scheduleDeliveryAt, ChatClock.scheduled(milliseconds)) : strings(.scheduleTimeInPast))
+                        .typography(.bodySmall)
+                        .foregroundStyle(isFuture ? palette.onSurfaceVariant.color : palette.error.color)
+                        .accessibilityIdentifier("scheduleTime")
+                } else {
+                    DatePicker("", selection: $time, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+                        .environment(\.locale, strings.locale)
                 }
-                .padding(24)
+                HStack(spacing: 8) {
+                    Button(strings(picksTime ? .back : .cancel)) { if picksTime { picksTime = false } else { onCancel() } }
+                    Button(strings(picksTime ? .scheduleConfirmAction : .scheduleNextAction)) {
+                        if picksTime { onConfirm(milliseconds) } else { picksTime = true }
+                    }
+                    .disabled(picksTime && !isFuture)
+                    .accessibilityIdentifier("scheduleNext")
+                }
+                .buttonStyle(.action(.text))
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .tint(palette.primary.color)
-        .presentationDetents([.large, .height(560)])
     }
 }
 
@@ -65,17 +58,17 @@ struct ScheduledMessagesSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(strings(.scheduledMessagesSheetTitle)).font(StadeFont.titleMedium).padding(.horizontal, 20).padding(.vertical, 12)
+                Text(strings(.scheduledMessagesSheetTitle)).typography(.titleMedium).padding(.horizontal, 20).padding(.vertical, 12)
                 if messages.isEmpty {
-                    Text(strings(.noScheduledMessages)).font(StadeFont.body).foregroundStyle(palette.onSurfaceVariant.color)
+                    Text(strings(.noScheduledMessages)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
                         .padding(.horizontal, 20).padding(.vertical, 12)
                 }
                 ForEach(messages) { message in
                     HStack(spacing: 12) {
                         Image(systemName: "clock").foregroundStyle(palette.primary.color).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(message.text).font(StadeFont.body).lineLimit(2)
-                            Text(ChatClock.scheduled(message.scheduledAt)).font(StadeFont.label).foregroundStyle(palette.onSurfaceVariant.color)
+                            Text(message.text).typography(.bodyMedium).lineLimit(2)
+                            Text(ChatClock.scheduled(message.scheduledAt)).typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         ChatIconButton(symbol: "trash", title: strings(.deleteScheduledMessage)) { onDelete(message) }
@@ -103,13 +96,13 @@ struct ScheduledMessagesBanner: View {
     var body: some View {
         Button(action: onOpen) {
             Label(strings.plural(.scheduledMessagesBanner, count), systemImage: "clock")
-                .font(StadeFont.label)
+                .typography(.labelMedium)
                 .foregroundStyle(palette.primary.color)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .padding(.horizontal, 16)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StadePressStyle())
         .accessibilityIdentifier("scheduledBanner")
     }
 }

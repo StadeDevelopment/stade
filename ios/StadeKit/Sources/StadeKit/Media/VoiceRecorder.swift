@@ -5,19 +5,25 @@ import Foundation
 @MainActor
 @Observable
 public final class VoiceRecorder {
+    public enum End: Sendable {
+        case limit
+        case interruption
+    }
+
     public private(set) var isRecording = false
     public private(set) var elapsed = 0
 
     private let engine = AVAudioEngine()
     private var capture: Capture?
     private var ticker: Task<Void, Never>?
-    private var onLimit: (() -> Void)?
+    private var onEnd: ((End) -> Void)?
+    private var watchers = [any NSObjectProtocol]()
 
     public init() {}
 
     public static func requestPermission() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
-    public func start(onLimit: @escaping () -> Void) throws {
+    public func start(onEnd: @escaping (End) -> Void) throws {
         guard !isRecording else { return }
         let session = AVAudioSession.sharedInstance()
         do {
@@ -34,7 +40,8 @@ public final class VoiceRecorder {
             stopEngine()
             throw VoiceFailure.unavailable
         }
-        self.onLimit = onLimit
+        self.onEnd = onEnd
+        watch()
         isRecording = true
         elapsed = 0
         ticker = Task { [weak self] in
@@ -43,7 +50,11 @@ public final class VoiceRecorder {
                 guard let self, self.isRecording, let capture = self.capture else { return }
                 self.elapsed = min(capture.count, OpusVoice.maximumSamples) * 1000 / OpusVoice.sampleRate
                 if capture.count >= OpusVoice.maximumSamples {
-                    self.onLimit?()
+                    self.end(.limit)
+                    return
+                }
+                if !self.engine.isRunning {
+                    self.end(.interruption)
                     return
                 }
             }
@@ -63,10 +74,38 @@ public final class VoiceRecorder {
         _ = capture?.take()
     }
 
+    public nonisolated static func takesMicrophone(_ notice: Notification) -> Bool {
+        guard notice.name == AVAudioSession.interruptionNotification else { return false }
+        return (notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init) == .began
+    }
+
+    private func watch() {
+        for (name, source) in [
+            (AVAudioSession.interruptionNotification, AVAudioSession.sharedInstance() as AnyObject),
+            (.AVAudioEngineConfigurationChange, engine as AnyObject), (AVAudioSession.mediaServicesWereResetNotification, nil)
+        ] {
+            watchers.append(NotificationCenter.default.addObserver(forName: name, object: source, queue: .main) { [weak self] notice in
+                let isTaken = Self.takesMicrophone(notice)
+                MainActor.assumeIsolated {
+                    guard let self, self.isRecording, isTaken || !self.engine.isRunning else { return }
+                    self.end(.interruption)
+                }
+            })
+        }
+    }
+
+    private func end(_ reason: End) {
+        let onEnd = onEnd
+        self.onEnd = nil
+        onEnd?(reason)
+    }
+
     private func stopEngine() {
         ticker?.cancel()
         ticker = nil
-        onLimit = nil
+        onEnd = nil
+        for watcher in watchers { NotificationCenter.default.removeObserver(watcher) }
+        watchers = []
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         capture = nil

@@ -23,17 +23,17 @@ struct VideoMessageContent: View {
                             .frame(width: 44, height: 44)
                             .background(.foreground.opacity(0.14), in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(strings(.videoMessage)).font(StadeFont.body)
-                            Text(isLoaded && contents == nil ? "" : strings(.tapToPlayVideo)).font(StadeFont.label).opacity(0.7)
+                            Text(strings(.videoMessage)).typography(.bodyMedium)
+                            Text(isLoaded && contents == nil ? "" : strings(.tapToPlayVideo)).typography(.labelMedium).opacity(0.7)
                         }
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StadePressStyle())
                 .disabled(contents == nil)
                 .accessibilityIdentifier("videoMessage")
             }
-            if !message.content.caption.isEmpty { Text(message.content.caption).font(StadeFont.body) }
+            if !message.content.caption.isEmpty { Text(message.content.caption).typography(.bodyMedium) }
         }
         .task(id: message.id) {
             let content = message.content
@@ -75,7 +75,7 @@ struct PendingVideoRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "video.fill").foregroundStyle(palette.primary.color)
-            Text(strings(.videoAttached)).font(StadeFont.body).frame(maxWidth: .infinity, alignment: .leading)
+            Text(strings(.videoAttached)).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
             ChatIconButton(symbol: "xmark", title: strings(.removeAttachment), action: onRemove)
         }
         .foregroundStyle(palette.onSurfaceVariant.color)

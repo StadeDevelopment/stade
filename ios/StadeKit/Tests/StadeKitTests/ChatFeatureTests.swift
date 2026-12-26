@@ -110,29 +110,26 @@ struct ChatFeatureTests {
         await pair.close()
     }
 
-    @Test func draftsPinsArchiveAndMuteAreKept() async throws {
+    @Test func draftsPinsAndArchiveAreKept() async throws {
         let (device, contact) = try await lone()
         defer { device.remove() }
         let session = device.session
         try await session.saveDraft("yarım 🧅", in: contact)
         try await session.setPinned(true, chat: contact)
         try await session.setArchived(true, chat: contact)
-        #expect(try await session.silences(contact))
+        #expect(try await session.isQuietlyArchived(contact))
         try await session.setUnarchivesOnMessage(true)
-        #expect(try await !session.silences(contact))
-        try await session.setMuted(true, chat: contact)
-        #expect(try await session.silences(contact))
+        #expect(try await !session.isQuietlyArchived(contact))
         await session.lock()
         #expect(try await session.unlock(pin: SyntheticPin.current) == .success)
         let kept = try #require(try await session.chatAttributes()[contact])
-        #expect(kept.draft == "yarım 🧅" && kept.pinnedAt != nil && kept.isArchived && kept.isMuted)
+        #expect(kept.draft == "yarım 🧅" && kept.pinnedAt != nil && kept.isArchived)
         try await session.saveDraft(String(repeating: "x", count: 20_001), in: contact)
         #expect(try await session.draft(in: contact).count == 20_000)
         try await session.saveDraft(" \n", in: contact)
         #expect(try await session.draft(in: contact).isEmpty)
         try await session.setPinned(false, chat: contact)
         try await session.setArchived(false, chat: contact)
-        try await session.setMuted(false, chat: contact)
         #expect(try await session.chatAttributes()[contact] == nil)
     }
 
@@ -152,7 +149,8 @@ struct ChatFeatureTests {
     @Test func pinnedChatsComeFirst() {
         func chat(_ id: String, _ time: Int64, unread: Int = 0) -> ChatSummary {
             ChatSummary(
-                id: id, nickname: id, isVerified: false, hasSession: true, isConnected: false, unread: unread, preview: nil, lastActivity: time
+                id: id, nickname: id, isVerified: false, hasSession: true, isConnected: false, unread: unread, preview: nil, lastActivity: time,
+                signingKey: Data()
             )
         }
         var pinned = ChatAttributes(), older = ChatAttributes()
@@ -303,7 +301,6 @@ struct ChatFeatureTests {
         let id = try await session.messages(with: contact)[0].id
         try await session.saveDraft("draft", in: contact)
         try await session.setPinned(true, chat: contact)
-        try await session.setMuted(true, chat: contact)
         try await session.setPinned(true, message: id, in: contact)
         try await session.setStarred(true, message: id, in: contact)
         try await session.schedule("later", to: contact, at: device.clock.now + 5000)

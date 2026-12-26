@@ -8,10 +8,13 @@ public struct MessageVideo: Equatable, Sendable {
         case tooLarge
     }
 
+    static let selfContained = [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue]
+
     public let data: Data
 
     public init(preparing source: URL) async throws {
-        let asset = AVURLAsset(url: source)
+        let generation = MediaFiles.generation
+        let asset = AVURLAsset(url: source, options: Self.selfContained)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
               let formats = try? await track.load(.formatDescriptions), !formats.isEmpty
         else { throw Failure.unreadable }
@@ -22,7 +25,7 @@ public struct MessageVideo: Equatable, Sendable {
             && audioFormats.allSatisfy { CMFormatDescriptionGetMediaSubType($0) == kAudioFormatMPEG4AAC }
         let presets = [AVAssetExportPreset960x540, AVAssetExportPreset640x480]
         for preset in playsEverywhere ? [AVAssetExportPresetPassthrough] + presets : presets {
-            guard let made = try await Self.export(asset, preset: preset) else { continue }
+            guard let made = try await Self.export(asset, preset: preset, from: generation) else { continue }
             data = made
             return
         }
@@ -31,9 +34,9 @@ public struct MessageVideo: Equatable, Sendable {
 
     func body(caption: String) -> String { Attachment.video(data, caption: caption) }
 
-    private static func export(_ asset: AVAsset, preset: String) async throws -> Data? {
+    private static func export(_ asset: AVAsset, preset: String, from generation: Int) async throws -> Data? {
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else { return nil }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("stade-video-" + UUID().uuidString + ".mp4")
+        let file = try MediaFiles.newFile(extension: "mp4")
         defer { try? FileManager.default.removeItem(at: file) }
         session.outputURL = file
         session.outputFileType = .mp4
@@ -42,7 +45,7 @@ public struct MessageVideo: Equatable, Sendable {
         session.metadataItemFilter = .forSharing()
         if preset != AVAssetExportPresetPassthrough { session.fileLengthLimit = Int64(Attachment.maximumBytes) }
         let duration = try await asset.load(.duration)
-        await session.export()
+        try await MediaFiles.run(session, from: generation)
         try Task.checkCancellation()
         guard session.status == .completed else { return nil }
         let made = try await AVURLAsset(url: file).load(.duration)
@@ -59,7 +62,7 @@ public final class InMemoryVideo: NSObject, AVAssetResourceLoaderDelegate, @unch
 
     public init(_ contents: Data) {
         self.contents = contents
-        asset = AVURLAsset(url: URL(string: "stade-memory://video/" + UUID().uuidString + ".mp4")!)
+        asset = AVURLAsset(url: URL(string: "stade-memory://video/" + UUID().uuidString + ".mp4")!, options: MessageVideo.selfContained)
         super.init()
         asset.resourceLoader.setDelegate(self, queue: DispatchQueue(label: "stade.video.memory"))
     }

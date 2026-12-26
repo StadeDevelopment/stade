@@ -205,6 +205,26 @@ final class ChatPartsTests: XCTestCase {
         XCTAssertEqual(linked.runs.compactMap { $0.link?.absoluteString }, ["https://www.example.com", "http://a.onion/x"])
     }
 
+    func testLockingRemovesPlainMediaFiles() async throws {
+        let left = try MediaFiles.newFile(extension: "mov")
+        try Data("video".utf8).write(to: left)
+        model.lockNow()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: left.path))
+        let another = try MediaFiles.newFile(extension: "mov")
+        try Data("video".utf8).write(to: another)
+        await model.open()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: another.path))
+    }
+
+    func testRecordingEndsWhenTheSystemTakesTheMicrophone() {
+        func interruption(_ type: AVAudioSession.InterruptionType) -> Notification {
+            Notification(name: AVAudioSession.interruptionNotification, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+        }
+        XCTAssertTrue(VoiceRecorder.takesMicrophone(interruption(.began)))
+        XCTAssertFalse(VoiceRecorder.takesMicrophone(interruption(.ended)))
+        XCTAssertFalse(VoiceRecorder.takesMicrophone(Notification(name: .AVAudioEngineConfigurationChange)))
+    }
+
     func testSearchStepsWrapAround() {
         let state = ChatSearchState()
         state.show(["a", "b", "c"])
@@ -271,6 +291,9 @@ final class ChatPartsTests: XCTestCase {
         await turkish.addSticker(still)
         await turkish.send(turkish.stickers[0])
         let sent = await messages()
+        await turkish.star([sent[0].id, sent[2].id])
+        let starred = await model.perform { try await $0.starredMessages() } ?? []
+        XCTAssertEqual(starred.count, 2)
         let page = "<title>Başlık</title><meta property=\"og:description\" content=\"Kısa açıklama metni\">"
         let link = try XCTUnwrap(LinkPreview(url: "http://example.onion/a", page: Data(page.utf8)))
         let stored = await model.perform { try await $0.preferences() }
@@ -306,13 +329,13 @@ final class ChatPartsTests: XCTestCase {
                 stickers: turkish.stickers, packs: [], onSend: { _ in }, onCreate: {}, onImport: {}, onDelete: { _ in }, onDeletePack: { _ in },
                 tab: .stickers
             ), scheme, "stickers-" + name)
-            try await show(ScheduleMessageSheet {} onConfirm: { _ in }, scheme, "schedule-" + name)
+            try await show(ScheduleMessageDialog {} onConfirm: { _ in }, scheme, "schedule-" + name)
             try await show(ScheduledMessagesSheet(messages: turkish.scheduled) { _ in }, scheme, "scheduled-" + name)
-            try await show(MyProfilePanel(nickname: "Deniz", preferences: preferences, onSave: { _, _ in }, onAvatar: { _ in }, onClose: {}) {
-                Circle().fill(.gray)
-            }, scheme, "profile-" + name)
-            try await show(NavigationStack { StarredMessagesList(messages: []) { _ in } onUnstar: { _ in } }, scheme, "starred-" + name)
-            try await show(NavigationStack { ArchiveSettings(keepsArchived: .constant(true), archivedCount: 2) {} }, scheme, "archive-" + name)
+            try await show(MyProfilePanel(
+                nickname: "Deniz", signingKey: Data([3]), preferences: preferences, onSave: { _, _ in }, onAvatar: { _ in }, onClose: {}
+            ), scheme, "profile-" + name)
+            try await show(StarredMessagesList(messages: starred, onBack: {}) { _ in } onUnstar: { _ in }, scheme, "starred-" + name)
+            try await show(ArchiveSettings(keepsArchived: .constant(true), archivedCount: 2) {} onUnarchiveAll: {}, scheme, "archive-" + name)
         }
         try await show(try XCTUnwrap(PictureEditor(contents: still, onSave: { _ in }, onCancel: {})), .dark, "editor")
         try await show(try XCTUnwrap(PictureEditor(contents: still, isCircular: true, onSave: { _ in }, onCancel: {})), .dark, "avatar-editor")
@@ -331,7 +354,8 @@ final class ChatPartsTests: XCTestCase {
             StadePalette.stade.background.color.ignoresSafeArea()
             content
         }
-        .environment(\.chatStrings, ChatStrings(.turkish)))
+        .environment(\.chatStrings, ChatStrings(.turkish))
+        .environment(model))
         window.isHidden = false
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(900))

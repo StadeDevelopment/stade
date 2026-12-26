@@ -10,9 +10,9 @@ struct LinkPreviewCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(preview.title).font(StadeFont.titleSmall).lineLimit(1)
-            if !preview.description.isEmpty { Text(preview.description).font(StadeFont.bodySmall).lineLimit(2).opacity(0.8) }
-            Text(URL(string: preview.url)?.host() ?? preview.url).font(StadeFont.label).lineLimit(1).opacity(0.6)
+            Text(preview.title).typography(.titleSmall).lineLimit(1)
+            if !preview.description.isEmpty { Text(preview.description).typography(.bodySmall).lineLimit(2).opacity(0.8) }
+            Text(URL(string: preview.url)?.host() ?? preview.url).typography(.labelMedium).lineLimit(1).opacity(0.6)
         }
         .modifier(MessageCard(isOutgoing: isOutgoing))
         .accessibilityElement(children: .combine)
@@ -40,15 +40,15 @@ struct MoneroPaymentCard: View {
     @Environment(\.chatStrings) private var strings
     @Environment(\.openURL) private var openURL
     @State private var code: CGImage?
-    @State private var status: ChatKey?
+    @State private var status: ChatTextKey?
     let payment: MoneroPayment
     let isOutgoing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(strings(.moneroPaymentLabel), systemImage: "creditcard").font(StadeFont.titleSmall)
-            if let amount = payment.amount { Text(strings(.moneroAmountLabel, amount)).font(StadeFont.bodySmall) }
-            Text(payment.address.prefix(18) + "…" + payment.address.suffix(6)).font(StadeFont.label).opacity(0.7)
+            Label(strings(.moneroPaymentLabel), systemImage: "creditcard").typography(.titleSmall)
+            if let amount = payment.amount { Text(strings(.moneroAmountLabel, amount)).typography(.bodySmall) }
+            Text(payment.address.prefix(18) + "…" + payment.address.suffix(6)).typography(.labelMedium).opacity(0.7)
                 .accessibilityLabel(payment.address)
             if let code {
                 Image(decorative: code, scale: 1).interpolation(.none).resizable()
@@ -64,8 +64,8 @@ struct MoneroPaymentCard: View {
                     status = .addressCopied
                 } label: { Text(strings(.copyAddressAction)).frame(maxWidth: .infinity) }
             }
-            .buttonStyle(ChatCapsuleButtonStyle())
-            if let status { Text(strings(status)).font(StadeFont.label).opacity(0.7) }
+            .buttonStyle(.action(.tonal))
+            if let status { Text(strings(status)).typography(.labelMedium).opacity(0.7) }
         }
         .modifier(MessageCard(isOutgoing: isOutgoing))
         .task(id: payment) {

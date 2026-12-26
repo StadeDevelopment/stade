@@ -7,15 +7,31 @@ struct StarredMessagesList: View {
     @Environment(\.chatStrings) private var strings
     @State private var selected = Set<String>()
     let messages: [StarredMessage]
+    let onBack: () -> Void
     let onOpen: (StarredMessage) -> Void
     let onUnstar: ([StarredMessage]) -> Void
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if selected.isEmpty {
+                TopBar(strings(.starredMessagesTitle), onBack: onBack)
+            } else {
+                TopBar(onBack: nil) {
+                    HStack(spacing: 4) {
+                        ChatIconButton(symbol: "xmark", title: strings(.cancelSelection)) { selected = [] }
+                        BarTitle(text: strings(.selectedCount, selected.count))
+                    }
+                } actions: {
+                    ChatIconButton(symbol: "star", title: strings(.unstarMessageAction)) {
+                        onUnstar(messages.filter { selected.contains($0.id) })
+                        selected = []
+                    }
+                }
+            }
             if messages.isEmpty {
                 VStack(spacing: 12) {
-                    Image(systemName: "star").font(.system(size: 36))
-                    Text(strings(.noStarredMessages)).font(StadeFont.body).multilineTextAlignment(.center)
+                    Image(systemName: "star").icon(40)
+                    Text(strings(.noStarredMessages)).typography(.bodyMedium).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(palette.onSurfaceVariant.color)
                 .padding(32)
@@ -24,20 +40,7 @@ struct StarredMessagesList: View {
                 ScrollView { LazyVStack(spacing: 0) { ForEach(messages) { row($0) } } }
             }
         }
-        .navigationTitle(selected.isEmpty ? strings(.starredMessagesTitle) : strings(.selectedCount, selected.count))
-        .toolbar {
-            if !selected.isEmpty {
-                ToolbarItem(placement: .cancellationAction) {
-                    ChatIconButton(symbol: "xmark", title: strings(.cancelSelection)) { selected = [] }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    ChatIconButton(symbol: "star.slash", title: strings(.unstarMessageAction)) {
-                        onUnstar(messages.filter { selected.contains($0.id) })
-                        selected = []
-                    }
-                }
-            }
-        }
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .accessibilityIdentifier("starredMessages")
     }
 
@@ -45,11 +48,11 @@ struct StarredMessagesList: View {
         HStack(spacing: 14) {
             Image(systemName: "person.fill").foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.nickname).font(StadeFont.titleSmall).foregroundStyle(palette.primary.color).lineLimit(1)
-                Text(ChatText.preview(of: entry.message.content, labels: strings.labels)).font(StadeFont.body).lineLimit(2)
+                Text(entry.nickname).typography(.titleSmall).foregroundStyle(palette.primary.color).lineLimit(1)
+                Text(ChatText.preview(of: entry.message.content, labels: strings.labels)).typography(.bodyMedium).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(ChatClock.scheduled(entry.message.timestamp)).font(StadeFont.label).foregroundStyle(palette.onSurfaceVariant.color)
+            Text(ChatClock.scheduled(entry.message.timestamp)).typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -71,38 +74,54 @@ struct ArchiveSettings: View {
     @State private var confirms = false
     @Binding var keepsArchived: Bool
     let archivedCount: Int
+    let onBack: () -> Void
     let onUnarchiveAll: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                Toggle(isOn: $keepsArchived) { texts(.keepChatsArchivedTitle, .keepChatsArchivedSubtitle) }
-                    .tint(TonePair(0x000000, 0x8a8a8a).color)
+        VStack(spacing: 0) {
+            TopBar(strings(.archiveSettingsTitle), onBack: onBack)
+            ScrollView {
+                VStack(spacing: 0) {
+                    HStack(spacing: 16) {
+                        texts(.keepChatsArchivedTitle, .keepChatsArchivedSubtitle).frame(maxWidth: .infinity, alignment: .leading)
+                        Toggle(strings(.keepChatsArchivedTitle), isOn: $keepsArchived)
+                            .labelsHidden()
+                            .toggleStyle(TrackToggleStyle())
+                            .accessibilityIdentifier("keepsArchived")
+                    }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 18)
-                    .accessibilityIdentifier("keepsArchived")
-                Button { confirms = true } label: {
-                    texts(.unarchiveAllTitle, archivedCount == 0 ? .noArchivedChats : .unarchiveAllSubtitle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 18)
-                        .contentShape(Rectangle())
+                    Button { confirms = true } label: {
+                        texts(.unarchiveAllTitle, archivedCount == 0 ? .noArchivedChats : .unarchiveAllSubtitle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(StadePressStyle())
+                    .disabled(archivedCount == 0)
                 }
-                .buttonStyle(.plain)
-                .disabled(archivedCount == 0)
             }
         }
-        .navigationTitle(strings(.archiveSettingsTitle))
-        .alert(strings(.unarchiveAllConfirmTitle), isPresented: $confirms) {
-            Button(strings(.unarchiveChatAction), action: onUnarchiveAll)
-            Button(strings(.cancel), role: .cancel) {}
-        } message: { Text(strings.plural(.unarchiveAllConfirmBody, archivedCount)) }
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
+        .dialog(isPresented: $confirms) {
+            MessageDialog(symbol: "tray.and.arrow.up", title: strings(.unarchiveAllConfirmTitle)) {
+                Text(strings.plural(.unarchiveAllConfirmBody, archivedCount))
+            } actions: {
+                Button(strings(.cancel)) { confirms = false }.buttonStyle(.action(.text))
+                Button(strings(.unarchiveChatAction)) {
+                    confirms = false
+                    onUnarchiveAll()
+                }
+                .buttonStyle(.action(.text))
+            }
+        }
     }
 
-    private func texts(_ title: ChatKey, _ detail: ChatKey) -> some View {
+    private func texts(_ title: ChatTextKey, _ detail: ChatTextKey) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(strings(title)).font(StadeFont.body)
-            Text(strings(detail)).font(StadeFont.label).foregroundStyle(palette.onSurfaceVariant.color)
+            Text(strings(title)).typography(.bodyLarge)
+            Text(strings(detail)).typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
         }
     }
 }

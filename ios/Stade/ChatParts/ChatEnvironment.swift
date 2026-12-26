@@ -44,23 +44,7 @@ struct ChatIconButton: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size)).frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StadePressStyle())
         .accessibilityLabel(title)
-    }
-}
-
-struct ChatCapsuleButtonStyle: ButtonStyle {
-    @Environment(\.stadePalette) private var palette
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(StadeFont.titleSmall)
-            .multilineTextAlignment(.center)
-            .foregroundStyle(palette.onSecondaryContainer.color)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(palette.secondaryContainer.color.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
-            .opacity(isEnabled ? 1 : 0.5)
     }
 }

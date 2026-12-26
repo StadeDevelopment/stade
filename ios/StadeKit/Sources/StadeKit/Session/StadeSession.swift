@@ -311,9 +311,11 @@ public actor StadeSession {
         await offerOutgoing(to: contactID)
     }
 
-    func enqueue(_ body: String, for contact: ContactRecord, replyingTo target: String?, in storage: SessionStorage) throws {
+    func enqueue(
+        _ body: String, id: String? = nil, for contact: ContactRecord, replyingTo target: String?, in storage: SessionStorage
+    ) throws {
         let session = try currentVanishSession(with: contact.id, in: storage)
-        var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, to: contact.id)
+        var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, id: id, to: contact.id)
         message.vanishing = session.map { VanishMark(sessionID: $0.id, deadline: $0.deadline) }
         try queue(message, for: contact, in: storage)
     }
@@ -495,8 +497,8 @@ public actor StadeSession {
 
     func newID() throws -> String { try CoreCrypto.randomBytes(16).hexadecimal }
 
-    func newMessage(_ body: String, to contactID: String) throws -> ChatMessage {
-        ChatMessage(id: try newID(), contactID: contactID, body: body, timestamp: now(), state: .waitingForSession)
+    func newMessage(_ body: String, id: String? = nil, to contactID: String) throws -> ChatMessage {
+        ChatMessage(id: try id ?? newID(), contactID: contactID, body: body, timestamp: now(), state: .waitingForSession)
     }
 
     func knownContact(_ id: String, in storage: SessionStorage) throws -> ContactRecord {
@@ -631,7 +633,7 @@ public actor StadeSession {
         _ body: String, _ envelope: MessageEnvelope, from contact: inout ContactRecord, in storage: SessionStorage
     ) throws {
         guard MessageBody(body).kind != .control else {
-            if let presence = PresenceBody(body) { return try apply(presence, from: contact.id, in: storage) }
+            if let presence = PresenceBody(body) { return try apply(presence, from: contact, in: storage) }
             return try apply(ControlBody(body), from: contact.id, in: storage)
         }
         guard try storage.message(envelope.messageID, with: contact.id) == nil else { return }

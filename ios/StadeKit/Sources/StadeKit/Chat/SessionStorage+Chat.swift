@@ -7,6 +7,8 @@ extension SessionStorage {
         .profile, .avatar, .chat, .wallpaper, .scheduled, .star, .stickerPack, .sticker, .linkPreview
     ]
 
+    func directContacts() throws -> [ContactRecord] { try contacts().filter(\.isDirect) }
+
     func chat(_ key: String) throws -> ChatRecord { try value(.chat, id: key) ?? ChatRecord(key: key) }
 
     func chats() throws -> [ChatRecord] { try values(.chat) }
@@ -118,6 +120,10 @@ extension SessionStorage {
         default: throw BackupFailure.damaged
         }
     }
+}
+
+extension ContactRecord {
+    var isDirect: Bool { true }
 }
 
 extension ChatRecord {

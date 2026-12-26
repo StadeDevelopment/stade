@@ -114,7 +114,7 @@ final class ConversationTools {
         (stickers, packs) = loaded
     }
 
-    func show(_ key: ChatKey, _ kind: ChatNotice.Kind) { notice = ChatNotice(text: strings(key), kind: kind) }
+    func show(_ key: ChatTextKey, _ kind: ChatNotice.Kind) { notice = ChatNotice(text: strings(key), kind: kind) }
 
     func toggleRecording() async {
         if recorder.isRecording { return await finishRecording(reachedLimit: false) }
@@ -122,7 +122,7 @@ final class ConversationTools {
         voice = nil
         player.stop()
         do {
-            try recorder.start { [weak self] in Task { await self?.finishRecording(reachedLimit: true) } }
+            try recorder.start { [weak self] end in Task { await self?.finishRecording(reachedLimit: end == .limit) } }
         } catch {
             show(.voiceRecordingFailed, .error)
         }

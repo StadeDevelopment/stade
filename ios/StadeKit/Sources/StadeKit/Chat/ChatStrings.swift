@@ -1,7 +1,7 @@
 import Foundation
 import StadeUI
 
-public enum ChatKey: String, CaseIterable, Sendable {
+public enum ChatTextKey: String, CaseIterable, Sendable {
     case addressCopied
     case archiveChatAction
     case archiveSettingsTitle
@@ -174,9 +174,9 @@ public struct ChatStrings: Sendable {
 
     public var locale: Locale { localizer.language.locale }
 
-    public func callAsFunction(_ key: ChatKey) -> String { localizer.text(key.rawValue) }
-    public func callAsFunction(_ key: ChatKey, _ arguments: any CVarArg...) -> String { localizer.text(key.rawValue, arguments) }
-    public func plural(_ key: ChatKey, _ count: Int) -> String { localizer.plural(key.rawValue, count) }
+    public func callAsFunction(_ key: ChatTextKey) -> String { localizer.text(key.rawValue) }
+    public func callAsFunction(_ key: ChatTextKey, _ arguments: any CVarArg...) -> String { localizer.text(key.rawValue, arguments) }
+    public func plural(_ key: ChatTextKey, _ count: Int) -> String { localizer.plural(key.rawValue, count) }
 
     public var labels: ChatText.Labels {
         ChatText.Labels(

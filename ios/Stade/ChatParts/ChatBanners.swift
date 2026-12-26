@@ -18,14 +18,14 @@ struct PinnedMessageBanner: View {
                     Image(systemName: "pin.fill").font(.system(size: 13)).foregroundStyle(palette.primary.color)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(count > 1 ? strings(.pinnedMessagesBanner, count) : strings(.pinnedMessageLabel))
-                            .font(StadeFont.label).foregroundStyle(palette.primary.color)
-                        Text(snippet).font(StadeFont.bodySmall).foregroundStyle(palette.onSurfaceVariant.color).lineLimit(1)
+                            .typography(.labelMedium).foregroundStyle(palette.primary.color)
+                        Text(snippet).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StadePressStyle())
             ChatIconButton(symbol: "xmark", title: strings(.unpinMessageAction), size: 14, action: onUnpin)
                 .foregroundStyle(palette.onSurfaceVariant.color)
         }
@@ -137,7 +137,7 @@ struct ChatNoticeBanner: ViewModifier {
             if let notice {
                 HStack(spacing: 12) {
                     Image(systemName: symbol(notice.kind)).font(.system(size: 18))
-                    Text(notice.text).font(StadeFont.body).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(notice.text).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(notice.kind == .error ? palette.onErrorContainer.color : palette.onSecondaryContainer.color)
                 .padding(.horizontal, 16)

@@ -4,31 +4,45 @@ import ImageIO
 
 public enum StickerPicture {
     public static let maximumEdge = 512
+    private static let ownPixels = 100_000_000
 
-    public static func normalized(_ contents: Data) -> Data? {
+    static func made(from contents: Data) -> Data? {
+        StickerFormat.isAnimated(contents) ? normalized(contents) : drawn(contents, maximumPixels: ownPixels)
+    }
+
+    static func normalized(_ contents: Data) -> Data? {
         guard !contents.isEmpty, contents.count <= Attachment.maximumBytes, StickerFormat.isSticker(contents) else { return nil }
-        if StickerFormat.isAnimated(contents) { return contents }
-        guard let source = MessageImage.decoded(contents, maximumEdge: maximumEdge),
+        guard StickerFormat.isAnimated(contents) else { return drawn(contents, maximumPixels: MessageImage.receivedPixels) }
+        return isComplete(contents) ? contents : nil
+    }
+
+    private static func drawn(_ contents: Data, maximumPixels: Int) -> Data? {
+        guard let source = MessageImage.decoded(contents, maximumEdge: maximumEdge, maximumPixels: maximumPixels),
               let drawn = try? PictureEditing.redrawn(source, opaque: false), let encoded = try? PictureEditing.encode(drawn, as: .png),
               encoded.count <= Attachment.maximumBytes
         else { return nil }
         return encoded
     }
+
+    private static func isComplete(_ contents: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(contents as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetStatus(source) == .statusComplete
+        else { return false }
+        return MessageImage.decoded(contents, maximumEdge: maximumEdge) != nil
+    }
 }
 
-public struct AnimatedPicture: Sendable {
-    public struct Frame: Sendable {
-        public let image: CGImage
-        public let start: Double
-    }
-
+public final class AnimatedPicture: @unchecked Sendable {
     private static let maximumFrames = 160
     private static let maximumFramePixels = 1_600_000
     private static let maximumTotalPixels = 24_000_000
     private static let defaultDelay = 0.1
 
-    public let frames: [Frame]
-    public let duration: Double
+    public let delays: [Double]
+    public var duration: Double { delays.reduce(0, +) }
+    private let source: CGImageSource
+    private let edge: Int
+    private let lock = NSLock()
 
     public init?(_ contents: Data, maximumEdge: Int = StickerPicture.maximumEdge) {
         guard contents.count <= Attachment.maximumBytes, StickerFormat.isAnimated(contents),
@@ -40,24 +54,22 @@ public struct AnimatedPicture: Sendable {
               width > 0, height > 0, width <= Self.maximumFramePixels / height
         else { return nil }
         let allowed = min(count, Self.maximumFrames, max(1, Self.maximumTotalPixels / (width * height)))
-        var frames = [Frame]()
-        var time = 0.0
-        for index in 0..<allowed {
-            guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: min(maximumEdge, max(width, height))
-            ] as CFDictionary) else { break }
-            frames.append(Frame(image: image, start: time))
-            time += Self.delay(of: index, in: source)
-        }
-        guard frames.count > 1, time > 0 else { return nil }
-        self.frames = frames
-        duration = time
+        self.source = source
+        edge = min(maximumEdge, max(width, height))
+        delays = (0..<allowed).map { Self.delay(of: $0, in: source) }
+        guard delays.count > 1, frame(0) != nil else { return nil }
     }
 
-    public func image(at time: Double) -> CGImage {
-        let position = time.truncatingRemainder(dividingBy: duration)
-        return (frames.last { $0.start <= position } ?? frames[0]).image
+    public func frame(_ index: Int) -> CGImage? {
+        guard delays.indices.contains(index) else { return nil }
+        return lock.withLock {
+            autoreleasepool {
+                CGImageSourceCreateThumbnailAtIndex(source, index, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceThumbnailMaxPixelSize: edge
+                ] as CFDictionary)
+            }
+        }
     }
 
     private static func delay(of index: Int, in source: CGImageSource) -> Double {

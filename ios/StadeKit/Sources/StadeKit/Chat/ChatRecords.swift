@@ -5,7 +5,6 @@ struct ChatRecord: Codable, Equatable {
     var draft: String?
     var pinnedAt: Int64?
     var archivedAt: Int64?
-    var isMuted: Bool?
     var pinnedMessages: [String: Int64]?
     var status: String?
     var bio: String?
@@ -25,6 +24,8 @@ struct OwnProfileRecord: Codable, Equatable {
     var hidesTyping: Bool?
     var showsLinkPreviews: Bool?
     var unarchivesOnMessage: Bool?
+    var hasSharedAvatar: Bool?
+    var hasSharedProfile: Bool?
 }
 
 public struct ScheduledMessage: Codable, Equatable, Identifiable, Sendable {
@@ -63,7 +64,6 @@ public struct ChatAttributes: Equatable, Sendable {
     public internal(set) var draft = ""
     public internal(set) var pinnedAt: Int64?
     public internal(set) var isArchived = false
-    public internal(set) var isMuted = false
     public internal(set) var isTyping = false
     public internal(set) var status = ""
     public internal(set) var bio = ""

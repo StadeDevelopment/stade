@@ -46,7 +46,7 @@ struct PictureEditor: View {
             }
             .environment(\.layoutDirection, .leftToRight)
             if mode == .draw { swatches } else {
-                Button(strings(.resetCropAction)) { crop = fitted(.full) }.font(StadeFont.titleSmall).frame(minHeight: 44).padding(12)
+                Button(strings(.resetCropAction)) { crop = fitted(.full) }.typography(.titleSmall).frame(minHeight: 44).padding(12)
             }
         }
         .foregroundStyle(.white)
@@ -84,7 +84,7 @@ struct PictureEditor: View {
                         .frame(width: swatch == color ? 32 : 26, height: swatch == color ? 32 : 26)
                         .frame(width: 36, height: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StadePressStyle())
                 .accessibilityLabel(String(format: "#%06X", swatch))
                 .accessibilityAddTraits(swatch == color ? .isSelected : [])
             }

@@ -149,8 +149,10 @@ struct MediaTests {
         let gif = Picture.animation(frames: 5, width: 40, height: 40)
         #expect(StickerPicture.normalized(gif) == gif)
         let animation = try #require(AnimatedPicture(gif))
-        #expect(animation.frames.count == 5)
+        #expect(animation.delays.count == 5)
         #expect(abs(animation.duration - 1) < 0.001)
+        let first = try #require(animation.frame(0)), last = try #require(animation.frame(4))
+        #expect(first.width == 40 && last.width == 40 && animation.frame(5) == nil)
         #expect(StickerPicture.normalized(Data([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 1])) == nil)
         #expect(StickerPicture.normalized(gif + Data(count: Attachment.maximumBytes)) == nil)
         #expect(AnimatedPicture(gif.prefix(30)) == nil)
@@ -158,9 +160,9 @@ struct MediaTests {
 
     @Test func animationsStayWithinTheFrameBudget() throws {
         let long = try #require(AnimatedPicture(Picture.animation(frames: 200, width: 20, height: 20)))
-        #expect(long.frames.count == 160)
+        #expect(long.delays.count == 160)
         let large = try #require(AnimatedPicture(Picture.animation(frames: 40, width: 1200, height: 1000)))
-        #expect(large.frames.count == 20)
+        #expect(large.delays.count == 20)
         #expect(AnimatedPicture(Picture.animation(frames: 3, width: 1300, height: 1300)) == nil)
     }
 

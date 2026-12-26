@@ -41,23 +41,27 @@ enum StickerArchive {
         var title = ""
         var author = ""
         var images = [Image]()
+        var unreadable = 0
     }
 
     static let maximumImages = 120
+    private static let fallbackTitle = "Stickers"
     static let maximumLength = 64 * 1024 * 1024
+    static let maximumKept = 32 * 1024 * 1024
 
-    static func read(_ archive: Data, named fileName: String) throws -> Pack {
+    static func read(_ archive: Data, named fileName: String, prepare: (Data) -> Data? = { $0 }) throws -> Pack {
         guard archive.count <= maximumLength else { throw Rejection.tooLarge }
         guard StickerFormat.isZip(archive) else { throw Rejection.notReadable }
         var reader = ZipReader(archive)
         var pack = Pack()
+        var kept = 0
         while let entry = try reader.next() {
             guard !entry.name.hasSuffix("/") else {
                 _ = try reader.contents(of: entry, limit: 0)
                 continue
             }
             let name = entry.name.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
-            if !KotlinText.trimmed(name).isEmpty, !name.hasPrefix("."), pack.images.count >= maximumImages { break }
+            if !KotlinText.trimmed(name).isEmpty, !name.hasPrefix("."), pack.images.count + pack.unreadable >= maximumImages { break }
             let contents = try reader.contents(of: entry, limit: Attachment.maximumBytes)
             guard let contents, !KotlinText.trimmed(name).isEmpty, !name.hasPrefix(".") else { continue }
             let lowered = name.lowercased()
@@ -70,18 +74,27 @@ enum StickerArchive {
                 if KotlinText.trimmed(pack.title).isEmpty { pack.title = field(["name", "title", "identifier"], in: text) }
                 if KotlinText.trimmed(pack.author).isEmpty { pack.author = field(["publisher", "author"], in: text) }
             } else if StickerFormat.isSticker(contents), stem(of: lowered) != "tray" {
-                pack.images.append(Image(name: name, contents: contents))
+                guard let prepared = prepare(contents) else {
+                    pack.unreadable += 1
+                    continue
+                }
+                kept += prepared.count
+                guard kept <= maximumKept else { throw Rejection.tooLarge }
+                pack.images.append(Image(name: name, contents: prepared))
             }
         }
         guard !pack.images.isEmpty else { throw Rejection.empty }
-        if KotlinText.trimmed(pack.title).isEmpty { pack.title = title(from: fileName) }
+        pack.title = DisplayName.sanitize(pack.title)
+        pack.author = DisplayName.sanitize(pack.author)
+        if pack.title.isEmpty { pack.title = DisplayName.sanitize(title(from: fileName)) }
+        if pack.title.isEmpty { pack.title = fallbackTitle }
         return pack
     }
 
     static func title(from fileName: String) -> String {
         let last = fileName.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
         let cleaned = KotlinText.trimmed(stem(of: last).replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " "))
-        return cleaned.isEmpty ? "Stickers" : cleaned
+        return cleaned.isEmpty ? fallbackTitle : cleaned
     }
 
     private static func stem(of name: String) -> String {

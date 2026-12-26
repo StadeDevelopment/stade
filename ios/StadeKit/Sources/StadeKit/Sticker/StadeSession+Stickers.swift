@@ -6,7 +6,17 @@ extension StadeSession {
     public func stickerPacks() throws -> [StickerPack] { try stored().stickerPacks() }
 
     public func addSticker(_ contents: Data) throws {
-        guard let normalized = StickerPicture.normalized(contents) else { throw MessageImage.Failure.unreadable }
+        guard let made = StickerPicture.made(from: contents) else { throw MessageImage.Failure.unreadable }
+        try keep(made)
+    }
+
+    public func keepSticker(from message: ChatMessage) throws {
+        guard message.content.kind == .sticker, let contents = message.content.attachment, let kept = StickerPicture.normalized(contents)
+        else { throw MessageImage.Failure.unreadable }
+        try keep(kept)
+    }
+
+    private func keep(_ normalized: Data) throws {
         try stored().save(Sticker(id: newID(), contents: normalized, createdAt: now(), packID: nil, hash: nil))
         changeFeed.yield()
     }
@@ -64,9 +74,8 @@ extension StadeSession {
 
     private static func prepare(_ archive: Data, named name: String) async throws -> PreparedPack {
         try await Task.detached(priority: .userInitiated) {
-            let pack = try StickerArchive.read(archive, named: name)
-            let images = pack.images.compactMap { image in autoreleasepool { StickerPicture.normalized(image.contents) } }
-            return PreparedPack(title: pack.title, author: pack.author, images: images, unreadable: pack.images.count - images.count)
+            let pack = try StickerArchive.read(archive, named: name) { contents in autoreleasepool { StickerPicture.normalized(contents) } }
+            return PreparedPack(title: pack.title, author: pack.author, images: pack.images.map(\.contents), unreadable: pack.unreadable)
         }.value
     }
 

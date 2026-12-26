@@ -180,6 +180,7 @@ final class AppModel {
     func open() async {
         stage = .loading
         backups.clear()
+        MediaFiles.clear()
         if session == nil {
             let directory = directory, deviceSecret = deviceSecret
             session = await Task.detached { try? StadeSession(directory: directory(), deviceSecret: deviceSecret) }.value
@@ -674,6 +675,7 @@ final class AppModel {
         tab = pendingInvitation == nil ? .chats : .add
         showsFailure = false
         backups.clear()
+        MediaFiles.clear()
     }
 
     private func lock(suggestingBiometrics: Bool) {

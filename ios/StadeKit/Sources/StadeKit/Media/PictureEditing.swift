@@ -92,6 +92,13 @@ public enum PictureEditing {
         return try encode(cropped, as: .jpeg, quality: 0.9)
     }
 
+    public static func reduced(_ contents: Data) throws -> Data {
+        guard let source = MessageImage.decoded(contents, maximumEdge: MessageImage.maximumEdge, maximumPixels: ownPixels) else {
+            throw MessageImage.Failure.unreadable
+        }
+        return try encode(redrawn(source, opaque: false), as: .png)
+    }
+
     public static func rotated(_ contents: Data) throws -> Data {
         guard let source = MessageImage.decoded(contents, maximumEdge: editingEdge, maximumPixels: ownPixels) else {
             throw MessageImage.Failure.unreadable

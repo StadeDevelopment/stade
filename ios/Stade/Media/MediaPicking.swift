@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 struct PickedMedia: Sendable {
     var pictures = [MessageImage]()
     var video: MessageVideo?
-    var problems = [ChatKey]()
+    var problems = [ChatTextKey]()
 }
 
 struct PickedFilm: Transferable {
@@ -16,8 +16,7 @@ struct PickedFilm: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { received in
-            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("stade-picked-" + UUID().uuidString)
-                .appendingPathExtension(received.file.pathExtension)
+            let copy = try MediaFiles.newFile(extension: received.file.pathExtension)
             try FileManager.default.copyItem(at: received.file, to: copy)
             try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: copy.path)
             return PickedFilm(file: copy)
@@ -89,7 +88,7 @@ struct PendingPicturesStrip: View {
                             .background(palette.surfaceContainerHigh.color)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(StadePressStyle())
                         .accessibilityLabel(strings(.cropToolAction))
                         Button { onRemove(index) } label: {
                             Image(systemName: "xmark")
@@ -100,7 +99,7 @@ struct PendingPicturesStrip: View {
                                 .frame(width: 44, height: 44, alignment: .topTrailing)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(StadePressStyle())
                         .accessibilityLabel(strings(.removeAttachment))
                     }
                 }

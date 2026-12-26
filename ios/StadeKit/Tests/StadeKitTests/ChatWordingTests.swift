@@ -6,7 +6,7 @@ import Testing
 struct ChatWordingTests {
     @Test(arguments: StadeLanguage.allCases) func everyKeyHasWording(_ language: StadeLanguage) {
         let known = ChatStrings(language).localizer.keys
-        for key in ChatKey.allCases {
+        for key in ChatTextKey.allCases {
             #expect(known.contains(key.rawValue) || (known.contains(key.rawValue + ".one") && known.contains(key.rawValue + ".other")), "\(key)")
         }
         #expect(known == ChatStrings(.english).localizer.keys)

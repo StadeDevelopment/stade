@@ -62,7 +62,7 @@ struct ConversationComposer: View {
         .onChange(of: isWriting) { if isWriting { tools.showsStickers = false } }
         .onChange(of: tools.replyTarget?.id) { if tools.replyTarget != nil { isWriting = true } }
         .onChange(of: tools.scheduled.isEmpty) { if tools.scheduled.isEmpty { listsScheduled = false } }
-        .photosPicker(isPresented: $picksMedia, selection: $picked, maxSelectionCount: 10, matching: .any(of: [.images, .videos]))
+        .photosPicker(isPresented: $picksMedia, selection: $picked, matching: .any(of: [.images, .videos]))
         .onChange(of: picked) {
             guard !picked.isEmpty else { return }
             let items = picked
@@ -98,8 +98,8 @@ struct ConversationComposer: View {
                 Task { await tools.addSticker(contents) }
             } onCancel: { stickerDraft = nil }
         }
-        .sheet(isPresented: $schedules) {
-            ScheduleMessageSheet { schedules = false } onConfirm: { time in
+        .dialog(isPresented: $schedules) {
+            ScheduleMessageDialog { schedules = false } onConfirm: { time in
                 schedules = false
                 Task { await tools.schedule(at: time) }
             }
@@ -122,7 +122,7 @@ struct ConversationComposer: View {
             .frame(height: 54)
             .accessibilityIdentifier("openStickers")
             TextField("", text: $tools.draft, prompt: Text(strings(.typeMessagePlaceholder)).foregroundStyle(palette.onSurfaceVariant.color), axis: .vertical)
-                .font(StadeFont.body)
+                .typography(.bodyMedium)
                 .lineLimit(1...5)
                 .focused($isWriting)
                 .padding(.vertical, 16)
@@ -163,9 +163,9 @@ struct ConversationComposer: View {
     private func reply(_ target: ChatMessage) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings(.replyingToLabel, target.isOutgoing ? strings(.youLabel) : nickname)).font(StadeFont.label)
+                Text(strings(.replyingToLabel, target.isOutgoing ? strings(.youLabel) : nickname)).typography(.labelMedium)
                     .foregroundStyle(palette.primary.color)
-                Text(ChatText.preview(of: target.content, labels: strings.labels)).font(StadeFont.bodySmall).lineLimit(1)
+                Text(ChatText.preview(of: target.content, labels: strings.labels)).typography(.bodySmall).lineLimit(1)
                     .foregroundStyle(palette.onSurfaceVariant.color)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

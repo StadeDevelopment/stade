@@ -3,41 +3,55 @@ import StadeUI
 import SwiftUI
 
 struct AnimatedPictureView: View {
+    private struct Request: Equatable {
+        let contents: Data
+        let edge: Int
+        let moves: Bool
+    }
+
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
-    @State private var animation: AnimatedPicture?
-    @State private var still: CGImage?
+    @State private var shown: CGImage?
     @State private var isLoaded = false
-    @State private var began = Date.now
     let contents: Data
+    var size: CGFloat = 120
+    var moves = true
 
     var body: some View {
         Group {
-            if let animation {
-                TimelineView(.animation(minimumInterval: 1 / 30, paused: reducesMotion)) { context in
-                    picture(animation.image(at: max(0, context.date.timeIntervalSince(began))))
-                }
-            } else if let still {
-                picture(still)
+            if let shown {
+                Image(decorative: shown, scale: 1).resizable().scaledToFit()
             } else if isLoaded {
-                Image(systemName: "photo.badge.exclamationmark").font(.system(size: 24))
+                Image(systemName: "photo.badge.exclamationmark").icon(28)
             } else {
                 Color.clear
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: contents) {
-            let contents = contents
-            let loaded = await Task.detached { () -> (AnimatedPicture?, CGImage?) in
-                if let animation = AnimatedPicture(contents), animation.frames.count > 1 { return (animation, nil) }
-                return (nil, MessageImage.decoded(contents, maximumEdge: StickerPicture.maximumEdge))
-            }.value
-            (animation, still) = loaded
-            began = .now
-            isLoaded = true
-        }
+        .task(id: Request(contents: contents, edge: edge, moves: moves && !reducesMotion)) { await play() }
+        .onDisappear { shown = nil }
     }
 
-    private func picture(_ image: CGImage) -> some View { Image(decorative: image, scale: 1).resizable().scaledToFit() }
+    private var edge: Int { min(StickerPicture.maximumEdge, Int((size * displayScale).rounded(.up))) }
+
+    private func play() async {
+        let contents = contents, edge = edge
+        let animation = moves && !reducesMotion ? await Task.detached { AnimatedPicture(contents, maximumEdge: edge) }.value : nil
+        guard let animation else {
+            shown = await Task.detached { MessageImage.decoded(contents, maximumEdge: edge) }.value
+            isLoaded = true
+            return
+        }
+        var index = 0
+        while !Task.isCancelled {
+            let current = index, due = ContinuousClock.now + .seconds(animation.delays[index])
+            guard let frame = await Task.detached(operation: { animation.frame(current) }).value, !Task.isCancelled else { return }
+            shown = frame
+            isLoaded = true
+            index = (index + 1) % animation.delays.count
+            try? await Task.sleep(until: due)
+        }
+    }
 }
 
 struct StickerMessageContent: View {

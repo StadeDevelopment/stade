@@ -7,7 +7,7 @@ struct VoiceMessageContent: View {
     @Environment(\.chatStrings) private var strings
     @State private var note: VoiceNote?
     @State private var isLoaded = false
-    @State private var problem: ChatKey?
+    @State private var problem: ChatTextKey?
     let message: ChatMessage
     let player: VoicePlayer
 
@@ -29,7 +29,7 @@ struct VoiceMessageContent: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StadePressStyle())
             .disabled(note == nil)
             VStack(alignment: .leading, spacing: 4) {
                 GeometryReader { space in
@@ -38,9 +38,9 @@ struct VoiceMessageContent: View {
                 }
                 .frame(height: 3)
                 Text(note.map { ChatText.duration(max(0, $0.duration)) } ?? (isLoaded ? "" : " "))
-                    .font(StadeFont.label)
+                    .typography(.labelMedium)
                     .opacity(0.7)
-                if let problem { Text(strings(problem)).font(StadeFont.label).foregroundStyle(palette.error.color) }
+                if let problem { Text(strings(problem)).typography(.labelMedium).foregroundStyle(palette.error.color) }
             }
         }
         .frame(width: 236)
@@ -70,7 +70,7 @@ struct PendingVoiceRow: View {
                 symbol: player.isPlaying(Self.playerID) ? "pause.fill" : "play.fill", title: strings(.voiceMessage)
             ) { Task { try? await player.toggle(note, id: Self.playerID) } }
                 .foregroundStyle(palette.primary.color)
-            Text(ChatText.duration(note.duration)).font(StadeFont.body).frame(maxWidth: .infinity, alignment: .leading)
+            Text(ChatText.duration(note.duration)).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
             ChatIconButton(symbol: "xmark", title: strings(.removeAttachment)) {
                 player.stop()
                 onRemove()
@@ -101,14 +101,14 @@ struct RecordingStrip: View {
                     .foregroundStyle(cancelProgress > 0.5 ? palette.error.color : palette.onSurfaceVariant.color)
                     .frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(StadePressStyle())
             .accessibilityLabel(strings(.voiceCancelRecording))
             .accessibilityIdentifier("cancelRecording")
             Circle().fill(palette.error.color).frame(width: 9, height: 9).opacity(isDimmed ? 0.25 : 1)
-            Text(ChatText.duration(elapsed)).font(StadeFont.body).monospacedDigit().foregroundStyle(palette.onBackground.color)
+            Text(ChatText.duration(elapsed)).typography(.bodyMedium).monospacedDigit().foregroundStyle(palette.onBackground.color)
             Spacer(minLength: 0)
             Text(strings(.voiceSlideToCancel))
-                .font(StadeFont.label)
+                .typography(.labelMedium)
                 .lineLimit(1)
                 .foregroundStyle(palette.onSurfaceVariant.color.opacity(1 - cancelProgress))
                 .accessibilityHidden(true)

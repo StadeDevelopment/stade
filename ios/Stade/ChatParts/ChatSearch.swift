@@ -65,7 +65,7 @@ struct ChatSearchBar: View {
                     state.filter == .all ? strings(.searchInChatPlaceholder) : strings(.searchFilterBrowsing, strings(Self.title(state.filter)))
                 )
             )
-            .font(StadeFont.body)
+            .typography(.bodyMedium)
             .focused($isFocused)
             .disabled(state.filter != .all)
             .submitLabel(.search)
@@ -77,7 +77,7 @@ struct ChatSearchBar: View {
                 Text(
                     state.hits.isEmpty ? strings(.searchInChatNoResults) : strings(.searchInChatCount, state.cursor + 1, state.hits.count)
                 )
-                .font(StadeFont.label)
+                .typography(.labelMedium)
                 .foregroundStyle(palette.onSurfaceVariant.color)
                 .fixedSize()
                 .accessibilityIdentifier("searchCount")
@@ -97,7 +97,7 @@ struct ChatSearchBar: View {
         }
     }
 
-    static func title(_ filter: SearchFilter) -> ChatKey {
+    static func title(_ filter: SearchFilter) -> ChatTextKey {
         switch filter {
         case .all: .searchFilterAll
         case .media: .searchFilterMedia

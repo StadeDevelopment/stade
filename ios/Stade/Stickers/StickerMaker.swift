@@ -4,14 +4,17 @@ import SwiftUI
 
 struct StickerMaker: View {
     @Environment(\.chatStrings) private var strings
-    @State private var contents: Data
+    @State private var contents: Data?
+    @State private var hasFailed = false
     @State private var picture: UIImage?
     @State private var isBusy = false
     let onSave: (Data) -> Void
     let onCancel: () -> Void
 
+    private let original: Data
+
     init(contents: Data, onSave: @escaping (Data) -> Void, onCancel: @escaping () -> Void) {
-        _contents = State(initialValue: contents)
+        original = contents
         self.onSave = onSave
         self.onCancel = onCancel
     }
@@ -20,8 +23,9 @@ struct StickerMaker: View {
         VStack(spacing: 0) {
             HStack {
                 ChatIconButton(symbol: "xmark", title: strings(.cancel), action: onCancel)
-                Text(strings(.stickerMakerTitle)).font(StadeFont.titleMedium).frame(maxWidth: .infinity)
+                Text(strings(.stickerMakerTitle)).typography(.titleMedium).frame(maxWidth: .infinity)
                 ChatIconButton(symbol: "checkmark", title: strings(.saveStickerAction)) {
+                    guard let contents else { return }
                     isBusy = true
                     onSave(contents)
                 }
@@ -30,7 +34,13 @@ struct StickerMaker: View {
             }
             .padding(6)
             Group {
-                if let picture { Image(uiImage: picture).resizable().scaledToFit().accessibilityHidden(true) } else { ProgressView().tint(.white) }
+                if let picture {
+                    Image(uiImage: picture).resizable().scaledToFit().accessibilityHidden(true)
+                } else if hasFailed {
+                    Text(strings(.stickerCreationFailed)).typography(.bodyMedium)
+                } else {
+                    ProgressView().tint(.white)
+                }
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,31 +48,36 @@ struct StickerMaker: View {
                 ChatIconButton(symbol: "rotate.left", title: strings(.rotateLeftAction), size: 22) { rotate(times: 3) }
                 ChatIconButton(symbol: "rotate.right", title: strings(.rotateRightAction), size: 22) { rotate(times: 1) }
             }
-            .disabled(isBusy)
+            .disabled(isBusy || contents == nil)
             .padding(12)
         }
         .foregroundStyle(.white)
         .background(Color.black.ignoresSafeArea())
-        .task(id: contents) {
-            let contents = contents
-            picture = await Task.detached { MessageImage.decoded(contents, maximumEdge: 1280).map { UIImage(cgImage: $0) } }.value
+        .task {
+            let original = original
+            show(await Task.detached { try? PictureEditing.reduced(original) }.value)
+            hasFailed = contents == nil
         }
     }
 
     private func rotate(times: Int) {
+        guard let current = contents else { return }
         isBusy = true
-        let current = contents
         Task {
-            contents = await Task.detached {
+            show(await Task.detached {
                 (try? (0..<times).reduce(current) { turned, _ in try PictureEditing.rotated(turned) }) ?? current
-            }.value
+            }.value)
             isBusy = false
         }
+    }
+
+    private func show(_ made: Data?) {
+        contents = made
+        picture = made.flatMap(UIImage.init(data:))
     }
 }
 
 struct StickerDetails: View {
-    @Environment(\.stadePalette) private var palette
     @Environment(\.chatStrings) private var strings
     let contents: Data?
     let timestamp: Int64
@@ -71,19 +86,12 @@ struct StickerDetails: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            if let contents { AnimatedPictureView(contents: contents).frame(width: 140, height: 140) }
-            Text(ChatClock.exact(timestamp)).font(StadeFont.body).foregroundStyle(palette.onSurfaceVariant.color)
-            if canSave {
-                Button(action: onSave) {
-                    Label(strings(.saveStickerToPackAction), systemImage: "arrow.down.to.line").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(ChatCapsuleButtonStyle())
-            }
-            Button(strings(.closeAction), action: onClose).font(StadeFont.titleSmall).frame(minHeight: 44).tint(palette.primary.color)
+        DialogCard {
+            if let contents { AnimatedPictureView(contents: contents, size: 140).frame(width: 140, height: 140) }
+            Text(ChatClock.exact(timestamp)).typography(.bodyMedium)
+            if canSave { Button(strings(.saveStickerToPackAction), action: onSave).buttonStyle(.action(.tonal, fills: true)) }
+            Button(strings(.closeAction), action: onClose).buttonStyle(.action(.text)).frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(24)
-        .presentationDetents([.height(340)])
         .accessibilityIdentifier("stickerDetails")
     }
 }
@@ -93,12 +101,15 @@ struct StickerImportSummary: ViewModifier {
     @Binding var result: StickerImportResult?
 
     func body(content: Content) -> some View {
-        content.alert(
-            result.map { $0.added > 0 ? strings(.stickersImported, $0.added) : strings(.stickersImportedNone) } ?? "",
-            isPresented: Binding { result != nil } set: { if !$0 { result = nil } }, presenting: result
-        ) { _ in
-            Button(strings(.understood), role: .cancel) {}
-        } message: { Text(details($0)) }
+        content.dialog(isPresented: Binding { result != nil } set: { if !$0 { result = nil } }) {
+            if let result {
+                MessageDialog(title: result.added > 0 ? strings(.stickersImported, result.added) : strings(.stickersImportedNone)) {
+                    Text(details(result))
+                } actions: {
+                    Button(strings(.understood)) { self.result = nil }.buttonStyle(.action(.text))
+                }
+            }
+        }
     }
 
     private func details(_ result: StickerImportResult) -> String {

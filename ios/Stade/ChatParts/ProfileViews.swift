@@ -4,7 +4,7 @@ import StadeUI
 import SwiftUI
 
 extension ProfileStatus {
-    var title: ChatKey {
+    var title: ChatTextKey {
         switch self {
         case .none: .profileStatusNone
         case .online: .online
@@ -17,11 +17,28 @@ extension ProfileStatus {
     func color(_ palette: StadePalette) -> Color {
         switch self {
         case .none: palette.onSurfaceVariant.color.opacity(0.35)
-        case .online: TonePair(0x22c55e, 0x22c55e).color
+        case .online: palette.online
         case .idle: TonePair(0xe2a33c, 0xe2a33c).color
         case .dnd: palette.error.color
-        case .offline: TonePair(0x98a2b3, 0x98a2b3).color
+        case .offline: palette.offline
         }
+    }
+}
+
+struct ProfilePicture: View {
+    @State private var shown: CGImage?
+    let name: String
+    let key: Data
+    let picture: Data?
+    let size: CGFloat
+
+    var body: some View {
+        Avatar(name: name, key: key, size: size)
+            .overlay { if let shown { Image(decorative: shown, scale: 1).resizable().scaledToFill().clipShape(Circle()) } }
+            .task(id: picture) {
+                let picture = picture, edge = Int(size * 3)
+                shown = await Task.detached { picture.flatMap { MessageImage.decoded($0, maximumEdge: edge) } }.value
+            }
     }
 }
 
@@ -32,11 +49,11 @@ struct ProfileStatusPill: View {
 
     var body: some View {
         if status == .none {
-            Text(strings(status.title)).font(StadeFont.label).foregroundStyle(palette.onSurfaceVariant.color)
+            Text(strings(status.title)).typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
         } else {
             HStack(spacing: 7) {
                 Circle().frame(width: 8, height: 8)
-                Text(strings(status.title)).font(StadeFont.label)
+                Text(strings(status.title)).typography(.labelMedium)
             }
             .foregroundStyle(status.color(palette))
             .padding(.horizontal, 10)
@@ -64,7 +81,7 @@ struct ProfileStatusDot: View {
     }
 }
 
-struct MyProfilePanel<Portrait: View>: View {
+struct MyProfilePanel: View {
     @Environment(\.stadePalette) private var palette
     @Environment(\.chatStrings) private var strings
     @State private var status: ProfileStatus
@@ -76,7 +93,7 @@ struct MyProfilePanel<Portrait: View>: View {
     @State private var editing: EditedPicture?
     let nickname: String
     let preferences: ChatPreferences
-    let portrait: Portrait
+    let signingKey: Data
     let onSave: (ProfileStatus, String) async -> Void
     let onAvatar: (Data?) async -> Void
     let onClose: () -> Void
@@ -87,15 +104,15 @@ struct MyProfilePanel<Portrait: View>: View {
     }
 
     init(
-        nickname: String, preferences: ChatPreferences, onSave: @escaping (ProfileStatus, String) async -> Void,
-        onAvatar: @escaping (Data?) async -> Void, onClose: @escaping () -> Void, @ViewBuilder portrait: () -> Portrait
+        nickname: String, signingKey: Data, preferences: ChatPreferences, onSave: @escaping (ProfileStatus, String) async -> Void,
+        onAvatar: @escaping (Data?) async -> Void, onClose: @escaping () -> Void
     ) {
         self.nickname = nickname
         self.preferences = preferences
         self.onSave = onSave
         self.onAvatar = onAvatar
         self.onClose = onClose
-        self.portrait = portrait()
+        self.signingKey = signingKey
         _status = State(initialValue: ProfileStatus(rawValue: preferences.status) ?? .none)
         _bio = State(initialValue: preferences.bio)
     }
@@ -106,13 +123,13 @@ struct MyProfilePanel<Portrait: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(strings(.myProfileTitle)).font(StadeFont.titleMedium).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(strings(.myProfileTitle)).typography(.titleMedium).frame(maxWidth: .infinity, alignment: .leading)
                     ChatIconButton(symbol: "xmark", title: strings(.closeAction), action: onClose)
                 }
                 HStack(spacing: 16) {
                     avatar
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(nickname).font(StadeFont.titleLarge).lineLimit(1)
+                        Text(nickname).typography(.titleLarge).lineLimit(1)
                         ProfileStatusPill(status: status)
                     }
                 }
@@ -122,18 +139,18 @@ struct MyProfilePanel<Portrait: View>: View {
                 note(.profileStatusManualNote).padding(.bottom, 10)
                 heading(.profileAboutSection)
                 TextField("", text: $bio, prompt: Text(strings(.profileAboutPlaceholder)), axis: .vertical)
-                    .font(StadeFont.body)
+                    .typography(.bodyMedium)
                     .lineLimit(2...4)
                     .padding(12)
                     .overlay { RoundedRectangle(cornerRadius: StadeRadius.medium).stroke(palette.outline.color) }
                     .onChange(of: bio) { bio = Self.cleaned(bio) }
                     .accessibilityIdentifier("profileAbout")
-                Text(verbatim: "\(bio.utf16.count)/\(ChatProfile.maximumBioLength)").font(StadeFont.label).foregroundStyle(palette.onSurfaceVariant.color)
+                Text(verbatim: "\(bio.utf16.count)/\(ChatProfile.maximumBioLength)").typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
                 note(.profileSharedNote)
                 Button(action: save) {
                     Text(strings(isSaved && !isChanged ? .profileSaved : .saveAction)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(StadeFilledButtonStyle())
+                .buttonStyle(.action(.filled, fills: true))
                 .disabled(!isChanged)
                 .padding(.top, 6)
                 .accessibilityIdentifier("saveProfile")
@@ -160,14 +177,14 @@ struct MyProfilePanel<Portrait: View>: View {
                 Color.clear.onAppear { editing = nil }
             }
         }
-        .alert(strings(.removeAvatarConfirmTitle), isPresented: $confirmsRemoval) {
-            Button(strings(.removeAvatarAction), role: .destructive) { Task { await onAvatar(nil) } }
-            Button(strings(.cancel), role: .cancel) {}
-        } message: { Text(strings(.removeAvatarConfirmBody)) }
+        .confirmation(
+            strings(.removeAvatarConfirmTitle), message: strings(.removeAvatarConfirmBody), symbol: "trash", isPresented: $confirmsRemoval,
+            confirm: strings(.removeAvatarAction), cancel: strings(.cancel)
+        ) { Task { await onAvatar(nil) } }
     }
 
     @ViewBuilder private var avatar: some View {
-        let label = portrait.frame(width: 76, height: 76).clipShape(Circle()).overlay(alignment: .bottomTrailing) {
+        let label = ProfilePicture(name: nickname, key: signingKey, picture: preferences.avatar, size: 76).overlay(alignment: .bottomTrailing) {
             Image(systemName: "camera.fill").font(.system(size: 12)).foregroundStyle(palette.onPrimary.color)
                 .frame(width: 26, height: 26).background(palette.primary.color, in: Circle())
         }
@@ -181,7 +198,7 @@ struct MyProfilePanel<Portrait: View>: View {
                 } label: { label }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StadePressStyle())
         .accessibilityLabel(strings(.changeAvatarAction))
         .accessibilityIdentifier("changeAvatar")
     }
@@ -192,7 +209,7 @@ struct MyProfilePanel<Portrait: View>: View {
                 Button { status = option } label: {
                     HStack(spacing: 10) {
                         Circle().fill(option.color(palette)).frame(width: 10, height: 10)
-                        Text(strings(option.title)).font(StadeFont.body).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(strings(option.title)).typography(.bodyMedium).lineLimit(2).multilineTextAlignment(.leading)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .padding(.horizontal, 12)
@@ -201,18 +218,18 @@ struct MyProfilePanel<Portrait: View>: View {
                         in: RoundedRectangle(cornerRadius: StadeRadius.medium)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StadePressStyle())
                 .accessibilityAddTraits(option == status ? .isSelected : [])
             }
         }
     }
 
-    private func heading(_ key: ChatKey) -> some View {
-        Text(strings(key)).font(StadeFont.titleSmall).foregroundStyle(palette.onSurfaceVariant.color)
+    private func heading(_ key: ChatTextKey) -> some View {
+        Text(strings(key)).typography(.titleSmall).foregroundStyle(palette.onSurfaceVariant.color)
     }
 
-    private func note(_ key: ChatKey) -> some View {
-        Text(strings(key)).font(StadeFont.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
+    private func note(_ key: ChatTextKey) -> some View {
+        Text(strings(key)).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
     }
 
     private static func cleaned(_ text: String) -> String {
