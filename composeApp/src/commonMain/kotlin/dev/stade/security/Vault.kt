@@ -18,6 +18,7 @@ interface Vault {
     fun <T> withFlushLock(block: () -> T): T
     fun clearSessionKeys()
     fun flushAndClose()
+    fun destroyKeys()
     fun wipe()
     fun preparePortableBackup(pin: String): PortableVaultBackup? = null
     fun metaPath(): String

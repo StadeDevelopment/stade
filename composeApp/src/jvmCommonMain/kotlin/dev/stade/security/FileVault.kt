@@ -106,6 +106,7 @@ class FileVault(
     override fun setup(password: String) {
         check(isPinProvisioningAvailable()) { "Secure platform storage is unavailable" }
         require(password.isNotEmpty()) { "password" }
+        if (!metaFile.exists() && plaintextDb.exists() && !isValidSqliteFile(plaintextDb)) discardPlaintextDb()
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
         val iters = ARGON_TIME_COST
         val kek = deriveWith(password, salt, writeKdfKind, iters, ARGON_MEMORY_KIB, ARGON_PARALLELISM, provision = true)
@@ -474,19 +475,20 @@ class FileVault(
         }
     }
 
-    override fun wipe() {
-        val current = dek
-        if (current != null) zero(current)
-        dek = null
-        unlocked = false
+    override fun destroyKeys() {
+        clearSessionKeys()
         cached = null
         duressMatchesMain = false
         duressPinRemoved = false
+        runCatching { if (metaFile.exists()) secureDelete(metaFile) }
+        runCatching { keyBinding?.wipe() }
+    }
+
+    override fun wipe() {
+        destroyKeys()
         runCatching { if (plaintextDb.exists()) secureDelete(plaintextDb) }
         deleteDbSidecars()
         runCatching { if (encryptedDb.exists()) secureDelete(encryptedDb) }
-        runCatching { if (metaFile.exists()) secureDelete(metaFile) }
-        runCatching { keyBinding?.wipe() }
         runCatching { if (sessionFile.exists()) secureDelete(sessionFile) }
         runCatching { clearTorIdentity() }
     }

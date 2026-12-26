@@ -57,6 +57,53 @@ class VaultSidecarAndMetaTest {
 
 
     @Test
+    fun wipingRemovesTheKeysBeforeTheDatabase() = withVaultRoot { root ->
+        val database = File(root, "stade.db")
+        val meta = File(root, "stade.vault")
+        val seen = mutableListOf<Pair<Boolean, Boolean>>()
+        val vault = FileVault(root, keyBinding = object : VaultKeyBinding {
+            override fun bind(input: ByteArray, provision: Boolean): ByteArray =
+                java.security.MessageDigest.getInstance("SHA-256").digest(input)
+            override fun wipe() {
+                seen += meta.exists() to database.exists()
+            }
+        })
+        vault.setup("1234")
+        database.writeBytes(ByteArray(8_192) { 90 })
+
+        vault.wipe()
+
+        assertEquals(listOf(false to true), seen.toList())
+        assertFalse(database.exists())
+    }
+
+    @Test
+    fun aWipeCutShortLeavesNothingThatBlocksANewVault() = withVaultRoot { root ->
+        val database = File(root, "stade.db")
+        FileVault(root).apply {
+            setup("1234")
+            database.writeBytes(ByteArray(8_192) { 90 })
+            destroyKeys()
+        }
+        assertTrue(database.exists())
+
+        val restarted = FileVault(root)
+        assertFalse(restarted.isInitialized())
+        restarted.setup("5678")
+
+        assertFalse(database.exists())
+        assertTrue(restarted.unlock("5678") is UnlockOutcome.Success)
+    }
+
+    @Test
+    fun settingUpKeepsAReadableDatabase() = withVaultRoot { root ->
+        val content = sqliteFixture("genuine")
+        val database = File(root, "stade.db").apply { writeBytes(content) }
+        FileVault(root).setup("1234")
+        assertContentEquals(content, database.readBytes())
+    }
+
+    @Test
     fun readsMetaWrittenBeforeTheCleanShutdownFlagExisted() = withVaultRoot { root ->
         val vault = FileVault(root)
         vault.setup("1234")

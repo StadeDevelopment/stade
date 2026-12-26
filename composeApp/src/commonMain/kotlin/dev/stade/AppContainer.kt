@@ -180,6 +180,8 @@ class AppContainer(
         stopUserAccess()
         isClosed = true
         sessionClosedState.value = true
+        runCatching { vault.destroyKeys() }
+        runCatching { dev.stade.security.clearBiometricUnlock() }
         quiesce()
         pendingInvite.value = null
         pendingOpenChat.value = null
@@ -214,7 +216,6 @@ class AppContainer(
         }
         releaseDatabase()
         runCatching { dev.stade.media.clearMediaCaches() }
-        runCatching { dev.stade.security.clearBiometricUnlock() }
         runCatching { vault.wipe() }
     }
 

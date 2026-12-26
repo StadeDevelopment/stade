@@ -51,6 +51,8 @@ class ChatListSessionCloseTest {
         var cleanFlushes = 0
         override fun clearSessionKeys() { keyClears++ }
         override fun flushAndClose() { cleanFlushes++ }
+        var onDestroyKeys: () -> Unit = {}
+        override fun destroyKeys() { onDestroyKeys() }
         override fun wipe() {}
         override fun metaPath(): String = File(directory, "vault.meta").absolutePath
         override fun databasePath(): String = File(directory, "stade.db").absolutePath
@@ -365,6 +367,30 @@ class ChatListSessionCloseTest {
         val reopened = open()
         assertNull(reopened.contactRowLastMessage(seeded.contact.id))
         assertNull(reopened.groupRowLastMessage(seeded.group.id))
+    }
+
+    @Test
+    fun wipingDestroysTheKeysBeforeWaitingForRunningWork() {
+        val container = open()
+        seed(container)
+        val release = CountDownLatch(1)
+        val started = CountDownLatch(1)
+        val stuck = container.appScope.launch {
+            started.countDown()
+            release.await(30, TimeUnit.SECONDS)
+        }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        val stillWorking = CopyOnWriteArrayList<Boolean>()
+        vault.onDestroyKeys = {
+            stillWorking += !stuck.isCancelled
+            release.countDown()
+        }
+        try {
+            runBlocking { container.wipeAllData() }
+        } finally {
+            release.countDown()
+        }
+        assertEquals(listOf(true), stillWorking.toList())
     }
 
     @Test
