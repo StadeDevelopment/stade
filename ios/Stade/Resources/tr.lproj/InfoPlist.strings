@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Stade, bir kişinin Stade ID'sini QR kodundan okur. Hiçbir şey kaydedilmez.";
+"NSFaceIDUsageDescription" = "Stade, PIN yazmadan kilidi açmak için Face ID kullanır.";
+"NSLocalNetworkUsageDescription" = "Yerel bağlantıyı açtığında Stade, aynı Wi-Fi'daki kişinin cihazına doğrudan bağlanır.";

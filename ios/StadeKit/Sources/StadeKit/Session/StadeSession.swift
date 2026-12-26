@@ -1,0 +1,652 @@
+import Foundation
+import StadeCrypto
+import StadeStorage
+
+public actor StadeSession {
+    public static let invitationWindow: Int64 = 24 * 60 * 60 * 1000
+    private static let previewDepth = 20
+    private static let previewLength = 200
+
+    private static let pingInterval = Duration.seconds(20)
+    private static let staleAfter = Duration.seconds(40)
+    private static let silenceLimit = Duration.seconds(60)
+
+    private struct Link {
+        let id = UUID()
+        let connection: any PeerConnection
+        let outbound: Bool
+        let wireProtocol: Int
+        var offered = Set<String>()
+        var lastHeard = ContinuousClock.now
+    }
+
+    private let directory: ProtectedDirectory
+    private let vault: PinVault
+    private let backupParameters: Argon2Parameters
+    private let now: @Sendable () -> Int64
+    private var opened: SessionStorage?
+    private var links = [String: Link]()
+    private let changeFeed: AsyncStream<Void>.Continuation
+
+    public nonisolated let changes: AsyncStream<Void>
+
+    public init(
+        directory: URL,
+        deviceSecret: any DeviceSecretStore,
+        parameters: Argon2Parameters? = nil,
+        now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+    ) throws {
+        self.directory = try ProtectedDirectory(url: directory)
+        backupParameters = parameters ?? BackupFile.production
+        self.now = now
+        (changes, changeFeed) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        vault = PinVault(
+            directory: self.directory, deviceSecret: deviceSecret, parameters: parameters ?? PinVault.production, now: now
+        )
+    }
+
+    public var presence: VaultPresence {
+        guard vault.isInitialized else { return .absent }
+        return vault.isReadable && FileManager.default.fileExists(atPath: storeFile.path) ? .present : .unreadable
+    }
+
+    public var isUnlocked: Bool { opened != nil }
+    public var lockedUntil: Int64 { vault.lockedUntil }
+
+    public func create(pin: String, nickname: String) throws {
+        guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
+        let name = DisplayName.sanitize(nickname)
+        guard !name.isEmpty else { throw CryptoFailure.invalidInput }
+        let dataKey = try vault.prepare()
+        defer { dataKey.erase() }
+        _ = removeStoreFiles()
+        let records = try RecordStore(file: storeFile, dataKey: dataKey, creating: true)
+        let owner = try LocalIdentity.generate(nickname: name, createdAt: now())
+        try SessionStorage.save(owner, in: records)
+        owner.erase()
+        let storage = try SessionStorage(records: records)
+        try vault.commit(dataKey, pin: pin)
+        opened = storage
+    }
+
+    public func exportBackup(to file: URL, passphrase: String, pin: String) throws -> UnlockOutcome {
+        guard BackupFile.accepts(passphrase: passphrase) else { throw BackupFailure.weakPassphrase }
+        let confirmed = try confirm(pin: pin)
+        guard let dataKey = confirmed.dataKey else { return confirmed.outcome }
+        dataKey.erase()
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        do {
+            let writer = try BackupWriter(file, passphrase: passphrase, parameters: backupParameters)
+            defer { writer.close() }
+            try storage.export(to: writer)
+            try writer.finish()
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+        return .success
+    }
+
+    public func restoreBackup(from file: URL, passphrase: String, pin: String) throws {
+        guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
+        guard !vault.isInitialized else { throw VaultFailure.alreadyInitialized }
+        let reader = try BackupReader(file, passphrase: passphrase)
+        defer { reader.close() }
+        let dataKey = try vault.prepare()
+        defer { dataKey.erase() }
+        _ = removeStoreFiles()
+        let records = try RecordStore(file: storeFile, dataKey: dataKey, creating: true)
+        do {
+            let storage = try records.transaction { try SessionStorage.restore(from: reader, into: records) }
+            try vault.commit(dataKey, pin: pin)
+            opened = storage
+        } catch {
+            records.erase()
+            _ = removeStoreFiles()
+            throw error
+        }
+    }
+
+    public func unlock(pin: String) throws -> UnlockOutcome {
+        switch try vault.attempt(pin, detectsDuress: true) {
+        case .duress: return .duress
+        case .wrong: return .wrong
+        case .lockedOut(let until): return .lockedOut(untilMillis: until)
+        case .success(let dataKey):
+            defer { dataKey.erase() }
+            try open(with: dataKey)
+            return .success
+        }
+    }
+
+    public func unlock(dataKey: SecretBytes) throws -> UnlockOutcome {
+        let until = vault.lockedUntil
+        guard until <= now() else { return .lockedOut(untilMillis: until) }
+        do {
+            try open(with: dataKey)
+            return .success
+        } catch StoreFailure.wrongKey {
+            return .wrong
+        }
+    }
+
+    public func confirm(pin: String) throws -> (outcome: UnlockOutcome, dataKey: SecretBytes?) {
+        guard opened != nil else { throw VaultFailure.locked }
+        switch try vault.attempt(pin) {
+        case .success(let dataKey): return (.success, dataKey)
+        case .wrong, .duress: return (.wrong, nil)
+        case .lockedOut(let until): return (.lockedOut(untilMillis: until), nil)
+        }
+    }
+
+    public func changePin(current: String, new: String) throws -> UnlockOutcome {
+        guard PinPolicy.accepts(new) else { throw VaultFailure.invalidPin }
+        let confirmed = try confirm(pin: current)
+        if let dataKey = confirmed.dataKey {
+            defer { dataKey.erase() }
+            try vault.commit(dataKey, pin: new)
+        }
+        return confirmed.outcome
+    }
+
+    public func setDuressPin(_ pin: String, current: String) throws -> UnlockOutcome {
+        guard PinPolicy.accepts(pin) else { throw VaultFailure.invalidPin }
+        let confirmed = try confirm(pin: current)
+        guard let dataKey = confirmed.dataKey else { return confirmed.outcome }
+        dataKey.erase()
+        try vault.setDuressPin(pin)
+        return .success
+    }
+
+    public func clearDuressPin() throws {
+        guard opened != nil else { throw VaultFailure.locked }
+        try vault.clearDuressPin()
+    }
+
+    public func lock() async {
+        opened?.erase()
+        opened = nil
+        let closing = links.values
+        links = [:]
+        for link in closing { await link.connection.close() }
+    }
+
+    public func disconnect() async {
+        let closing = links.values
+        links = [:]
+        changeFeed.yield()
+        for link in closing { await link.connection.close() }
+    }
+
+    public func wipe() async -> Bool {
+        let destroyed = vault.destroy()
+        opened?.erase()
+        opened = nil
+        let removed = removeStoreFiles()
+        await lock()
+        return removed && destroyed
+    }
+
+    public func snapshot() throws -> SessionSnapshot {
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        var snapshot = SessionSnapshot()
+        snapshot.identity = IdentitySummary(
+            stadeID: storage.owner.id, nickname: storage.owner.nickname,
+            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey)
+        )
+        snapshot.settings = try storage.settings
+        snapshot.hasDuressPin = vault.hasDuressPin
+        snapshot.chats = try storage.contacts().map { try summary(of: $0, in: storage) }
+            .sorted { $0.lastActivity > $1.lastActivity }
+        return snapshot
+    }
+
+    public func update(_ change: @Sendable (inout SessionSettings) -> Void) throws {
+        let storage = try stored()
+        var settings = try storage.settings
+        change(&settings)
+        try storage.save(settings)
+    }
+
+    public func invitation(addresses: [String] = []) throws -> String {
+        try Invitation.create(owner: try stored().owner, addresses: addresses)
+    }
+
+    public func openInvitationWindow() throws {
+        let until = now() + Self.invitationWindow
+        try update { $0.invitationsOpenUntil = until }
+    }
+
+    public func closeInvitationWindow() throws { try update { $0.invitationsOpenUntil = 0 } }
+
+    public func accept(_ code: String, alias: String) throws -> Acceptance {
+        let storage = try stored()
+        let invitation: Invitation
+        switch Invitation.parse(code) {
+        case .failure(let failure): throw AcceptFailure.invalid(failure)
+        case .success(let parsed): invitation = parsed
+        }
+        guard invitation.identity.signing != storage.owner.signing.publicKey else { throw AcceptFailure.ownInvitation }
+        let name = DisplayName.sanitize(alias)
+        if var known = try storage.contact(invitation.stadeID) {
+            guard known.identity.isSamePerson(as: invitation.identity) else { throw ProtocolFailure.identityMismatch }
+            if !name.isEmpty { known.nickname = name }
+            known.addresses = AddressSharing.merged(known.addresses, fresh: invitation.addresses)
+            if !known.hasSession { known.identity = invitation.identity }
+            try storage.save(known)
+            return Acceptance(contactID: known.id, isNew: false)
+        }
+        try storage.save(ContactRecord(
+            id: invitation.stadeID, nickname: name.isEmpty ? DisplayName.sanitize(invitation.nickname) : name,
+            identity: invitation.identity, addresses: invitation.addresses, createdAt: now()
+        ))
+        return Acceptance(contactID: invitation.stadeID, isNew: true)
+    }
+
+    public func contact(_ id: String) throws -> ContactDetail? {
+        let storage = try stored()
+        guard let contact = try storage.contact(id) else { return nil }
+        return ContactDetail(
+            id: contact.id, nickname: contact.nickname, isVerified: contact.isVerified, hasSession: contact.hasSession,
+            isConnected: links[id] != nil, addressCount: contact.addresses.count,
+            localAddress: contact.addresses.last(where: AddressSharing.isLocal).flatMap(LocalAddress.init),
+            safetyNumber: try Fingerprint.safetyNumber(storage.owner.signing.publicKey, contact.identity.signing)
+        )
+    }
+
+    public func expectedPeer(_ id: String) throws -> ExpectedPeer? {
+        try stored().contact(id).map { ExpectedPeer(stadeID: $0.id, identity: $0.identity) }
+    }
+
+    public func rename(_ id: String, to nickname: String) throws {
+        let name = DisplayName.sanitize(nickname)
+        guard !name.isEmpty else { return }
+        try change(id) { $0.nickname = name }
+    }
+
+    public func setVerified(_ id: String, _ isVerified: Bool) throws { try change(id) { $0.isVerified = isVerified } }
+    public func markRead(_ id: String) throws { try change(id) { $0.unread = 0 } }
+
+    public func removeContact(_ id: String) async throws {
+        try stored().removeContact(id)
+        await links.removeValue(forKey: id)?.connection.close()
+    }
+
+    public func messages(with contactID: String) throws -> [ChatMessage] { try conversation(with: contactID).messages }
+
+    public func conversation(with contactID: String) throws -> Conversation {
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        var conversation = Conversation()
+        conversation.messages = try storage.messages(with: contactID).filter { !$0.isOutgoingControl }
+        conversation.vanishing = try currentVanishSession(with: contactID, in: storage)
+        return conversation
+    }
+
+    public func send(_ text: String, to contactID: String, replyingTo target: String? = nil) async throws {
+        let body = KotlinText.trimmed(text)
+        guard !body.isEmpty else { throw MessageFailure.empty }
+        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
+        try await deliver(body, to: contactID, replyingTo: target)
+    }
+
+    public func send(_ image: MessageImage, caption: String = "", to contactID: String, replyingTo target: String? = nil) async throws {
+        try await deliver(image.body(caption: KotlinText.trimmed(caption)), to: contactID, replyingTo: target)
+    }
+
+    private func deliver(_ body: String, to contactID: String, replyingTo target: String?) async throws {
+        let storage = try stored()
+        let contact = try knownContact(contactID, in: storage)
+        if let target, try storage.message(target, with: contactID) == nil { throw MessageFailure.unknownMessage }
+        let session = try currentVanishSession(with: contactID, in: storage)
+        try storage.records.transaction {
+            var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, to: contactID)
+            message.vanishing = session.map { VanishMark(sessionID: $0.id, deadline: $0.deadline) }
+            try queue(message, for: contact, in: storage)
+        }
+        await offerOutgoing(to: contactID)
+    }
+
+    public func react(with emoji: String, to messageID: String, in contactID: String) async throws {
+        guard !emoji.isEmpty else { throw MessageFailure.empty }
+        let storage = try stored()
+        let contact = try knownContact(contactID, in: storage)
+        guard var target = try storage.message(messageID, with: contactID) else { throw MessageFailure.unknownMessage }
+        let adds = target.ownReaction != emoji
+        target.ownReaction = adds ? emoji : nil
+        try storage.records.transaction {
+            try storage.save(target)
+            try queue(.reaction(target: messageID, adds: adds, emoji: emoji), for: contact, in: storage)
+        }
+        await offerOutgoing(to: contactID)
+    }
+
+    public func startVanishing(in contactID: String, for duration: Int64) async throws {
+        guard VanishDuration.options.contains(duration) else { throw MessageFailure.reserved }
+        let storage = try stored()
+        let contact = try knownContact(contactID, in: storage)
+        let session = VanishSession(id: try newID(), contactID: contactID, startedAt: now(), duration: duration)
+        try storage.records.transaction {
+            try storage.save(session)
+            try queue(.vanishStart(id: session.id, startedAt: session.startedAt, duration: duration), for: contact, in: storage)
+        }
+        await offerOutgoing(to: contactID)
+    }
+
+    public func stopVanishing(in contactID: String) async throws {
+        let storage = try stored()
+        let contact = try knownContact(contactID, in: storage)
+        guard let session = try currentVanishSession(with: contactID, in: storage) else { return }
+        try storage.records.transaction {
+            try storage.endVanishSession(session)
+            try queue(.vanishCancel(id: session.id), for: contact, in: storage)
+        }
+        await offerOutgoing(to: contactID)
+    }
+
+    public func serve(
+        _ connection: any PeerConnection,
+        outbound: Bool,
+        expecting expected: ExpectedPeer? = nil,
+        addresses: [String] = [],
+        stepLimit: Duration = HandshakeNegotiator.stepLimit,
+        onConnected: @Sendable () -> Void = {}
+    ) async throws {
+        do {
+            let storage = try stored()
+            let negotiator = HandshakeNegotiator(owner: storage.owner, directory: self, addresses: addresses, stepLimit: stepLimit)
+            let negotiated = try await negotiator.negotiate(over: connection, outbound: outbound, expecting: expected)
+            let contactID = negotiated.peer.stadeID
+            guard opened === storage else { throw VaultFailure.locked }
+            try register(negotiated)
+            let link = Link(connection: connection, outbound: outbound, wireProtocol: negotiated.peer.wireProtocol)
+            let replaced = try claim(link, for: contactID, prefersOutbound: storage.owner.id < contactID)
+            defer { release(link, of: contactID) }
+            await replaced?.close()
+            onConnected()
+            let pinger = Task { await self.keepAlive(link, of: contactID) }
+            defer { pinger.cancel() }
+            await offerOutgoing(to: contactID)
+            while let frame = try await connection.receive() {
+                guard links[contactID]?.id == link.id else { break }
+                guard let record = WireRecord(frame: frame) else { continue }
+                links[contactID]?.lastHeard = .now
+                if record.type == .bye { break }
+                if let answer = try handle(record, from: contactID) { try await connection.send(answer.encoded()) }
+            }
+            await connection.close()
+        } catch {
+            await connection.close()
+            throw error
+        }
+    }
+
+    private func claim(_ link: Link, for contactID: String, prefersOutbound: Bool) throws -> (any PeerConnection)? {
+        let current = links[contactID]
+        if let current, link.outbound != prefersOutbound, current.lastHeard.duration(to: .now) <= Self.staleAfter {
+            throw ProtocolFailure.sessionUnavailable
+        }
+        links[contactID] = link
+        changeFeed.yield()
+        return current?.connection
+    }
+
+    private func release(_ link: Link, of contactID: String) {
+        guard links[contactID]?.id == link.id else { return }
+        links[contactID] = nil
+        changeFeed.yield()
+    }
+
+    private func keepAlive(_ link: Link, of contactID: String) async {
+        while (try? await Task.sleep(for: Self.pingInterval)) != nil {
+            guard let current = links[contactID], current.id == link.id else { return }
+            guard current.lastHeard.duration(to: .now) <= Self.silenceLimit,
+                  let ping = try? WireRecord(type: .ping, payload: Data()).encoded(), (try? await link.connection.send(ping)) != nil
+            else { return await link.connection.close() }
+        }
+    }
+
+    private var storeFile: URL { directory.file(RecordStore.fileName) }
+
+    func stored() throws -> SessionStorage {
+        guard let opened else { throw VaultFailure.locked }
+        return opened
+    }
+
+    private func open(with dataKey: SecretBytes) throws {
+        let storage = try SessionStorage(records: RecordStore(file: storeFile, dataKey: dataKey, creating: false))
+        try storage.pruneProcessed(now: now())
+        try storage.endExpiredVanishSessions(now: now())
+        opened?.erase()
+        opened = storage
+    }
+
+    private func removeStoreFiles() -> Bool {
+        let files = ["", "-journal", "-wal", "-shm"].map { directory.file(RecordStore.fileName + $0) }
+        for file in files where FileManager.default.fileExists(atPath: file.path) {
+            _ = DurableFile.overwriteWithZeros(file)
+            unlink(file.path)
+        }
+        DurableFile.synchronizeDirectory(directory.url)
+        return !files.contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    private func change(_ id: String, _ body: (inout ContactRecord) -> Void) throws {
+        let storage = try stored()
+        guard let known = try storage.contact(id) else { return }
+        var changed = known
+        body(&changed)
+        if changed != known { try storage.save(changed) }
+    }
+
+    private func summary(of contact: ContactRecord, in storage: SessionStorage) throws -> ChatSummary {
+        let last = try storage.messages(with: contact.id, newest: Self.previewDepth).last { !$0.isOutgoingControl }
+        return ChatSummary(
+            id: contact.id, nickname: contact.nickname, isVerified: contact.isVerified, hasSession: contact.hasSession,
+            isConnected: links[contact.id] != nil, unread: contact.unread,
+            preview: last.map {
+                let content = $0.content
+                let text = content.kind == .text ? content.content : content.caption
+                return MessagePreview(kind: content.kind, text: String(text.prefix(Self.previewLength)), isOutgoing: $0.isOutgoing)
+            },
+            lastActivity: last?.timestamp ?? contact.createdAt
+        )
+    }
+
+    private func newID() throws -> String { try CoreCrypto.randomBytes(16).hexadecimal }
+
+    private func newMessage(_ body: String, to contactID: String) throws -> ChatMessage {
+        ChatMessage(id: try newID(), contactID: contactID, body: body, timestamp: now(), state: .waitingForSession)
+    }
+
+    private func knownContact(_ id: String, in storage: SessionStorage) throws -> ContactRecord {
+        guard let contact = try storage.contact(id) else { throw MessageFailure.unknownContact }
+        return contact
+    }
+
+    private func currentVanishSession(with contactID: String, in storage: SessionStorage) throws -> VanishSession? {
+        let time = now()
+        return try storage.vanishSessions(with: contactID).first { time < $0.deadline }
+    }
+
+    private func queue(_ control: ControlBody, for contact: ContactRecord, in storage: SessionStorage) throws {
+        try queue(newMessage(control.encoded, to: contact.id), for: contact, in: storage)
+    }
+
+    private func queue(_ message: ChatMessage, for contact: ContactRecord, in storage: SessionStorage) throws {
+        if var ratchet = try storage.ratchet(for: contact) {
+            try seal(message, for: contact, with: &ratchet, in: storage)
+            try storage.save(ratchet, for: contact.id)
+        } else {
+            guard message.body.utf8.count <= WireRecord.maximumPayload / 2 else { throw MessageFailure.tooLong }
+            try storage.save(message)
+        }
+    }
+
+    private func seal(
+        _ message: ChatMessage, for contact: ContactRecord, with ratchet: inout DoubleRatchet, in storage: SessionStorage
+    ) throws {
+        let associated = try MessageEnvelope.associatedData(
+            storage.owner.signing.publicKey, contact.identity.signing, messageID: message.id, timestamp: message.timestamp
+        )
+        let body = message.vanishing?.wrap(message.body) ?? message.body
+        let frame = try ratchet.encrypt(Data(body.utf8), associatedData: associated)
+        let outgoing = OutgoingRecord(messageID: message.id, timestamp: message.timestamp, frame: frame)
+        guard outgoing.envelope.json.count <= WireRecord.maximumPayload else { throw MessageFailure.tooLong }
+        var sealed = message
+        sealed.state = .sealed
+        try storage.save(sealed)
+        try storage.save(outgoing, to: contact.id)
+    }
+
+    private func register(_ negotiated: Negotiated) throws {
+        let storage = try stored()
+        let peer = negotiated.peer
+        let known = try storage.contact(peer.stadeID)
+        guard known?.identity.isSamePerson(as: peer.identity) ?? true else { throw ProtocolFailure.identityMismatch }
+        guard case .established(let rootKey, let isAlice) = negotiated.session else {
+            try change(peer.stadeID) { $0.addresses = AddressSharing.merged($0.addresses, fresh: peer.addresses) }
+            return
+        }
+        defer { rootKey.erase() }
+        var contact = known ?? ContactRecord(
+            id: peer.stadeID, nickname: DisplayName.sanitize(peer.nickname), identity: peer.identity,
+            addresses: peer.addresses, createdAt: now()
+        )
+        contact.identity = peer.identity
+        contact.addresses = AddressSharing.merged(contact.addresses, fresh: peer.addresses)
+        contact.hasSession = true
+        var ratchet = try rootKey.withData {
+            try DoubleRatchet(
+                rootKey: $0.from(0), ownAgreement: storage.owner.handshake, ownKem: storage.owner.kem,
+                peerAgreementKey: peer.identity.handshake, peerKemKey: peer.identity.kem, isAlice: isAlice
+            )
+        }
+        try storage.endExpiredVanishSessions(now: now())
+        try storage.records.transaction {
+            try storage.save(contact)
+            try storage.removeAllOutgoing(to: contact.id)
+            for message in try storage.messages(with: contact.id) where message.state == .waitingForSession || message.state == .sealed {
+                try seal(message, for: contact, with: &ratchet, in: storage)
+            }
+            try storage.save(ratchet, for: contact.id)
+        }
+    }
+
+    private func offerOutgoing(to contactID: String) async {
+        while let link = links[contactID], let storage = opened,
+              let next = try? storage.outgoing(to: contactID).first(where: { !link.offered.contains($0.messageID) }) {
+            links[contactID]?.offered.insert(next.messageID)
+            do {
+                try await link.connection.send(next.envelope.record(wireProtocol: link.wireProtocol).encoded())
+            } catch {
+                await link.connection.close()
+                return
+            }
+        }
+    }
+
+    private func handle(_ record: WireRecord, from contactID: String) throws -> WireRecord? {
+        let storage = try stored()
+        if record.type != .ping { changeFeed.yield() }
+        switch record.type {
+        case .message, .binaryMessage:
+            guard let envelope = MessageEnvelope(record: record) else { return nil }
+            guard try receive(envelope, from: contactID, in: storage) else { return nil }
+            return WireRecord(type: .acknowledgement, payload: Acknowledgement(messageID: envelope.messageID).json)
+        case .acknowledgement:
+            guard let messageID = Acknowledgement(json: record.payload)?.messageID else { return nil }
+            try storage.records.transaction {
+                guard try storage.removeOutgoing(messageID, to: contactID),
+                      var message = try storage.message(messageID, with: contactID), message.isOutgoing
+                else { return }
+                if message.isOutgoingControl { return try storage.removeMessage(messageID, with: contactID) }
+                message.state = .delivered
+                try storage.save(message)
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private func receive(_ envelope: MessageEnvelope, from contactID: String, in storage: SessionStorage) throws -> Bool {
+        if try storage.isProcessed(envelope.messageID, from: contactID) { return true }
+        guard var contact = try storage.contact(contactID), var ratchet = try storage.ratchet(for: contact) else { return false }
+        let associated = try MessageEnvelope.associatedData(
+            storage.owner.signing.publicKey, contact.identity.signing, messageID: envelope.messageID, timestamp: envelope.timestamp
+        )
+        guard let plaintext = ratchet.decrypt(envelope.ratchetFrame, associatedData: associated) else { return false }
+        try storage.records.transaction {
+            try storage.save(ratchet, for: contactID)
+            try storage.markProcessed(envelope.messageID, from: contactID, at: now())
+            try apply(plaintext.lossyText, envelope, from: &contact, in: storage)
+        }
+        return true
+    }
+
+    func apply(
+        _ body: String, _ envelope: MessageEnvelope, from contact: inout ContactRecord, in storage: SessionStorage
+    ) throws {
+        guard MessageBody(body).kind != .control else { return try apply(ControlBody(body), from: contact.id, in: storage) }
+        guard try storage.message(envelope.messageID, with: contact.id) == nil else { return }
+        var message = ChatMessage(
+            id: envelope.messageID, contactID: contact.id, body: body, timestamp: envelope.timestamp, state: .received
+        )
+        if let tagged = VanishMark.unwrap(body) {
+            guard try adopt(tagged.mark, from: contact.id, in: storage) else { return }
+            message = ChatMessage(
+                id: envelope.messageID, contactID: contact.id, body: tagged.inner, timestamp: envelope.timestamp, state: .received,
+                vanishing: tagged.mark
+            )
+        }
+        try storage.save(message)
+        contact.unread += 1
+        try storage.save(contact)
+    }
+
+    private func apply(_ control: ControlBody?, from contactID: String, in storage: SessionStorage) throws {
+        switch control {
+        case .reaction(let target, let adds, let emoji):
+            guard var message = try storage.message(target, with: contactID), !message.isOutgoingControl else { return }
+            message.peerReaction = adds ? emoji : nil
+            try storage.save(message)
+        case .vanishStart(let id, let startedAt, let duration):
+            let time = now()
+            let session = VanishSession(id: id, contactID: contactID, startedAt: min(startedAt, time), duration: duration)
+            guard (1...VanishDuration.maximum).contains(duration), startedAt > time - duration,
+                  try !storage.vanishSessions(with: contactID).contains(where: { $0.id == id })
+            else { return }
+            try storage.save(session)
+        case .vanishCancel(let id):
+            guard let session = try storage.vanishSessions(with: contactID).first(where: { $0.id == id }) else { return }
+            try storage.endVanishSession(session)
+        case nil:
+            return
+        }
+    }
+
+    private func adopt(_ mark: VanishMark, from contactID: String, in storage: SessionStorage) throws -> Bool {
+        let time = now()
+        guard time < mark.deadline else { return false }
+        let duration = min(mark.deadline - time, VanishDuration.maximum)
+        if try storage.vanishSessions(with: contactID).contains(where: { $0.id == mark.sessionID }) { return true }
+        try storage.save(VanishSession(id: mark.sessionID, contactID: contactID, startedAt: time, duration: duration))
+        return true
+    }
+}
+
+extension StadeSession: HandshakeDirectory {
+    public func storedIdentity(stadeID: String, signingKey: Data) throws -> PublicIdentity? {
+        let known = try stored().contacts().filter(\.hasSession)
+        return (known.first { $0.id == stadeID } ?? known.first { $0.identity.signing == signingKey })?.identity
+    }
+
+    public func admitsNewContact(stadeID: String) throws -> Bool {
+        let storage = try stored()
+        if let known = try storage.contact(stadeID), !known.hasSession { return true }
+        return try storage.settings.invitationsOpenUntil > now()
+    }
+}
