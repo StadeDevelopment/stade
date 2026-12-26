@@ -197,7 +197,8 @@ public actor StadeSession {
         var snapshot = SessionSnapshot()
         snapshot.identity = IdentitySummary(
             stadeID: storage.owner.id, nickname: storage.owner.nickname,
-            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey)
+            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey),
+            signingKey: storage.owner.signing.publicKey
         )
         snapshot.settings = try storage.settings
         snapshot.hasDuressPin = vault.hasDuressPin
@@ -255,7 +256,8 @@ public actor StadeSession {
             id: contact.id, nickname: contact.nickname, isVerified: contact.isVerified, hasSession: contact.hasConfirmedSession,
             isConnected: hasConfirmedLink(to: id), addressCount: contact.addresses.count,
             localAddress: contact.addresses.last(where: AddressSharing.isLocal).flatMap(LocalAddress.init),
-            safetyNumber: try Fingerprint.safetyNumber(storage.owner.signing.publicKey, contact.identity.signing)
+            safetyNumber: try Fingerprint.safetyNumber(storage.owner.signing.publicKey, contact.identity.signing),
+            signingKey: contact.identity.signing
         )
     }
 
@@ -480,7 +482,7 @@ public actor StadeSession {
                 let text = content.kind == .text ? content.content : content.caption
                 return MessagePreview(kind: content.kind, text: String(text.prefix(Self.previewLength)), isOutgoing: $0.isOutgoing)
             },
-            lastActivity: last?.timestamp ?? contact.createdAt
+            lastActivity: last?.timestamp ?? contact.createdAt, signingKey: contact.identity.signing
         )
     }
 

@@ -15,7 +15,7 @@ struct RootView: View {
             if isCaptured { captureCover }
         }
         .tint(palette.primary.color)
-        .font(StadeFont.body)
+        .typography(.bodyMedium)
         .foregroundStyle(palette.onBackground.color)
         .sensoryFeedback(.success, trigger: model.copies)
         .sensoryFeedback(trigger: model.stage) { _, stage in stage == .unlocked ? .success : nil }
@@ -55,7 +55,7 @@ struct ProblemScreen: View {
         VStack {
             StadeEmptyState(systemImage: "exclamationmark.lock.fill", title: model.strings(title), message: model.strings(message))
             Button(model.strings(.tryAgain)) { Task { await model.open() } }
-                .buttonStyle(StadeFilledButtonStyle())
+                .buttonStyle(.action())
                 .padding(24)
             if offersReset { ResetButton(title: .resetAndWipe) }
         }
@@ -69,34 +69,88 @@ struct ResetButton: View {
     let title: TextKey
 
     var body: some View {
-        Button { confirms = true } label: { Text(model.strings(title)).tapArea() }
-            .frame(maxWidth: .infinity)
+        Button(model.strings(title)) { confirms = true }
+            .buttonStyle(.action(.text))
             .accessibilityIdentifier("reset")
-            .alert(model.strings(.resetAndWipe), isPresented: $confirms) {
-                Button(model.strings(.resetAndWipe), role: .destructive) { Task { await model.wipe() } }
-                Button(model.strings(.cancel), role: .cancel) {}
-            } message: {
-                Text(model.strings(.resetBody))
-            }
+            .confirmation(
+                model.strings(.resetTitle), message: model.strings(.resetBody), symbol: "exclamationmark.triangle",
+                isPresented: $confirms, confirm: model.strings(.resetAndWipe), cancel: model.strings(.cancel)
+            ) { Task { await model.wipe() } }
     }
 }
 
 struct HomeView: View {
+    static let twoPanelWidth: CGFloat = 600
+
+    var body: some View {
+        GeometryReader { proxy in
+            if proxy.size.width >= Self.twoPanelWidth { TwoPanelLayout() } else { PhoneLayout() }
+        }
+    }
+}
+
+struct PhoneLayout: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
-        TabView(selection: $model.tab) {
-            ChatsScreen()
-                .tabItem { Label(model.strings(.tabChats), systemImage: "bubble.left.and.bubble.right.fill") }
-                .badge(model.snapshot.unread)
-                .tag(AppModel.Tab.chats)
-            AddContactScreen()
-                .tabItem { Label(model.strings(.tabAdd), systemImage: "person.badge.plus") }
-                .tag(AppModel.Tab.add)
-            SettingsScreen()
-                .tabItem { Label(model.strings(.tabSettings), systemImage: "gearshape.fill") }
-                .tag(AppModel.Tab.settings)
+        NavigationStack(path: $model.path) {
+            ZStack {
+                switch model.tab {
+                case .chats: ContactsScreen()
+                case .add: AddContactScreen()
+                }
+                VStack {
+                    Spacer()
+                    HomeActionBar()
+                }
+                .ignoresSafeArea(.keyboard)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .background { SwipeBack() }
+            .navigationDestination(for: Route.self) { route in
+                RouteScreen(route: route).toolbar(.hidden, for: .navigationBar)
+            }
+        }
+    }
+}
+
+struct RouteScreen: View {
+    @Environment(AppModel.self) private var model
+    let route: Route
+    var isPanel = false
+
+    var body: some View {
+        switch route {
+        case .chat(let id): ConversationScreen(contactID: id, isPanel: isPanel)
+        case .profile(let id): ContactScreen(contactID: id)
+        case .settings: SettingsScreen()
+        case .theme: ThemeScreen()
+        case .language: LanguageScreen()
+        case .transports: TransportsScreen()
+        case .security: SecurityScreen()
+        case .changePin: NewPinScreen(purpose: .unlock)
+        case .duressPin: NewPinScreen(purpose: .duress)
+        case .biometrics: BiometricScreen()
+        case .about: AboutScreen()
+        case .licenses: LicensesScreen()
+        }
+    }
+}
+
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = self
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
         }
     }
 }

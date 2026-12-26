@@ -68,21 +68,33 @@ final class WideLayoutTests: XCTestCase {
         for (name, width, height) in [("landscape", 1194.0, 834.0), ("portrait", 834.0, 1194.0)] {
             model.tab = .chats
             model.chatPath = []
-            let split = try XCTUnwrap(try show(width: width, height: height, .regular).compactMap { $0 as? UISplitViewController }.first)
-            XCTAssertFalse(split.isCollapsed)
+            XCTAssertFalse(isStacked(try show(width: width, height: height, .regular)))
             capture(name + "-chats")
             model.chatPath = [id]
             settle()
             capture(name + "-conversation")
-            XCTAssertFalse(split.isCollapsed)
-            for (tab, title) in [(AppModel.Tab.add, "identity"), (.settings, "settings")] {
-                model.tab = tab
+            XCTAssertFalse(isStacked(controllers(from: try XCTUnwrap(window.rootViewController))))
+            for (route, title) in [(Route.settings, "settings"), (.security, "security"), (.profile(id), "contact")] {
+                model.show(route)
                 settle()
                 capture(name + "-" + title)
             }
+            model.show(nil)
+            model.tab = .add
+            settle()
+            capture(name + "-add")
             window.isHidden = true
         }
     }
+
+    func testTheOriginalWidthDecidesBetweenOneAndTwoPanels() throws {
+        for (width, stacked) in [(402.0, true), (599.0, true), (600.0, false), (744.0, false), (1024.0, false)] {
+            XCTAssertEqual(isStacked(try show(width: width, height: 900, width < 700 ? .compact : .regular)), stacked, "\(width)")
+            window.isHidden = true
+        }
+    }
+
+    private func isStacked(_ controllers: [UIViewController]) -> Bool { controllers.contains { $0 is UINavigationController } }
 
     func testTheOpenConversationSurvivesANarrowWindow() throws {
         let id = try XCTUnwrap(model.snapshot.chats.first?.id)

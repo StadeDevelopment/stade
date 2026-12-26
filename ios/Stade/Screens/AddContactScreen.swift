@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import StadeKit
 import StadeUI
 import SwiftUI
@@ -8,130 +7,218 @@ extension UTType {
     static let stadeInvitation = UTType(exportedAs: "dev.stade.invitation")
 }
 
-struct SharedInvitation: Transferable {
-    let code: String
+private struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
 
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .stadeInvitation) { Data($0.code.utf8) }
-            .suggestedFileName("invite." + InvitationFile.fileExtension)
+private struct ShareSheet: UIViewControllerRepresentable {
+    let file: URL
+    let onFinish: (Bool) -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
+        return controller
     }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 struct AddContactScreen: View {
     private struct Notice: Equatable {
         let text: String
-        let isError: Bool
+        var isError = false
+        var stays = false
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(\.stadePalette) private var palette
     @State private var invitation = ""
     @State private var code = ""
     @State private var alias = ""
     @State private var notice: Notice?
     @State private var working = false
     @State private var importsFile = false
+    @State private var shared: SharedFile?
+    var isEmbedded = false
 
     var body: some View {
-        NavigationStack {
-            Screen {
-                if let identity = model.snapshot.identity { own(identity) }
-                accept
+        VStack(spacing: 0) {
+            if isEmbedded {
+                TopBar(tone: palette.surfaceContainerHighest) { BarTitle(text: model.strings(.addContact), style: .titleMedium) } actions: { EmptyView() }
+            } else {
+                HStack {
+                    IdentityHeader()
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 64)
+                .background(palette.surfaceContainerHighest.color, ignoresSafeAreaEdges: .top)
             }
-            .navigationTitle(model.strings(.tabAdd))
+            ScrollView {
+                VStack(spacing: 12) {
+                    step(1, .step1Title) { share }
+                    step(2, .step2Title) { accept }
+                }
+                .padding(16)
+                .padding(.bottom, isEmbedded ? 0 : HomeActionBar.clearance)
+            }
+            .scrollDismissesKeyboard(.immediately)
         }
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .task(id: model.ownAddresses) { invitation = await model.makeInvitation() }
+        .task(id: notice) {
+            guard let notice, !notice.stays, (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+            self.notice = nil
+        }
         .onChange(of: model.pendingInvitation, initial: true) { takePending() }
         .fileImporter(isPresented: $importsFile, allowedContentTypes: [.stadeInvitation]) { result in
             if case .success(let url) = result { model.receive(url) }
         }
+        .sheet(item: $shared, onDismiss: { model.forgetBackups() }) { file in
+            ShareSheet(file: file.url) { completed in
+                shared = nil
+                if completed { Task { if await !openWindow() { notice = Notice(text: model.strings(.inviteWindowOpenFailed), isError: true) } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 
-    @ViewBuilder private func own(_ identity: IdentitySummary) -> some View {
-        StadeSectionLabel(model.strings(.myIdentity))
-        VStack(spacing: 12) {
-            StadeIDCode(stadeID: identity.stadeID, label: model.strings(.qrLabel))
-            Text(identity.nickname).font(StadeFont.titleLarge)
-            Text(identity.stadeID)
-                .font(.body.monospaced().weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.4)
-                .accessibilityIdentifier("ownStadeID")
-            Text(model.strings(.qrCaption)).font(StadeFont.bodySmall).quiet().multilineTextAlignment(.center)
+    private func step(_ number: Int, _ title: TextKey, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Text("\(number)")
+                    .typography(.labelLarge, weight: .semibold)
+                    .foregroundStyle(palette.onPrimaryContainer.color)
+                    .frame(width: 28, height: 28)
+                    .background(palette.primaryContainer.color, in: Circle())
+                    .accessibilityHidden(true)
+                Text(model.strings(title)).typography(.titleSmall).accessibilityAddTraits(.isHeader)
+            }
+            .padding(.bottom, 12)
+            content()
         }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: StadeRadius.large))
-        RowButton(title: model.strings(.copyStadeID), systemImage: "number", position: .top, identifier: "copyStadeID") {
-            model.copy(identity.stadeID)
-        } trailing: { EmptyView() }
-        StadeRow(title: model.strings(.fingerprint), subtitle: identity.fingerprint, systemImage: "key.fill", position: .bottom)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 20))
+    }
 
-        StadeSectionLabel(model.strings(.inviteCodeTitle))
-        RowButton(title: model.strings(.copyInvite), systemImage: "doc.on.doc", position: .top, identifier: "copyInvite") {
-            model.copy(invitation)
-        } trailing: { EmptyView() }
-        .disabled(invitation.isEmpty)
-        ShareLink(item: SharedInvitation(code: invitation), preview: SharePreview(model.strings(.inviteCodeTitle))) {
-            StadeRow(title: model.strings(.shareInviteFile), systemImage: "square.and.arrow.up", position: .bottom)
-        }
-        .buttonStyle(StadePressStyle())
-        .disabled(invitation.isEmpty)
-        .accessibilityIdentifier("shareInvite")
-        VStack(alignment: .leading, spacing: 6) {
-            if !invitation.isEmpty { Text(model.strings(.inviteLongNote, invitation.utf8.count)) }
-            Text(model.strings(model.onionAddress != nil ? .inviteTorAddress : model.localAddresses.isEmpty ? .inviteNoAddress : .inviteLocalAddress))
+    private var isShareable: Bool { model.onionAddress != nil && !invitation.isEmpty }
+
+    @ViewBuilder private var share: some View {
+        quiet(.step1Body, .bodySmall)
+        if model.onionAddress == nil {
+            Text(model.strings(.inviteNotReady))
+                .typography(.labelSmall)
+                .foregroundStyle(palette.error.color)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
                 .accessibilityIdentifier("inviteAddressNote")
         }
-        .font(StadeFont.bodySmall)
-        .quiet()
-        .padding(12)
-        if model.onionAddress != nil || !model.localAddresses.isEmpty {
-            TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                let remaining = Int(Double(model.snapshot.settings.invitationsOpenUntil) / 1000 - timeline.date.timeIntervalSince1970)
-                ToggleRow(
-                    title: model.strings(.inviteWindow),
-                    subtitle: remaining > 0
-                        ? model.strings(.inviteWindowOpen, model.strings.remaining(remaining)) : model.strings(.inviteWindowClosed),
-                    systemImage: "door.left.hand.open",
-                    isOn: Binding { remaining > 0 } set: { open in
-                        Task { await model.perform { open ? try await $0.openInvitationWindow() : try await $0.closeInvitationWindow() } }
-                    },
-                    identifier: "inviteWindow"
-                )
+        Button(model.strings(.shareInviteFile)) {
+            Task { shared = await model.shareInvitation(invitation).map(SharedFile.init) }
+        }
+        .buttonStyle(.action(.tonal, radius: 16, fills: true))
+        .disabled(!isShareable)
+        .padding(.top, 12)
+        .accessibilityIdentifier("shareInvite")
+        Button(action: copy) { Label(model.strings(.copyInvite, invitation.count), systemImage: "doc.on.doc.fill") }
+            .buttonStyle(.action(.tonal, radius: 16, fills: true))
+            .disabled(!isShareable)
+            .padding(.vertical, 8)
+            .accessibilityIdentifier("copyInvite")
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            window(Int(Double(model.snapshot.settings.invitationsOpenUntil) / 1000 - timeline.date.timeIntervalSince1970))
+        }
+    }
+
+    @ViewBuilder private func window(_ remaining: Int) -> some View {
+        if remaining > 0 {
+            HStack(spacing: 8) {
+                Text(model.strings(.inviteWindowOpen, remaining / 3600, remaining % 3600 / 60))
+                    .typography(.labelSmall)
+                    .foregroundStyle(palette.primary.color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("inviteWindow")
+                Button(model.strings(.inviteWindowClose), action: closeWindow)
+                    .buttonStyle(.action(.text))
+                    .accessibilityIdentifier("closeInviteWindow")
             }
+        } else {
+            quiet(.inviteWindowClosed, .labelSmall).accessibilityIdentifier("inviteWindow")
         }
     }
 
     @ViewBuilder private var accept: some View {
-        StadeSectionLabel(model.strings(.addContact))
-        VStack(alignment: .leading, spacing: 12) {
-            FieldText(title: model.strings(.pasteInvite), text: $code, identifier: "inviteCode", capitalization: .characters)
-            FieldText(title: model.strings(.contactName), text: $alias, identifier: "contactAlias", capitalization: .words)
-            Text(model.strings(.contactNameHint)).font(StadeFont.bodySmall).quiet()
-            if let notice {
-                if notice.isError {
-                    ErrorText(text: notice.text)
-                } else {
-                    Label(notice.text, systemImage: "checkmark.circle.fill").accessibilityIdentifier("notice")
+        OutlinedField(
+            title: model.strings(.inviteCodeTitle), placeholder: "STADE2-…", text: $code, identifier: "inviteCode",
+            height: 120, isMultiline: true, capitalization: .characters
+        ) {
+            PasteButton(payloadType: String.self) { values in
+                let pasted = values.first ?? ""
+                Task { @MainActor in
+                    code = pasted
+                    notice = nil
                 }
             }
-            HStack {
-                PasteButton(payloadType: String.self) { values in
-                    let pasted = values.first ?? ""
-                    Task { @MainActor in
-                        code = pasted
-                        notice = nil
-                    }
-                }
-                .buttonBorderShape(.capsule)
-                Spacer()
-                Button { importsFile = true } label: { Label(model.strings(.importInviteFile), systemImage: "folder").tapArea() }
-                    .accessibilityIdentifier("importInvite")
+            .labelStyle(.iconOnly)
+            .buttonBorderShape(.circle)
+            .tint(palette.primary.color)
+            .padding(.top, 8)
+        }
+        Text(model.strings(.inviteCharacters, code.count { $0.isASCII && ($0.isLetter || $0.isNumber) }))
+            .typography(.bodySmall)
+            .foregroundStyle(palette.onSurfaceVariant.color)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+        quiet(.inviteImportHint, .labelSmall).padding(.top, 4)
+        Button { importsFile = true } label: { Label(model.strings(.importInviteFile), systemImage: "folder.fill") }
+            .buttonStyle(.action(.tonal, radius: 16, fills: true))
+            .padding(.vertical, 8)
+            .accessibilityIdentifier("importInvite")
+        OutlinedField(title: model.strings(.contactName), text: $alias, identifier: "contactAlias", capitalization: .words)
+        Button(model.strings(.acceptInvite), action: submit)
+            .buttonStyle(.action(.tonal, radius: 16, fills: true))
+            .disabled(working || code.allSatisfy(\.isWhitespace) || alias.allSatisfy(\.isWhitespace))
+            .padding(.top, 12)
+            .accessibilityIdentifier("acceptInvite")
+        if let notice {
+            Text(notice.text)
+                .typography(.labelMedium)
+                .foregroundStyle(palette.primary.color)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+                .accessibilityLabel(notice.text.replacingOccurrences(of: "✓ ", with: ""))
+                .accessibilityIdentifier(notice.isError ? "error" : "notice")
+        }
+    }
+
+    private func quiet(_ key: TextKey, _ style: TypeStyle) -> some View {
+        Text(model.strings(key))
+            .typography(style)
+            .foregroundStyle(palette.onSurfaceVariant.color)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func openWindow() async -> Bool { await model.perform { try await $0.openInvitationWindow() } != nil }
+
+    private func copy() {
+        Task {
+            guard await openWindow() else {
+                notice = Notice(text: model.strings(.inviteWindowOpenFailed), isError: true)
+                return
             }
-            Button(model.strings(.acceptInvite), action: submit)
-                .buttonStyle(StadeFilledButtonStyle())
-                .disabled(working || code.allSatisfy(\.isWhitespace))
-                .accessibilityIdentifier("acceptInvite")
+            model.copy(invitation)
+            notice = Notice(text: model.strings(.inviteCopied, invitation.count))
+        }
+    }
+
+    private func closeWindow() {
+        Task {
+            let closed = await model.perform { try await $0.closeInvitationWindow() } != nil
+            notice = Notice(text: model.strings(closed ? .inviteWindowClosedNow : .inviteWindowCloseFailed), isError: !closed)
         }
     }
 
@@ -139,7 +226,7 @@ struct AddContactScreen: View {
         switch model.takePendingInvitation() {
         case .code(let text):
             code = text
-            notice = Notice(text: model.strings(.inviteOpened), isError: false)
+            notice = Notice(text: model.strings(.inviteOpened), stays: true)
         case .invalid: notice = Notice(text: model.strings(.inviteBadFile), isError: true)
         case nil: break
         }
@@ -148,13 +235,14 @@ struct AddContactScreen: View {
     private func submit() {
         guard !working else { return }
         working = true
+        let entered = code.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
-            let result = await model.accept(code, alias: alias)
+            let result = await model.accept(entered, alias: alias)
             working = false
             switch result {
             case .added(let name): finish(model.strings(.inviteAccepted, name))
             case .updated(let name): finish(model.strings(.inviteUpdated, name))
-            case .refused(let failure): notice = Notice(text: model.strings(text(for: failure)), isError: true)
+            case .refused(let failure): notice = Notice(text: text(for: failure, entered), isError: true)
             case .differentKeys: notice = Notice(text: model.strings(.inviteDifferentKeys), isError: true)
             case .failed: notice = Notice(text: model.strings(.operationFailed), isError: true)
             }
@@ -164,47 +252,19 @@ struct AddContactScreen: View {
     private func finish(_ text: String) {
         code = ""
         alias = ""
-        notice = Notice(text: text, isError: false)
+        notice = Notice(text: text, stays: true)
     }
 
-    private func text(for failure: AcceptFailure) -> TextKey {
-        guard case .invalid(let reason) = failure else { return .inviteOwn }
+    private func text(for failure: AcceptFailure, _ entered: String) -> String {
+        guard case .invalid(let reason) = failure else { return model.strings(.inviteOwn) }
         return switch reason {
-        case .missingPrefix: .inviteMissingPrefix
-        case .stadeIDInstead: .inviteIsStadeID
-        case .tooShort: .inviteIncomplete
-        case .badVersion: .inviteBadVersion
-        case .badMagic, .badNickname, .badAddresses: .inviteDamaged
-        case .classicalSignature, .postQuantumSignature: .inviteBadSignature
-        case .trailingBytes: .inviteTooLong
+        case .missingPrefix: model.strings(.inviteMissingPrefix, String(entered.prefix(8)))
+        case .stadeIDInstead: model.strings(.inviteIsStadeID)
+        case .tooShort: model.strings(.inviteIncomplete)
+        case .badVersion: model.strings(.inviteBadVersion)
+        case .badMagic, .badNickname, .badAddresses: model.strings(.inviteDamaged)
+        case .classicalSignature, .postQuantumSignature: model.strings(.inviteBadSignature)
+        case .trailingBytes: model.strings(.inviteTooLong)
         }
-    }
-}
-
-struct StadeIDCode: View {
-    @State private var image: UIImage?
-    let stadeID: String
-    let label: String
-
-    var body: some View {
-        ZStack {
-            Color.white
-            if let image { Image(uiImage: image).interpolation(.none).resizable().scaledToFit().padding(12) }
-        }
-        .frame(width: 180, height: 180)
-        .clipShape(RoundedRectangle(cornerRadius: StadeRadius.medium))
-        .accessibilityElement()
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(.isImage)
-        .accessibilityIdentifier("identityCode")
-        .task(id: stadeID) { image = Self.render(stadeID) }
-    }
-
-    static func render(_ text: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage, let rendered = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return UIImage(cgImage: rendered)
     }
 }
