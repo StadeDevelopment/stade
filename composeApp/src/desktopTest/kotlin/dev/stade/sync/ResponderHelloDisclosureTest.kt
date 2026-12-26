@@ -80,8 +80,12 @@ internal fun syntheticIdentity(name: String): LocalIdentity {
     )
 }
 
-internal class HelloNode(name: String, val identity: LocalIdentity = syntheticIdentity(name)) {
-    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+internal class HelloNode(
+    name: String,
+    val identity: LocalIdentity = syntheticIdentity(name),
+    existing: JdbcSqliteDriver? = null
+) {
+    val driver = existing ?: JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     val db: StadeDb
     val contacts: ContactManager
     val messages: MessageManager
@@ -90,7 +94,7 @@ internal class HelloNode(name: String, val identity: LocalIdentity = syntheticId
     val events = Collections.synchronizedList(mutableListOf<SyncEngine.SyncEvent>())
 
     init {
-        StadeDb.Schema.create(driver)
+        if (existing == null) StadeDb.Schema.create(driver)
         db = StadeDb(driver)
         contacts = ContactManager(db, helloCrypto)
         messages = MessageManager(db, helloCrypto)
@@ -100,7 +104,7 @@ internal class HelloNode(name: String, val identity: LocalIdentity = syntheticId
             Outbox(db, helloCrypto), HandshakeService(helloCrypto, helloPq), VanishManager(db, messages),
             stadiumManager = stadiums
         )
-        db.stadeDbQueries.insertIdentity(
+        if (existing == null) db.stadeDbQueries.insertIdentity(
             identity.id, identity.nickname, identity.publicSigningKey, identity.privateSigningKey,
             identity.publicHandshakeKey, identity.privateHandshakeKey,
             identity.publicMlKemKey, identity.privateMlKemKey,

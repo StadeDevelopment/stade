@@ -359,6 +359,15 @@ class ReceiveCommitAtomicityTest {
         interruptedDelivery("INSERT INTO Message") { CancellationException("receiver cancelled") }
 
     @Test
+    fun aMessageOnAFirstLinkArrivesEvenWhenEveryAckIsLost() = runBlocking {
+        bobDropsAcks = true
+        val first = connect()
+        send("synthetic message")
+        assertTrue(waitUntil { bob.incoming(alice).isNotEmpty() }, "a lost ACK must not hold messages back on a working link")
+        disconnect(first)
+    }
+
+    @Test
     fun aLostAckLeadsToOneStoredCopyAfterTheRetry() = runBlocking {
         val first = connect()
         bobDropsAcks = true
