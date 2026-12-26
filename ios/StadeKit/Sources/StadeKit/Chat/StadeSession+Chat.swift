@@ -70,10 +70,8 @@ extension StadeSession {
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
         return try storage.stars().compactMap { star in
-            guard star.scope == .direct, let contact = try storage.contact(star.chatID),
-                  let message = try storage.message(star.messageID, with: star.chatID)
-            else { return nil }
-            return StarredMessage(reference: star, nickname: contact.nickname, message: message)
+            guard let (name, message) = try storage.starred(star) else { return nil }
+            return StarredMessage(reference: star, nickname: name, message: message)
         }
     }
 
@@ -120,11 +118,22 @@ extension StadeSession {
         guard !wanted.isEmpty else { return [] }
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
-        let found = try storage.directContacts().flatMap { contact in
-            try storage.messages(with: contact.id).filter { Self.matches($0, wanted, .all) }
-                .map { MessageMatch(message: $0, nickname: contact.nickname) }
+        func matches(_ scope: StarScope, _ id: String, _ name: String, _ messages: [FoundMessage]) -> [MessageMatch] {
+            messages.filter { Self.matches($0.content, wanted, .all) }
+                .map { MessageMatch(scope: scope, chatID: id, nickname: name, message: $0) }
         }
-        return Array(found.sorted { $0.message.timestamp > $1.message.timestamp }.prefix(Self.globalSearchLimit))
+        let direct = try storage.directContacts().flatMap { contact in
+            try matches(.direct, contact.id, contact.nickname, storage.messages(with: contact.id).map(FoundMessage.init))
+        }
+        let groups = try storage.groups().flatMap { group in
+            try matches(.group, group.id, group.name, storage.groupMessages(in: group.id).map(FoundMessage.init))
+        }
+        let stadiums = try storage.stadiums().flatMap { stadium in
+            try matches(.stadium, stadium.id, stadium.name, storage.stadiumMessages(in: stadium.id).map(FoundMessage.init))
+        }
+        return Array(
+            (direct + groups + stadiums).sorted { $0.message.timestamp > $1.message.timestamp }.prefix(Self.globalSearchLimit)
+        )
     }
 
     public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil) throws {
@@ -215,5 +224,29 @@ extension StadeSession {
     private func edit(_ chat: String, _ body: (inout ChatRecord) -> Void) throws {
         try stored().change(chat: chat, body)
         changeFeed.yield()
+    }
+}
+
+extension FoundMessage {
+    init(_ message: ChatMessage) { self.init(id: message.id, body: message.body, timestamp: message.timestamp) }
+    init(_ message: GroupMessageRecord) { self.init(id: message.id, body: message.body, timestamp: message.timestamp) }
+    init(_ message: StadiumMessageRecord) { self.init(id: message.id, body: message.body, timestamp: message.timestamp) }
+}
+
+extension SessionStorage {
+    fileprivate func starred(_ star: StarredReference) throws -> (String, FoundMessage)? {
+        switch star.scope {
+        case .direct:
+            guard let contact = try contact(star.chatID), let message = try message(star.messageID, with: star.chatID) else { return nil }
+            return (contact.nickname, FoundMessage(message))
+        case .group:
+            guard let group = try group(star.chatID), let message = try groupMessage(star.messageID), message.groupID == group.id
+            else { return nil }
+            return (group.name, FoundMessage(message))
+        case .stadium:
+            guard let stadium = try stadium(star.chatID), let message = try stadiumMessage(star.messageID, in: stadium.id)
+            else { return nil }
+            return (stadium.name, FoundMessage(message))
+        }
     }
 }

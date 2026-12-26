@@ -94,55 +94,104 @@ private struct ModalCard<Content: View>: View {
 private struct ContactPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
     @State private var query = ""
+    @State private var showsArchive = false
     @State private var deleting: ChatSummary?
     let onCreate: (HomeCreation) -> Void
 
+    private var isEmpty: Bool { model.snapshot.chats.isEmpty && model.snapshot.rooms.isEmpty }
+    private var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
+
     var body: some View {
-        let chats = model.snapshot.chats.matching(query)
+        let chats = model.listed(archived: showsArchive, matching: query)
         VStack(spacing: 0) {
-            HStack {
-                Text("Stade").typography(.titleMedium).accessibilityAddTraits(.isHeader)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 64)
-            if !model.snapshot.chats.isEmpty { searchField }
+            header
+            if !isEmpty { searchField }
             TorCard().padding(.horizontal, -8)
             ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(chats) { chat in
-                        PanelRow(chat: chat, isSelected: model.path.contains { $0.conversation == chat.id }) {
-                            model.show(.chat(chat.id))
-                        }
-                        .contextMenu {
-                            Button {
-                                model.show(.chat(chat.id))
-                                model.open(.profile(chat.id))
-                            } label: {
-                                Label { Text(model.strings(.viewProfile)) } icon: { Icon(.person, size: 18) }
-                            }
-                            Divider()
-                            Button(role: .destructive) { deleting = chat } label: {
-                                Label { Text(model.strings(.deleteContact)) } icon: { Icon(.delete, size: 18) }
-                            }
+                LazyVStack(spacing: 0) {
+                    if showsArchive, !isSearching {
+                        ArchiveNotice()
+                        if chats.isEmpty {
+                            Text(strings(.noArchivedChats))
+                                .typography(.bodyMedium)
+                                .foregroundStyle(palette.onSurfaceVariant.color)
+                                .multilineTextAlignment(.center)
+                                .padding(24)
                         }
                     }
-                    if chats.isEmpty, !query.isEmpty {
-                        Text(model.strings(.noSearchResults))
-                            .typography(.bodyMedium)
-                            .foregroundStyle(palette.onSurfaceVariant.color)
-                            .padding(24)
-                    }
+                    ForEach(chats) { row($0) }
+                    MessageMatches(query: query, hasChats: !chats.isEmpty, isPanel: true)
                 }
                 .padding(.bottom, 78)
             }
             .scrollDismissesKeyboard(.interactively)
-            .overlay { if model.snapshot.chats.isEmpty { empty } }
+            .overlay { if isEmpty, !showsArchive { empty } }
         }
         .overlay(alignment: .bottom) { UserBar(onCreate: onCreate).ignoresSafeArea(.keyboard) }
         .background(palette.surfaceContainerLow.color, ignoresSafeAreaEdges: .all)
         .contactActions(selected: .constant(nil), deleting: $deleting)
+    }
+
+    private var header: some View {
+        HStack(spacing: 0) {
+            if showsArchive {
+                Button { showsArchive = false } label: { Icon(.arrowBack, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                    .buttonStyle(StadePressStyle())
+                    .accessibilityLabel(strings(.back))
+                    .accessibilityIdentifier("closeArchive")
+            }
+            Text(showsArchive ? strings(.archivedChatsTitle) : "Stade")
+                .typography(.titleMedium)
+                .lineLimit(1)
+                .padding(.leading, showsArchive ? 4 : 16)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if !showsArchive {
+                Button { showsArchive = true } label: {
+                    Icon(.archive, size: 24)
+                        .foregroundStyle(palette.onSurfaceVariant.color)
+                        .frame(width: 48, height: 48)
+                        .overlay(alignment: .bottomLeading) { CountBadge(count: model.archivedUnread).offset(x: 3, y: -3) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(StadePressStyle())
+                .accessibilityLabel(strings(.archivedChatsTitle))
+                .accessibilityIdentifier("openArchive")
+            }
+        }
+        .padding(.trailing, 4)
+        .frame(minHeight: 64)
+    }
+
+    @ViewBuilder private func row(_ chat: HomeChat) -> some View {
+        let isSelected = model.path.contains { $0.conversation == chat.id }
+        switch chat {
+        case .contact(let contact):
+            PanelRow(chat: contact, isSelected: isSelected) { model.show(chat.route) }.contextMenu { menu(contact) }
+        case .room(let room):
+            RoomRow(room: room, attributes: model.attributes[room.id] ?? ChatAttributes(), isSelected: isSelected, isPanel: true) {
+                model.show(chat.route)
+            }
+        }
+    }
+
+    @ViewBuilder private func menu(_ chat: ChatSummary) -> some View {
+        ForEach(ContactAction.all(for: chat, model)) { action in
+            Button { Task { await action.run() } } label: { Label { Text(strings(action.title)) } icon: { Icon(action.icon, size: 18) } }
+        }
+        Divider()
+        Button {
+            model.show(.chat(chat.id))
+            model.open(.profile(chat.id))
+        } label: {
+            Label { Text(strings(.viewProfileAction)) } icon: { Icon(.person, size: 18) }
+        }
+        Divider()
+        Button(role: .destructive) { deleting = chat } label: {
+            Label { Text(strings(.deleteContact)) } icon: { Icon(.delete, size: 18) }
+        }
     }
 
     private var searchField: some View {
@@ -193,18 +242,18 @@ private struct PanelRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Capsule().fill(isSelected ? palette.primary.color : .clear).frame(width: 3, height: 36).padding(.trailing, 8)
-            Avatar(name: chat.nickname, key: chat.signingKey, size: 44)
+            Avatar(name: chat.nickname, key: chat.signingKey, size: 44, picture: model.attributes[chat.id]?.avatar)
                 .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(presence: chat.presence, size: 11, ring: palette.surfaceContainerLow.color)
+                    ProfileStatusDot(status: model.presence(of: chat), size: 11, ring: palette.surfaceContainerLow)
                 }
                 .padding(.trailing, 12)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(chat.nickname).typography(.bodyLarge, weight: .semibold)
-                    if chat.isVerified { VerifiedMark(size: 16) }
+                    ChatMarks(chat: chat)
                 }
                 HStack(spacing: 6) {
-                    Text(model.preview(of: chat)).typography(.bodySmall).frame(maxWidth: .infinity, alignment: .leading)
+                    ChatPreviewText(chat: chat).frame(maxWidth: .infinity, alignment: .leading)
                     if chat.preview != nil { Text(model.time(of: chat.lastActivity)).typography(.labelSmall).layoutPriority(1) }
                 }
                 .foregroundStyle(palette.onSurfaceVariant.color)
@@ -232,12 +281,18 @@ private struct PanelRow: View {
 private struct UserBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
+    @Environment(\.openMyProfile) private var openMyProfile
     let onCreate: (HomeCreation) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             if let identity = model.snapshot.identity {
-                Avatar(name: identity.nickname, key: identity.signingKey, size: 38).padding(.trailing, 10)
+                Button { openMyProfile?() } label: { MyAvatar(identity: identity, ring: palette.surfaceContainerHigh).frame(minWidth: 44, minHeight: 44) }
+                    .buttonStyle(StadePressStyle())
+                    .accessibilityLabel(strings(.profileOpenAction))
+                    .accessibilityIdentifier("openProfile")
+                    .padding(.trailing, 7)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(identity.nickname).typography(.titleMedium).lineLimit(1)
                     OnionIndicator(size: 14)
@@ -247,7 +302,7 @@ private struct UserBar: View {
             CreateButton(size: 38, icon: 22, isSelected: false, onChoose: onCreate)
             SettingsGear(isPill: false)
         }
-        .padding(.leading, 8)
+        .padding(.leading, 5)
         .padding(.trailing, 6)
         .frame(height: 54)
         .background(palette.surfaceContainerHigh.color, in: Capsule())

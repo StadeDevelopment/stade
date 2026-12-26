@@ -304,6 +304,7 @@ extension StadeSession {
             ))
             stadium.count = max(count, 0)
             try storage.save(stadium)
+            try unarchiveIfWanted(id, in: storage)
             announce(.stadiumMessage(id: id))
         case .leave(let id):
             guard let stadium = try owned(id) else { return }
