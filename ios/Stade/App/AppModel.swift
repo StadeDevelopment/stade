@@ -87,6 +87,7 @@ final class AppModel {
     private(set) var pendingInvitation: PendingInvitation?
     var showsFailure = false
     var tab = HomeDestination.chats
+    private(set) var creation = HomeCreation.contact
     var path = [Route]() {
         didSet { if path.last?.conversation != oldValue.last?.conversation { events.send(.opened(path.last?.conversation)) } }
     }
@@ -170,8 +171,9 @@ final class AppModel {
 
     func create(_ creation: HomeCreation) {
         guard isUnlocked else { return }
-        guard let route = creation.route else { return tab = .add }
-        open(route)
+        self.creation = creation
+        path = []
+        tab = .add
     }
 
     func back() { if !path.isEmpty { path.removeLast() } }
@@ -401,6 +403,7 @@ final class AppModel {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         pendingInvitation = InvitationFile.read(url).map(PendingInvitation.code) ?? .invalid
         path = []
+        creation = .contact
         tab = .add
     }
 
@@ -684,6 +687,7 @@ final class AppModel {
     private func clearVisibleData() {
         snapshot = SessionSnapshot()
         path = []
+        creation = .contact
         tab = pendingInvitation == nil ? .chats : .add
         showsFailure = false
         backups.clear()

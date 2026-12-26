@@ -34,6 +34,8 @@ final class StadeDriver {
         enterPin()
         XCTAssertTrue(title("Confirm PIN", "Şifreyi doğrula").waitForExistence(timeout: 5))
         confirmPin()
+        XCTAssertTrue(app.buttons["skipOfficialStadium"].waitForExistence(timeout: 30))
+        app.buttons["skipOfficialStadium"].tap()
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 30))
     }
 

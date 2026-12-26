@@ -18,6 +18,8 @@ extension StadeSession {
         return try storage.stadium(id).map { try summary(of: $0, in: storage) }
     }
 
+    public func subscribers(ofStadium id: String) throws -> Set<String> { Set(try stored().subscribers(of: id)) }
+
     public func stadiumMessages(_ id: String) throws -> [StadiumMessage] {
         try stored().stadiumMessages(in: id).map {
             StadiumMessage(id: $0.id, stadiumID: id, isOutgoing: $0.isOutgoing, timestamp: $0.timestamp, content: MessageBody($0.body))
@@ -186,7 +188,7 @@ extension StadeSession {
             isMuted: stadium.isMuted, isOfficial: officialRoom?.creatorID == stadium.creatorID,
             subscriberCount: stadium.isOwner ? Int64(try storage.subscribers(of: stadium.id).count) : stadium.count,
             about: stadium.about, preview: last.map { roomPreview($0.body, isOutgoing: $0.isOutgoing) },
-            lastActivity: last?.timestamp ?? stadium.createdAt
+            lastActivity: last?.timestamp ?? stadium.createdAt, createdAt: stadium.createdAt
         )
     }
 

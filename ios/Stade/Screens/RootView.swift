@@ -30,7 +30,7 @@ struct RootView: View {
         case .loading: ProgressView().accessibilityLabel(model.strings(.loading))
         case .onboarding: OnboardingScreen()
         case .locked: LockScreen()
-        case .unlocked: HomeView()
+        case .unlocked: HomeView().officialStadiumQuestion()
         case .unreadable: ProblemScreen(title: .unreadableTitle, message: .unreadableBody, offersReset: true)
         case .unavailable: ProblemScreen(title: .storageFailedTitle, message: .storageFailedBody, offersReset: false)
         }
@@ -98,7 +98,7 @@ struct PhoneLayout: View {
             ZStack {
                 switch model.tab {
                 case .chats: ContactsScreen()
-                case .add: AddContactScreen()
+                case .add: CreationScreen(creation: model.creation)
                 case .radar: EmptyView()
                 }
                 VStack {
@@ -135,7 +135,10 @@ struct RouteScreen: View {
         case .biometrics: BiometricScreen()
         case .about: AboutScreen()
         case .licenses: LicensesScreen()
-        case .group, .stadium, .groupMembers, .stadiumInfo, .manageStadium, .createGroup, .createStadium, .joinStadium, .radar: EmptyView()
+        case .groupMembers(let id): GroupMembersScreen(groupID: id)
+        case .stadiumInfo(let id): StadiumInfoScreen(stadiumID: id)
+        case .manageStadium(let id): ManageStadiumScreen(stadiumID: id)
+        case .group, .stadium, .radar: EmptyView()
         }
     }
 }

@@ -93,6 +93,7 @@ public struct GroupMember: Equatable, Identifiable, Sendable {
     public let isCreator: Bool
     public let isContact: Bool
     public let isConnected: Bool
+    public let signingKey: Data
 }
 
 public struct GroupDetail: Equatable, Sendable {
@@ -142,6 +143,7 @@ public struct StadiumSummary: Equatable, Hashable, Identifiable, Sendable {
     public let about: String
     public let preview: MessagePreview?
     public let lastActivity: Int64
+    public let createdAt: Int64
 }
 
 public struct StadiumMessage: Equatable, Identifiable, Sendable {

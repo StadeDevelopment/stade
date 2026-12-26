@@ -12,12 +12,12 @@ private struct SharedFile: Identifiable {
     var id: URL { url }
 }
 
-private struct ShareSheet: UIViewControllerRepresentable {
-    let file: URL
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
     let onFinish: (Bool) -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
         controller.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
         return controller
     }
@@ -77,7 +77,7 @@ struct AddContactScreen: View {
             if case .success(let url) = result { model.receive(url) }
         }
         .sheet(item: $shared, onDismiss: { model.forgetBackups() }) { file in
-            ShareSheet(file: file.url) { completed in
+            ShareSheet(items: [file.url]) { completed in
                 shared = nil
                 if completed { Task { if await !openWindow() { notice = Notice(text: model.strings(.inviteWindowOpenFailed), isError: true) } } }
             }
