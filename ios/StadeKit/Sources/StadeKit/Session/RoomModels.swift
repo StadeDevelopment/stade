@@ -24,6 +24,7 @@ public enum RoomFailure: Error, Equatable, Sendable {
 public enum MediaFailure: Error, Equatable, Sendable {
     case empty
     case voiceTooShort
+    case tooLarge
 }
 
 public enum SessionEvent: Equatable, Sendable {
@@ -36,11 +37,11 @@ public enum SessionEvent: Equatable, Sendable {
     case stadiumJoined(id: String, name: String)
     case stadiumMessage(id: String)
     case stadiumDeleted(id: String, name: String)
-    case typing(contactID: String, isTyping: Bool)
 }
 
 public struct OutgoingContent: Equatable, Sendable {
     public static let minimumVoiceMilliseconds = 1000
+    public static let maximumBytes = 1800 * 1024
 
     let body: String
 
@@ -56,25 +57,16 @@ public struct OutgoingContent: Equatable, Sendable {
 
     public static func video(_ contents: Data, caption: String = "") throws -> OutgoingContent {
         guard !contents.isEmpty else { throw MediaFailure.empty }
+        guard contents.count <= maximumBytes else { throw MediaFailure.tooLarge }
         let caption = KotlinText.trimmed(caption)
         return OutgoingContent(body: "STADE_VID_V1:" + contents.base64EncodedString() + (caption.isEmpty ? "" : "\n" + caption))
     }
 
     public static func sticker(_ contents: Data) throws -> OutgoingContent {
         guard !contents.isEmpty else { throw MediaFailure.empty }
+        guard contents.count <= maximumBytes else { throw MediaFailure.tooLarge }
         return OutgoingContent(body: "STADE_STK_V1:" + contents.base64EncodedString())
     }
-}
-
-public struct ContactProfile: Codable, Equatable, Hashable, Sendable {
-    public static let bioLimit = 200
-    public static let statusLimit = 16
-
-    public internal(set) var avatar: Data?
-    public internal(set) var bio = ""
-    public internal(set) var status = ""
-
-    public init() {}
 }
 
 public struct Reaction: Codable, Equatable, Sendable {
@@ -158,26 +150,4 @@ public struct StadiumMessage: Equatable, Identifiable, Sendable {
     public let isOutgoing: Bool
     public let timestamp: Int64
     public let content: MessageBody
-}
-
-public enum SearchCategory: Sendable {
-    case photos
-    case videos
-    case voices
-    case stickers
-}
-
-public enum RoomKind: Equatable, Hashable, Sendable {
-    case contact
-    case group
-    case stadium
-}
-
-public struct SearchHit: Equatable, Identifiable, Sendable {
-    public let id: String
-    public let roomID: String
-    public let kind: RoomKind
-    public let roomName: String
-    public let preview: MessagePreview
-    public let timestamp: Int64
 }

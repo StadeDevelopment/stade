@@ -118,14 +118,18 @@ extension StadeSession {
         try storage.records.transaction {
             try storage.removeStadium(id)
             guard let creator = try storage.contact(stadium.creatorID) else { return }
-            let messageID = try newID()
-            try queue(StadiumBody.leave(id: id).encoded, id: messageID, room: id, for: creator, in: storage)
-            if try isReleasable(creator.id, in: storage) {
-                try bidFarewell(to: creator.id, with: messageID, forgets: true, in: storage)
-            }
+            try resign(fromStadium: id, of: creator, in: storage)
         }
         flushRecipients()
         changeFeed.yield()
+    }
+
+    func resign(fromStadium id: String, of creator: ContactRecord, in storage: SessionStorage) throws {
+        let messageID = try newID()
+        try queue(StadiumBody.leave(id: id).encoded, id: messageID, room: id, for: creator, in: storage)
+        if try isReleasable(creator.id, in: storage) {
+            try bidFarewell(to: creator.id, with: messageID, forgets: true, in: storage)
+        }
     }
 
     public func refreshSubscriberCount(ofStadium id: String) async throws {
@@ -210,12 +214,12 @@ extension StadeSession {
             addresses: [], createdAt: now(), kind: .stadium
         )
         creator.addresses = AddressSharing.merged(creator.addresses, fresh: invitation.addresses)
-        creator.isReAdding = true
+        creator.isReAdding = !hasConfirmedLink(to: creator.id)
         try storage.save(creator)
         try storage.setForgotten(creator.id, false)
         try storage.setNote(NoteKey.farewell(creator.id), nil)
-        try storage.setNote(NoteKey.stadiumJoin(creator.id), encoding: room)
-        try queueOnce(StadiumBody.join(JoinRequest(id: room.id, token: room.token)).encoded, room: room.id, for: creator, in: storage)
+        try storage.setNote(NoteKey.stadiumJoin(creator.id, room.id), encoding: room)
+        try queueOnce(room.stadiumRequest, room: room.id, for: creator, in: storage)
         return PendingJoin(id: room.id, name: DisplayName.sanitize(room.name), creatorID: creator.id, isStadium: true)
     }
 
@@ -236,6 +240,7 @@ extension StadeSession {
         of stadiumID: String, _ body: StadiumBody, id: String? = nil, at time: Int64? = nil, in storage: SessionStorage
     ) throws -> (messageID: String, contacts: [ContactRecord]) {
         let messageID = try id ?? newID(), time = time ?? now()
+        try checkLength(of: body.encoded)
         let contacts = try storage.subscribers(of: stadiumID).compactMap { try storage.contact($0) }
         for contact in contacts { try queue(body.encoded, id: messageID, at: time, room: stadiumID, for: contact, in: storage) }
         return (messageID, contacts)
@@ -254,9 +259,8 @@ extension StadeSession {
                 try queueOnce(StadiumBody.countRequest(id: stadium.id).encoded, room: stadium.id, for: contact, in: storage)
             }
         }
-        if let join = try storage.stadiumJoin(from: contact.id) {
-            let request = StadiumBody.join(JoinRequest(id: join.id, token: join.token))
-            try queueOnce(request.encoded, room: join.id, for: contact, in: storage)
+        for join in try storage.stadiumJoins(from: contact.id) {
+            try queueOnce(join.stadiumRequest, room: join.id, for: contact, in: storage)
         }
     }
 
@@ -278,7 +282,7 @@ extension StadeSession {
             let welcome = StadiumBody.welcome(id: stadium.id, count: count, name: stadium.name)
             try queueAutomatically(welcome.encoded, room: stadium.id, for: contact, in: storage)
         case .welcome(let id, let count, let name):
-            let isPending = try storage.stadiumJoin(from: contact.id)?.id == id
+            let isPending = try storage.note(NoteKey.stadiumJoin(contact.id, id)) != nil
             if var stadium = try storage.stadium(id) {
                 guard !stadium.isOwner, stadium.creatorID == contact.id else { return }
                 stadium.count = max(count, 0)
@@ -290,7 +294,7 @@ extension StadeSession {
                 ))
                 announce(.stadiumJoined(id: id, name: DisplayName.sanitize(name)))
             }
-            if isPending { try storage.setNote(NoteKey.stadiumJoin(contact.id), nil) }
+            if isPending { try storage.setNote(NoteKey.stadiumJoin(contact.id, id), nil) }
         case .message(let id, let count, let text):
             guard var stadium = try followed(id), try storage.stadiumMessage(envelope.messageID, in: id) == nil else { return }
             try storage.save(StadiumMessageRecord(

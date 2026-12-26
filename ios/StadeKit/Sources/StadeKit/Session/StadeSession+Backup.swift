@@ -35,6 +35,7 @@ extension SessionStorage {
             for member in try members(of: group.id) { try append(.groupMember, member) }
             for removal in try removals(in: group.id) { try append(.groupRemoval, removal) }
             for message in try groupMessages(in: group.id) { try append(.groupMessage, message) }
+            for frame in try appliedFrames(in: group.id) { try append(.appliedFrame, BackupAppliedFrame(groupID: group.id, record: frame)) }
         }
         for stadium in try stadiums() {
             try append(.stadium, stadium)
@@ -79,9 +80,10 @@ extension SessionStorage {
                     let entry = try item.decoded(as: BackupProcessed.self)
                     guard known.contains(entry.contactID) else { throw BackupFailure.damaged }
                     try storage.restore(entry.record, from: entry.contactID)
-                case .parcel, .note, .group, .groupMember, .groupRemoval, .groupMessage, .stadium, .stadiumMember, .stadiumMessage:
+                case .parcel, .note, .group, .groupMember, .groupRemoval, .groupMessage, .appliedFrame, .stadium, .stadiumMember,
+                     .stadiumMessage:
                     try storage.restoreRoom(item, contacts: known, rooms: &rooms)
-                case .check, .identity, .session, .outgoing, .vanishing, .appliedFrame:
+                case .check, .identity, .session, .outgoing, .vanishing:
                     throw BackupFailure.damaged
                 }
             }
@@ -120,6 +122,10 @@ extension SessionStorage {
             let message = try item.decoded(as: GroupMessageRecord.self)
             try require(rooms.contains(message.groupID))
             try save(message)
+        case .appliedFrame:
+            let frame = try item.decoded(as: BackupAppliedFrame.self)
+            try require(rooms.contains(frame.groupID) && frame.record.id.hasPrefix(frame.groupID + "|"))
+            try restore(frame.record, in: frame.groupID)
         case .stadium:
             let stadium = try item.decoded(as: StadiumRecord.self)
             try require(stadium.isOwner == (stadium.creatorID == owner.id) && rooms.insert(stadium.id).inserted)
@@ -140,6 +146,11 @@ extension SessionStorage {
 
 struct BackupProcessed: Codable {
     let contactID: String
+    let record: ProcessedRecord
+}
+
+struct BackupAppliedFrame: Codable {
+    let groupID: String
     let record: ProcessedRecord
 }
 

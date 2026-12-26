@@ -305,6 +305,48 @@ struct GroupTests {
         await circle.finish()
     }
 
+    @Test func attachmentsOfTheLargestSizeArriveDirectlyAndThroughARelay() async throws {
+        let circle = try await Circle(["Hub", "Left", "Right"])
+        try await circle.befriend(0, 1)
+        try await circle.befriend(0, 2)
+        let group = try await circle.group(0, [1, 2])
+        let contents = Data((0..<OutgoingContent.maximumBytes).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try await circle[1].send(.sticker(contents), toGroup: group)
+        for index in [0, 2] {
+            #expect(try await eventually { try await circle[index].groupMessages(group).first?.content.kind == .sticker })
+            #expect(try await circle[index].groupMessages(group).first?.content.content.hasSuffix(contents.base64EncodedString()) == true)
+        }
+        #expect(throws: MediaFailure.tooLarge) { try OutgoingContent.sticker(contents + [0]) }
+        await circle.disconnectAll()
+        try await circle[0].edit { storage in
+            for var contact in try storage.contacts() {
+                contact.hasSession = false
+                try storage.save(contact)
+            }
+        }
+        try await circle[0].send(.video(contents, caption: String(repeating: "ş", count: 1000)), toGroup: group)
+        try await circle.connect(1, 0)
+        try await circle.connect(2, 0)
+        for index in [1, 2] { #expect(try await eventually { try await circle[index].groupMessages(group).contains { $0.content.kind == .video } }) }
+        try await circle[2].send("bağlantı sürüyor", toGroup: group)
+        #expect(try await eventually { try await circle.texts(1, group).contains("bağlantı sürüyor") })
+        await circle.finish()
+    }
+
+    @Test func aRepeatedDeliveryIsStoredAndCountedOnce() async throws {
+        let circle = try await Circle(["Owner", "Member"])
+        try await circle.befriend(0, 1)
+        let group = try await circle.group(0, [1])
+        await circle.disconnectAll()
+        try await circle[0].send("tek", toGroup: group)
+        let owner = circle.ids[0], member = circle.ids[1]
+        let parcel = try #require(try await circle[0].look { try $0.parcels(to: member).first { $0.body.hasSuffix("\ntek") } })
+        for id in [parcel.messageID, parcel.messageID, "another envelope"] { try await circle[1].inject(parcel.body, id: id, at: parcel.timestamp, from: owner) }
+        #expect(try await circle.texts(1, group) == ["tek"])
+        #expect(try await circle[1].snapshot().groups.first?.unread == 1)
+        await circle.finish()
+    }
+
     @Test func aCodeWorksOnceTheCreatorIsAContact() async throws {
         let circle = try await Circle(["Owner", "Guest"])
         let group = try await circle[0].createGroup(named: "Kod")
@@ -336,22 +378,6 @@ struct GroupTests {
         #expect(try await circle[0].messages(with: circle.ids[1]).isEmpty)
         _ = try await circle[0].accept(circle[1].invitation(), alias: "")
         #expect(try await circle[0].snapshot().chats.count == 1)
-        await circle.finish()
-    }
-
-    @Test func theProfileReachesContacts() async throws {
-        let circle = try await Circle(["One", "Two"])
-        try await circle[0].setAvatar(Data([1, 2, 3]))
-        try await circle[0].setProfile(bio: "kısa\nbiyografi", status: "busy!")
-        try await circle.befriend(0, 1)
-        #expect(try await eventually { try await circle[1].contact(circle.ids[0])?.profile.avatar == Data([1, 2, 3]) })
-        #expect(try await eventually { try await circle[1].contact(circle.ids[0])?.profile.status == "busy" })
-        #expect(try await circle[1].contact(circle.ids[0])?.profile.bio == "kısabiyografi")
-        try await circle[0].setAvatar(nil)
-        #expect(try await eventually { try await circle[1].contact(circle.ids[0])?.profile.avatar == nil })
-        var events = circle[1].events.makeAsyncIterator()
-        try await circle[0].setTyping(true, to: circle.ids[1])
-        #expect(await events.next() == .typing(contactID: circle.ids[0], isTyping: true))
         await circle.finish()
     }
 }

@@ -4,7 +4,6 @@ public struct IdentitySummary: Equatable, Sendable {
     public let stadeID: String
     public let nickname: String
     public let fingerprint: String
-    public var profile = ContactProfile()
 }
 
 public struct SessionSettings: Codable, Equatable, Sendable {
@@ -64,7 +63,6 @@ public struct ChatSummary: Equatable, Hashable, Identifiable, Sendable {
     public let preview: MessagePreview?
     public let lastActivity: Int64
     public var isMuted = false
-    public var profile = ContactProfile()
 }
 
 public struct MessagePreview: Equatable, Hashable, Sendable {
@@ -83,7 +81,6 @@ public struct ContactDetail: Equatable, Sendable {
     public let localAddress: LocalAddress?
     public let safetyNumber: String
     public var isMuted = false
-    public var profile = ContactProfile()
 }
 
 public struct SessionSnapshot: Equatable, Sendable {
@@ -147,7 +144,6 @@ struct ContactRecord: Codable, Equatable {
     var kind = ContactKind.direct
     var groupProtocol = 1
     var isMuted = false
-    var profile = ContactProfile()
     var isReAdding = false
 
     var hasConfirmedSession: Bool { hasSession && unconfirmedLink == nil }
@@ -168,7 +164,6 @@ extension ContactRecord {
         kind = try values.decodeIfPresent(ContactKind.self, forKey: .kind) ?? .direct
         groupProtocol = try values.decodeIfPresent(Int.self, forKey: .groupProtocol) ?? 1
         isMuted = try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
-        profile = try values.decodeIfPresent(ContactProfile.self, forKey: .profile) ?? ContactProfile()
         isReAdding = try values.decodeIfPresent(Bool.self, forKey: .isReAdding) ?? false
     }
 }

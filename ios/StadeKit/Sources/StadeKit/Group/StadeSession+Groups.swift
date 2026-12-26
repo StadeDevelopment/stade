@@ -35,9 +35,9 @@ extension StadeSession {
         guard try storage.group(join.id) == nil else { throw RoomFailure.alreadyJoined(join.id) }
         let creator = try storage.contact(join.creatorID)
         try storage.records.transaction {
-            try storage.setNote(NoteKey.groupJoin(join.creatorID), encoding: join)
+            try storage.startGroupJoin(join)
             if let creator {
-                try queueOnce(JoinRequest(id: join.id, token: join.token).encoded(GroupWire.join), room: nil, for: creator, in: storage)
+                try queueOnce(join.groupRequest, room: nil, for: creator, in: storage)
             }
         }
         flushRecipients()
@@ -228,6 +228,7 @@ extension StadeSession {
             by: storage.owner, groupID: group.id, messageID: messageID, timestamp: time,
             needsRelay: others.filter { !reachable.contains($0) }, payload: payload.encoded
         ).encoded
+        try checkLength(of: frame)
         for contact in contacts {
             let speaksFrames = contact.groupProtocol >= GroupWire.protocolVersion
             guard let body = speaksFrames ? frame : payload.legacyBody(groupID: group.id, senderID: storage.owner.id) else { continue }
@@ -413,10 +414,8 @@ extension StadeSession {
 
     private func acceptInvitation(_ code: String, from contact: ContactRecord, in storage: SessionStorage) throws {
         guard let join = RoomInvitation.group(code), StadeID.isValid(join.creatorID), join.creatorID != storage.owner.id else { return }
-        try storage.setNote(NoteKey.groupJoin(join.creatorID), encoding: join)
-        try queueAutomatically(
-            JoinRequest(id: join.id, token: join.token).encoded(GroupWire.join), room: nil, for: contact, in: storage
-        )
+        try storage.startGroupJoin(join)
+        try queueAutomatically(join.groupRequest, room: nil, for: contact, in: storage)
         announce(.groupInvited(id: join.id, name: DisplayName.sanitize(join.name)))
     }
 
@@ -446,15 +445,28 @@ extension StadeSession {
         announce(.groupJoined(id: groupID, name: DisplayName.sanitize(name)))
     }
 
+    private func resign(from groupID: String, listing members: [String], by creator: ContactRecord, in storage: SessionStorage) throws {
+        let own = storage.owner.id
+        guard try storage.note(NoteKey.cancelledJoin(creator.id, groupID)) != nil, members.contains(own) else { return }
+        let id = try newID(), time = now()
+        let frame = try GroupFrame.signed(
+            by: storage.owner, groupID: groupID, messageID: id, timestamp: time,
+            needsRelay: members.filter { $0 != own && $0 != creator.id }, payload: GroupPayload.leave.encoded
+        )
+        let speaksFrames = creator.groupProtocol >= GroupWire.protocolVersion
+        guard let body = speaksFrames ? frame.encoded : GroupPayload.leave.legacyBody(groupID: groupID, senderID: own) else { return }
+        try queueAutomatically(body, id: id, at: time, room: nil, for: creator, in: storage)
+    }
+
     private func apply(_ welcome: GroupWelcome, from contact: ContactRecord, in storage: SessionStorage) throws {
-        let isPending = try storage.groupJoin(from: contact.id)?.id == welcome.groupID
+        let isPending = try storage.note(NoteKey.groupJoin(contact.id, welcome.groupID)) != nil
         if let group = try storage.group(welcome.groupID) {
             guard group.creatorID == contact.id else { return }
         } else {
-            guard isPending else { return }
+            guard isPending else { return try resign(from: welcome.groupID, listing: welcome.memberIDs, by: contact, in: storage) }
             try enter(welcome.groupID, named: welcome.name, creatorID: contact.id, in: storage)
         }
-        if isPending { try storage.setNote(NoteKey.groupJoin(contact.id), nil) }
+        if isPending { try storage.setNote(NoteKey.groupJoin(contact.id, welcome.groupID), nil) }
         for memberID in welcome.memberIDs where StadeID.isValid(memberID) { try storage.addMember(memberID, to: welcome.groupID) }
         try storage.setIdentity(storage.owner.rosterEntry, in: welcome.groupID)
         try adoptIdentities(in: welcome.groupID, storage)
@@ -462,16 +474,17 @@ extension StadeSession {
 
     private func apply(_ roster: GroupRoster, from contact: ContactRecord, in storage: SessionStorage) throws {
         let existing = try storage.group(roster.groupID)
-        let isPending = try storage.groupJoin(from: contact.id)?.id == roster.groupID
+        let isPending = try storage.note(NoteKey.groupJoin(contact.id, roster.groupID)) != nil
         if let existing {
             guard existing.creatorID == contact.id, try storage.isMember(contact.id, of: existing.id), roster.epoch >= existing.epoch
             else { return }
-        } else if !isPending {
-            return
         }
         guard roster.isVerified(creatorID: contact.id) else { return }
+        guard existing != nil || isPending else {
+            return try resign(from: roster.groupID, listing: roster.entries.map(\.memberID), by: contact, in: storage)
+        }
         if existing == nil { try enter(roster.groupID, named: roster.name, creatorID: contact.id, in: storage) }
-        if isPending { try storage.setNote(NoteKey.groupJoin(contact.id), nil) }
+        if isPending { try storage.setNote(NoteKey.groupJoin(contact.id, roster.groupID), nil) }
         for entry in roster.entries {
             if let removal = try storage.removal(of: entry.memberID, in: roster.groupID) {
                 guard roster.epoch > removal.epoch else { continue }

@@ -211,7 +211,7 @@ public actor StadeSession {
         var snapshot = SessionSnapshot()
         snapshot.identity = IdentitySummary(
             stadeID: storage.owner.id, nickname: storage.owner.nickname,
-            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey), profile: try storage.ownProfile
+            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey)
         )
         snapshot.settings = try storage.settings
         snapshot.hasDuressPin = vault.hasDuressPin
@@ -257,7 +257,7 @@ public actor StadeSession {
             if !known.hasSession { known.identity = invitation.identity }
             let promotes = known.kind != .direct
             known.kind = .direct
-            known.isReAdding = true
+            known.isReAdding = !hasConfirmedLink(to: known.id)
             try storage.records.transaction {
                 try storage.save(known)
                 try storage.setForgotten(known.id, false)
@@ -285,7 +285,7 @@ public actor StadeSession {
             isConnected: hasConfirmedLink(to: id), addressCount: contact.addresses.count,
             localAddress: contact.addresses.last(where: AddressSharing.isLocal).flatMap(LocalAddress.init),
             safetyNumber: try Fingerprint.safetyNumber(storage.owner.signing.publicKey, contact.identity.signing),
-            isMuted: contact.isMuted, profile: contact.profile
+            isMuted: contact.isMuted
         )
     }
 
@@ -306,8 +306,7 @@ public actor StadeSession {
         let storage = try stored()
         guard let contact = try storage.contact(id) else { return }
         if try storage.isNeeded(id) { return try storage.hideContact(contact) }
-        try storage.setForgotten(id, true)
-        try storage.removeContact(id)
+        try storage.removeContact(id, forgetting: true)
         await links.removeValue(forKey: id)?.connection.close()
     }
 
@@ -421,11 +420,11 @@ public actor StadeSession {
                 links[contactID]?.lastHeard = .now
                 if record.type == .bye { break }
                 let answer = try handle(record, from: contactID)
+                flushRecipients()
                 if answer != nil || record.type == .ping || record.type == .acknowledgement {
                     if try confirmSession(with: contactID) { onConnected() }
                 }
                 if let answer { try await connection.send(answer.encoded()) }
-                flushRecipients()
             }
             if let current = links[contactID], current.id == link.id, current.awaitsConfirmation { throw ProtocolFailure.closed }
             await connection.close()
@@ -456,7 +455,7 @@ public actor StadeSession {
         return true
     }
 
-    private func hasConfirmedLink(to contactID: String) -> Bool { links[contactID].map { !$0.awaitsConfirmation } ?? false }
+    func hasConfirmedLink(to contactID: String) -> Bool { links[contactID].map { !$0.awaitsConfirmation } ?? false }
 
     private func release(_ link: Link, of contactID: String) {
         guard links[contactID]?.id == link.id else { return }
@@ -516,7 +515,7 @@ public actor StadeSession {
                 let text = content.kind == .text ? content.content : content.caption
                 return MessagePreview(kind: content.kind, text: String(text.prefix(Self.previewLength)), isOutgoing: $0.isOutgoing)
             },
-            lastActivity: last?.timestamp ?? contact.createdAt, isMuted: contact.isMuted, profile: contact.profile
+            lastActivity: last?.timestamp ?? contact.createdAt, isMuted: contact.isMuted
         )
     }
 
@@ -545,7 +544,7 @@ public actor StadeSession {
             try seal(message, for: contact, with: &ratchet, in: storage)
             try storage.save(ratchet, for: contact.id)
         } else {
-            guard message.body.utf8.count <= WireRecord.maximumPayload / 2 else { throw MessageFailure.tooLong }
+            guard message.body.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
             try storage.save(message)
         }
     }
@@ -638,11 +637,12 @@ public actor StadeSession {
         switch record.type {
         case .message, .binaryMessage:
             guard let envelope = MessageEnvelope(record: record) else { return nil }
+            let waiting = (recipients, announcements)
             do {
                 guard try receive(envelope, from: contactID, in: storage) else { return nil }
-            } catch is DeferredEnvelope {
-                recipients = []
-                announcements = []
+            } catch {
+                (recipients, announcements) = waiting
+                guard error is DeferredEnvelope else { throw error }
                 return nil
             }
             return WireRecord(type: .acknowledgement, payload: Acknowledgement(messageID: envelope.messageID).json)
@@ -650,20 +650,21 @@ public actor StadeSession {
             guard let messageID = Acknowledgement(json: record.payload)?.messageID else { return nil }
             let farewell = try storage.records.transaction { () -> Bool in
                 guard try storage.removeOutgoing(messageID, to: contactID) else { return false }
+                try markDelivered(messageID, to: contactID, in: storage)
                 return try acknowledgeParcel(messageID, to: contactID, in: storage)
             }
             if farewell { release(subscriber: contactID) }
-            try storage.records.transaction {
-                guard var message = try storage.message(messageID, with: contactID), message.isOutgoing, message.state == .sealed
-                else { return }
-                if message.isOutgoingControl { return try storage.removeMessage(messageID, with: contactID) }
-                message.state = .delivered
-                try storage.save(message)
-            }
             return nil
         default:
             return nil
         }
+    }
+
+    private func markDelivered(_ messageID: String, to contactID: String, in storage: SessionStorage) throws {
+        guard var message = try storage.message(messageID, with: contactID), message.isOutgoing, message.state == .sealed else { return }
+        if message.isOutgoingControl { return try storage.removeMessage(messageID, with: contactID) }
+        message.state = .delivered
+        try storage.save(message)
     }
 
     private func receive(_ envelope: MessageEnvelope, from contactID: String, in storage: SessionStorage) throws -> Bool {

@@ -152,13 +152,15 @@ final class SessionStorage {
         }
     }
 
-    func removeContact(_ id: String) throws {
+    func removeContact(_ id: String, forgetting: Bool = false) throws {
         try records.transaction {
+            if forgetting { try setForgotten(id, true) }
             for kind in [RecordKind.message, .outgoing, .processed, .parcel] { try records.deleteAll(kind, parent: id) }
             for session in try vanishSessions(with: id) { try records.delete(.vanishing, id: Self.join(id, session.id)) }
             try records.delete(.session, id: id)
             try records.delete(.contact, id: id)
             try setNote(NoteKey.farewell(id), nil)
+            try clearChatData(of: id)
         }
     }
 

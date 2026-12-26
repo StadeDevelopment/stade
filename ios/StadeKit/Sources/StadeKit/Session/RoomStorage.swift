@@ -83,10 +83,12 @@ struct ParcelRecord: Codable, Equatable {
 enum NoteKey {
     static let forgotten = "forgotten"
     static let official = "official"
-    static let profile = "profile"
     static let stadiumAdmission = "stadium.admission"
-    static func groupJoin(_ creatorID: String) -> String { "group.join|" + creatorID }
-    static func stadiumJoin(_ creatorID: String) -> String { "stadium.join|" + creatorID }
+    static let groupJoins = "group.join|"
+    static let stadiumJoins = "stadium.join|"
+    static func groupJoin(_ creatorID: String, _ id: String) -> String { groupJoins + creatorID + "|" + id }
+    static func stadiumJoin(_ creatorID: String, _ id: String) -> String { stadiumJoins + creatorID + "|" + id }
+    static func cancelledJoin(_ creatorID: String, _ id: String) -> String { "group.cancelled|" + creatorID + "|" + id }
     static func farewell(_ contactID: String) -> String { "stadium.farewell|" + contactID }
 }
 
@@ -119,8 +121,17 @@ extension SessionStorage {
         try setNote(NoteKey.forgotten, encoding: known)
     }
 
-    func groupJoin(from creatorID: String) throws -> RoomInvitation? { try decodedNote(NoteKey.groupJoin(creatorID)) }
-    func stadiumJoin(from creatorID: String) throws -> RoomInvitation? { try decodedNote(NoteKey.stadiumJoin(creatorID)) }
+    func groupJoins(from creatorID: String) throws -> [RoomInvitation] { try joins(NoteKey.groupJoin(creatorID, "")) }
+    func stadiumJoins(from creatorID: String) throws -> [RoomInvitation] { try joins(NoteKey.stadiumJoin(creatorID, "")) }
+
+    private func joins(_ prefix: String) throws -> [RoomInvitation] {
+        try notes().filter { $0.key.hasPrefix(prefix) }.map { try JSONDecoder().decode(RoomInvitation.self, from: Data($0.value.utf8)) }
+    }
+
+    func startGroupJoin(_ room: RoomInvitation) throws {
+        try setNote(NoteKey.cancelledJoin(room.creatorID, room.id), nil)
+        try setNote(NoteKey.groupJoin(room.creatorID, room.id), encoding: room)
+    }
 
     func groups() throws -> [GroupRecord] { try values(.group) }
     func group(_ id: String) throws -> GroupRecord? { try value(.group, id: id) }
@@ -192,6 +203,7 @@ extension SessionStorage {
     func removeGroupMessage(_ id: String, in groupID: String) throws {
         guard let message = try groupMessage(id), message.groupID == groupID else { return }
         try records.delete(.groupMessage, id: id)
+        try clearChatData(ofMessage: id, in: groupID)
         for member in try members(of: groupID) {
             for parcel in try parcels(to: member.id) where parcel.messageID == id && parcel.isAutomatic { try discardUnsealed(parcel) }
         }
@@ -207,6 +219,7 @@ extension SessionStorage {
         }
         for kind in [RecordKind.groupMember, .groupRemoval, .groupMessage, .appliedFrame] { try records.deleteAll(kind, parent: id) }
         try records.delete(.group, id: id)
+        try clearChatData(of: id)
     }
 
     func isApplied(_ frame: GroupFrame) throws -> Bool { try records.contains(.appliedFrame, id: Self.key(of: frame)) }
@@ -221,6 +234,12 @@ extension SessionStorage {
             let known: [ProcessedRecord] = try values(.appliedFrame, parent: group.id)
             for record in known where record.time < time { try records.delete(.appliedFrame, id: record.id) }
         }
+    }
+
+    func appliedFrames(in groupID: String) throws -> [ProcessedRecord] { try values(.appliedFrame, parent: groupID) }
+
+    func restore(_ applied: ProcessedRecord, in groupID: String) throws {
+        try put(.appliedFrame, id: applied.id, parent: groupID, applied)
     }
 
     private static func key(of frame: GroupFrame) -> String { [frame.groupID, frame.senderID, frame.messageID].joined(separator: "|") }
@@ -271,11 +290,13 @@ extension SessionStorage {
 
     func removeStadiumMessage(_ id: String, in stadiumID: String) throws {
         try records.delete(.stadiumMessage, id: Self.join(stadiumID, id))
+        try clearChatData(ofMessage: id, in: stadiumID)
     }
 
     func removeStadium(_ id: String) throws {
         for kind in [RecordKind.stadiumMember, .stadiumMessage] { try records.deleteAll(kind, parent: id) }
         try records.delete(.stadium, id: id)
+        try clearChatData(of: id)
     }
 
     func parcels(to contactID: String) throws -> [ParcelRecord] { try values(.parcel, parent: contactID) }
@@ -302,7 +323,7 @@ extension SessionStorage {
     }
 
     func isNeeded(_ contactID: String) throws -> Bool {
-        try isInStadium(with: contactID) || stadiumJoin(from: contactID) != nil || !groups(with: contactID).isEmpty
+        try isInStadium(with: contactID) || !stadiumJoins(from: contactID).isEmpty || !groups(with: contactID).isEmpty
     }
 
     func hideContact(_ contact: ContactRecord) throws {
@@ -317,6 +338,7 @@ extension SessionStorage {
             hidden.kind = .hidden
             hidden.unread = 0
             try save(hidden)
+            try clearChatData(of: contact.id)
         }
     }
 }

@@ -128,11 +128,11 @@ struct AdmissionTests {
         await circle.disconnectAll()
         let code = RoomInvitation(id: "g", name: "n", token: "t", creatorID: guest).groupCode
         for body in [
-            ProfileBody.avatar(Data([1])), ProfileBody.profile(bio: "x", status: "y"), GroupWire.invite + code,
+            "STADE_AVT_V1:AQ==", "STADE_PRF_V1:y\nx", GroupWire.invite + code,
             ControlBody.vanishStart(id: "v", startedAt: circle.devices[0].clock.now, duration: 1_800_000).encoded
         ] { try await circle[0].inject(body, from: guest) }
-        let contact = try await circle[0].look { try $0.contact(guest) }
-        #expect(contact?.profile == ContactProfile())
+        #expect(try await circle[0].look { try $0.contact(guest)?.unread } == 0)
+        #expect(try await circle[0].look { try $0.messages(with: guest).isEmpty })
         #expect(try await circle[0].snapshot().pendingJoins.isEmpty)
         #expect(try await circle[0].look { try $0.vanishSessions(with: guest).isEmpty })
         await circle.finish()
@@ -218,30 +218,14 @@ struct AdmissionTests {
         try await circle[0].edit { storage in
             let stored = try #require(try storage.records.get(.contact, id: peer))
             var fields = try #require(try JSONSerialization.jsonObject(with: stored) as? [String: Any])
-            for name in ["kind", "groupProtocol", "isMuted", "profile", "isReAdding"] { #expect(fields.removeValue(forKey: name) != nil) }
+            for name in ["kind", "groupProtocol", "isMuted", "isReAdding"] { #expect(fields.removeValue(forKey: name) != nil) }
             try storage.records.put(.contact, id: peer, JSONSerialization.data(withJSONObject: fields))
         }
         let chat = try #require(try await circle[0].snapshot().chats.first)
-        #expect(chat.id == peer && !chat.isMuted && chat.profile == ContactProfile())
+        #expect(chat.id == peer && !chat.isMuted)
         #expect(try await circle[0].look { try $0.contact(peer)?.groupProtocol } == 1)
         try await circle.connect(0, 1)
         #expect(try await circle[0].look { try $0.contact(peer)?.groupProtocol } == GroupWire.protocolVersion)
-        await circle.finish()
-    }
-
-    @Test func searchCoversEveryRoomWithoutMedia() async throws {
-        let circle = try await Circle(["One", "Two"])
-        try await circle.befriend(0, 1)
-        let group = try await circle.group(0, [1], named: "Grup")
-        let stadium = try await circle[0].createStadium(named: "Saha")
-        try await circle[0].send("Elma direct", to: circle.ids[1])
-        try await circle[0].send("elma group", toGroup: group)
-        try await circle[0].post("ELMA stadium", toStadium: stadium)
-        try await circle[0].post(.video(Data("elma".utf8), caption: "elma"), toStadium: stadium)
-        #expect(Set(try await circle[0].search("elma").map(\.kind)) == [.contact, .group, .stadium])
-        #expect(try await circle[0].search("elma", in: .stadium, id: stadium).count == 1)
-        #expect(try await circle[0].messages(of: .videos, in: .stadium, id: stadium).count == 1)
-        #expect(try await circle[0].search("  ").isEmpty)
         await circle.finish()
     }
 }

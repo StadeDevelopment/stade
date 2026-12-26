@@ -9,6 +9,8 @@ private struct Farewell: Codable {
 }
 
 extension StadeSession: HandshakeDirectory {
+    static let waitingLimit = WireRecord.maximumPayload / 4 * 3 - 16 * 1024
+
     public func storedPeer(stadeID: String, signingKey: Data) throws -> PeerRecord? {
         let known = try stored().contacts().filter(\.hasConfirmedSession)
         return (known.first { $0.id == stadeID } ?? known.first { $0.identity.signing == signingKey })
@@ -19,14 +21,14 @@ extension StadeSession: HandshakeDirectory {
         let storage = try stored()
         return PeerIntent(
             isForgotten: try storage.forgotten.contains(stadeID), isReAdding: try storage.contact(stadeID)?.isReAdding ?? false,
-            joinsStadium: try storage.stadiumJoin(from: stadeID) != nil
+            joinsStadium: try !storage.stadiumJoins(from: stadeID).isEmpty
         )
     }
 
     public func admission(of stadeID: String) throws -> PeerAdmission {
         let storage = try stored()
-        if let known = try storage.contact(stadeID), !known.hasConfirmedSession { return .granted }
-        if try storage.stadiumJoin(from: stadeID) != nil { return .granted }
+        if let known = try storage.contact(stadeID), !known.hasConfirmedSession || known.isReAdding { return .granted }
+        if try !storage.stadiumJoins(from: stadeID).isEmpty { return .granted }
         if try storage.settings.invitationsOpenUntil > now() { return .granted }
         return try admitsSubscribers() ? .subscribersOnly : .refused
     }
@@ -45,7 +47,7 @@ extension StadeSession: HandshakeDirectory {
     func kind(of known: ContactRecord?, negotiated: Negotiated, in storage: SessionStorage) throws -> ContactKind {
         let id = negotiated.peer.stadeID
         if known?.kind == .direct { return .direct }
-        if try storage.stadiumJoin(from: id) != nil || negotiated.isSubscriber { return .stadium }
+        if try !storage.stadiumJoins(from: id).isEmpty || negotiated.isSubscriber { return .stadium }
         if known?.kind == .stadium, try storage.isInStadium(with: id) { return .stadium }
         return known?.kind == .hidden && !negotiated.peer.requestsReAdd && known?.isReAdding != true ? .hidden : .direct
     }
@@ -59,14 +61,18 @@ extension StadeSession: HandshakeDirectory {
             isAutomatic: isAutomatic
         )
         guard try !storage.hasParcel(parcel.messageID, to: contact.id) else { return }
+        try checkLength(of: body)
         if var ratchet = try storage.ratchet(for: contact) {
             try seal(parcel, for: contact, with: &ratchet, in: storage)
             try storage.save(ratchet, for: contact.id)
         } else {
-            guard body.utf8.count <= WireRecord.maximumPayload / 2 else { throw MessageFailure.tooLong }
             try storage.save(parcel)
         }
         recipients.insert(contact.id)
+    }
+
+    func checkLength(of body: String) throws {
+        guard body.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
     }
 
     func queueAutomatically(
@@ -157,8 +163,8 @@ extension StadeSession: HandshakeDirectory {
         guard let contact = try storage.contact(contactID) else { return }
         try storage.records.transaction {
             if isNew, contact.kind == .direct { try greetDirectContact(contact, in: storage) }
-            if let join = try storage.groupJoin(from: contactID) {
-                try queueOnce(JoinRequest(id: join.id, token: join.token).encoded(GroupWire.join), room: nil, for: contact, in: storage)
+            for join in try storage.groupJoins(from: contactID) {
+                try queueOnce(join.groupRequest, room: nil, for: contact, in: storage)
             }
             for group in try storage.groups(with: contactID) { try announceRoster(of: group, to: contact, in: storage) }
             try greetInStadiums(contact, in: storage)
@@ -177,7 +183,6 @@ extension StadeSession: HandshakeDirectory {
             try greetDirectContact(promoted, in: storage)
             return true
         }
-        if try applyProfile(body, from: contact, in: storage) { return true }
         if try applyGroup(body, envelope, from: contact, in: storage) { return true }
         guard StadiumBody.isStadium(body) else { return false }
         if let stadium = StadiumBody(body) { try applyStadium(stadium, envelope, from: contact, in: storage) }
@@ -198,8 +203,8 @@ extension StadeSession: HandshakeDirectory {
 
     func pendingJoins(in storage: SessionStorage) throws -> [PendingJoin] {
         try storage.notes().compactMap { note in
-            let isStadium = note.key.hasPrefix(NoteKey.stadiumJoin(""))
-            guard isStadium || note.key.hasPrefix(NoteKey.groupJoin("")) else { return nil }
+            let isStadium = note.key.hasPrefix(NoteKey.stadiumJoins)
+            guard isStadium || note.key.hasPrefix(NoteKey.groupJoins) else { return nil }
             let join = try JSONDecoder().decode(RoomInvitation.self, from: Data(note.value.utf8))
             return PendingJoin(id: join.id, name: DisplayName.sanitize(join.name), creatorID: join.creatorID, isStadium: isStadium)
         }
@@ -207,80 +212,43 @@ extension StadeSession: HandshakeDirectory {
 
     public func cancelJoin(_ join: PendingJoin) throws {
         let storage = try stored()
-        try storage.setNote(join.isStadium ? NoteKey.stadiumJoin(join.creatorID) : NoteKey.groupJoin(join.creatorID), nil)
+        let key = join.isStadium ? NoteKey.stadiumJoin(join.creatorID, join.id) : NoteKey.groupJoin(join.creatorID, join.id)
+        guard let room: RoomInvitation = try storage.decodedNote(key) else { return }
+        try storage.records.transaction {
+            try storage.setNote(key, nil)
+            guard var creator = try storage.contact(join.creatorID) else { return }
+            let mayHaveArrived = try withdraw(join.isStadium ? room.stadiumRequest : room.groupRequest, to: creator, in: storage)
+            if join.isStadium {
+                if mayHaveArrived {
+                    try resign(fromStadium: room.id, of: creator, in: storage)
+                }
+                if creator.kind != .direct, try storage.stadiumJoins(from: creator.id).isEmpty {
+                    creator.isReAdding = false
+                    try storage.save(creator)
+                }
+            } else if mayHaveArrived {
+                try storage.setNote(NoteKey.cancelledJoin(creator.id, room.id), "1")
+            }
+        }
         if join.isStadium, let contact = try storage.contact(join.creatorID), !contact.hasSession,
            try isReleasable(join.creatorID, in: storage) {
             try storage.removeContact(join.creatorID)
         }
+        flushRecipients()
         changeFeed.yield()
     }
 
+    private func withdraw(_ request: String, to creator: ContactRecord, in storage: SessionStorage) throws -> Bool {
+        let waiting = try storage.parcels(to: creator.id).filter { KotlinText.sameBytes($0.body, request) }
+        var wasSealed = false
+        for parcel in waiting {
+            try storage.removeParcel(parcel.messageID, to: creator.id)
+            if try storage.removeOutgoing(parcel.messageID, to: creator.id) { wasSealed = true }
+        }
+        return waiting.isEmpty || wasSealed
+    }
+
     public func setMuted(contact id: String, _ isMuted: Bool) throws { try change(id) { $0.isMuted = isMuted } }
-
-    public func search(_ query: String, in room: RoomKind, id: String, limit: Int = 500) throws -> [String] {
-        let query = KotlinText.trimmed(query)
-        guard !query.isEmpty else { return [] }
-        return try texts(in: room, id: id).filter { $0.isText && Self.contains($0.text, query) }.prefix(limit).map(\.id)
-    }
-
-    public func messages(of category: SearchCategory, in room: RoomKind, id: String, limit: Int = 500) throws -> [String] {
-        let kind: MessageKind = switch category {
-        case .photos: .image
-        case .videos: .video
-        case .voices: .voice
-        case .stickers: .sticker
-        }
-        return try texts(in: room, id: id).filter { $0.kind == kind }.prefix(limit).map(\.id)
-    }
-
-    public func search(_ query: String, limit: Int = 50) throws -> [SearchHit] {
-        let query = KotlinText.trimmed(query)
-        guard !query.isEmpty else { return [] }
-        let storage = try stored()
-        try storage.endExpiredVanishSessions(now: now())
-        var rooms = [(RoomKind, String, String)]()
-        for contact in try storage.contacts() where contact.kind == .direct { rooms.append((.contact, contact.id, contact.nickname)) }
-        for group in try storage.groups() { rooms.append((.group, group.id, group.name)) }
-        for stadium in try storage.stadiums() { rooms.append((.stadium, stadium.id, stadium.name)) }
-        return try rooms.flatMap { kind, id, name in
-            try texts(in: kind, id: id).filter { $0.isText && Self.contains($0.text, query) }.map {
-                SearchHit(id: $0.id, roomID: id, kind: kind, roomName: name, preview: $0.preview, timestamp: $0.timestamp)
-            }
-        }.sorted { $0.timestamp > $1.timestamp }.prefix(limit).map { $0 }
-    }
-
-    private struct SearchableMessage {
-        let id: String
-        let kind: MessageKind
-        let text: String
-        let timestamp: Int64
-        let preview: MessagePreview
-        var isText: Bool { kind == .text }
-    }
-
-    private static func contains(_ text: String, _ query: String) -> Bool {
-        text.range(of: query, options: [.caseInsensitive]) != nil
-    }
-
-    private func texts(in room: RoomKind, id: String) throws -> [SearchableMessage] {
-        let storage = try stored()
-        func entry(_ messageID: String, _ body: String, _ timestamp: Int64, _ isOutgoing: Bool) -> SearchableMessage {
-            let content = MessageBody(body)
-            return SearchableMessage(
-                id: messageID, kind: content.kind, text: content.kind == .text ? content.content : "", timestamp: timestamp,
-                preview: roomPreview(body, isOutgoing: isOutgoing)
-            )
-        }
-        let entries = switch room {
-        case .contact:
-            try conversation(with: id).messages.map { entry($0.id, $0.body, $0.timestamp, $0.isOutgoing) }
-        case .group:
-            try storage.groupMessages(in: id).map { entry($0.id, $0.body, $0.timestamp, $0.isOutgoing) }
-        case .stadium:
-            try storage.stadiumMessages(in: id).map { entry($0.id, $0.body, $0.timestamp, $0.isOutgoing) }
-        }
-        return entries.sorted { $0.timestamp > $1.timestamp }
-    }
 }
 
 struct AdmissionWindow: Codable {

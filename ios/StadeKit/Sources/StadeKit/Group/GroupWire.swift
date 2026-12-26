@@ -281,6 +281,9 @@ struct RoomInvitation: Codable, Equatable {
     var groupCode: String { Self.groupPrefix + packed(with: "\0") }
     func stadiumCode(after invitation: String) -> String { invitation + Self.stadiumMarker + packed(with: "\u{1f}") }
 
+    var groupRequest: String { JoinRequest(id: id, token: token).encoded(GroupWire.join) }
+    var stadiumRequest: String { StadiumBody.join(JoinRequest(id: id, token: token)).encoded }
+
     private func packed(with separator: String) -> String {
         Base32.encode(Data([id, name, token, creatorID].joined(separator: separator).utf8))
     }
