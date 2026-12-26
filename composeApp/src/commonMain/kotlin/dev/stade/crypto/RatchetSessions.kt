@@ -49,6 +49,38 @@ class RatchetSessions(
     private suspend fun lockFor(contactId: String): Mutex =
         locksMutex.withLock { locks.getOrPut(contactId) { Mutex() } }
 
+    private fun initialState(owner: LocalIdentity, contact: Contact): DoubleRatchet.State =
+        ratchet.initSymmetric(
+            rootSeed = contact.rootKey,
+            ownDh = KeyPair(owner.publicHandshakeKey, owner.privateHandshakeKey),
+            peerDhPub = contact.publicHandshakeKey,
+            isAlice = contact.isAlice,
+            ownKem = KeyPair(owner.publicMlKemKey, owner.privateMlKemKey),
+            peerKemPub = contact.publicMlKemKey
+        )
+
+    private fun encodeState(state: DoubleRatchet.State): ByteArray =
+        json.encodeToString(RatchetSnapshot.serializer(), RatchetSerializer.toSnapshot(state)).encodeToByteArray()
+
+    internal fun propose(owner: LocalIdentity, contact: Contact): ProposedSession = ProposedSession(owner, contact)
+
+    internal inner class ProposedSession(private val owner: LocalIdentity, private val contact: Contact) {
+        private val state = initialState(owner, contact)
+
+        fun snapshot(): ByteArray = encodeState(state)
+
+        fun seal(plaintext: ByteArray, messageId: String, timestamp: Long): ByteArray =
+            ratchet.encrypt(state, plaintext, associatedData(messageId, timestamp))
+
+        fun canOpen(frame: ByteArray, messageId: String, timestamp: Long): Boolean {
+            val trial = RatchetSerializer.fromSnapshot(RatchetSerializer.toSnapshot(state))
+            return runCatching { ratchet.decrypt(trial, frame, associatedData(messageId, timestamp)) }.getOrNull() != null
+        }
+
+        private fun associatedData(messageId: String, timestamp: Long): ByteArray =
+            symmetricAd(owner.publicSigningKey, contact.publicSigningKey, messageId, timestamp)
+    }
+
     private fun loadOrInit(owner: LocalIdentity, contact: Contact): DoubleRatchet.State {
         states[contact.id]?.let { return it }
         val saved = contact.ratchetState
@@ -58,14 +90,7 @@ class RatchetSessions(
                 .getOrElse { json.decodeFromString(LegacyRatchetSnapshot.serializer(), text).toCurrent() }
             val loaded = RatchetSerializer.fromSnapshot(snap)
             if (loaded.sendChainKey == null || loaded.recvChainKey == null || loaded.dhRecvPub == null) {
-                ratchet.initSymmetric(
-                    rootSeed = contact.rootKey,
-                    ownDh = KeyPair(owner.publicHandshakeKey, owner.privateHandshakeKey),
-                    peerDhPub = contact.publicHandshakeKey,
-                    isAlice = contact.isAlice,
-                    ownKem = KeyPair(owner.publicMlKemKey, owner.privateMlKemKey),
-                    peerKemPub = contact.publicMlKemKey
-                )
+                initialState(owner, contact)
             } else {
                 if (contact.isAlice && ratchet.hasNeverRatcheted(loaded, owner.publicHandshakeKey)) {
                     ratchet.startSendRatchet(loaded)
@@ -73,23 +98,14 @@ class RatchetSessions(
                 loaded
             }
         } else {
-            ratchet.initSymmetric(
-                rootSeed = contact.rootKey,
-                ownDh = KeyPair(owner.publicHandshakeKey, owner.privateHandshakeKey),
-                peerDhPub = contact.publicHandshakeKey,
-                isAlice = contact.isAlice,
-                ownKem = KeyPair(owner.publicMlKemKey, owner.privateMlKemKey),
-                peerKemPub = contact.publicMlKemKey
-            )
+            initialState(owner, contact)
         }
         states[contact.id] = state
         return state
     }
 
     private fun persist(contactId: String, state: DoubleRatchet.State) {
-        val snap = RatchetSerializer.toSnapshot(state)
-        val bytes = json.encodeToString(RatchetSnapshot.serializer(), snap).encodeToByteArray()
-        contacts.saveRatchet(contactId, bytes)
+        contacts.saveRatchet(contactId, encodeState(state))
     }
 
     suspend fun seal(

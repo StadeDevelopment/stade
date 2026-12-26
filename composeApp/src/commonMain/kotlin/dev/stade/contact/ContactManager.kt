@@ -64,7 +64,8 @@ class ContactManager(
         isAlice: Boolean,
         addresses: List<String> = emptyList(),
         kind: Int = 0,
-        replacing: Contact? = null
+        replacing: Contact? = null,
+        ratchetState: ByteArray? = null
     ): Contact = withContext(handshakeWork) {
         val id = StadeId.derive(peerSigningKey, peerMlDsaKey, crypto::hash)
         val now = Clock.System.now().toEpochMilliseconds()
@@ -76,7 +77,7 @@ class ContactManager(
                 db.stadeDbQueries.insertContact(
                     id, owner.id, nickname, peerSigningKey, peerHandshakeKey,
                     peerMlKemKey, peerMlDsaKey,
-                    rootKey, null, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
+                    rootKey, ratchetState, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
                 )
             } else {
                 check(current != null && current.id == replacing.id && current.ownerId == owner.id &&

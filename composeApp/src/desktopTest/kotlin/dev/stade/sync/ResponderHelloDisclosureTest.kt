@@ -80,14 +80,13 @@ internal fun syntheticIdentity(name: String): LocalIdentity {
     )
 }
 
-internal class HelloNode(name: String) {
+internal class HelloNode(name: String, val identity: LocalIdentity = syntheticIdentity(name)) {
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     val db: StadeDb
     val contacts: ContactManager
     val messages: MessageManager
     val engine: SyncEngine
     val stadiums: StadiumManager
-    val identity: LocalIdentity = syntheticIdentity(name)
     val events = Collections.synchronizedList(mutableListOf<SyncEngine.SyncEvent>())
 
     init {
