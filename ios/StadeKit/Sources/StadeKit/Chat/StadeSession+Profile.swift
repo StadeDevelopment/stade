@@ -1,0 +1,103 @@
+import Foundation
+
+extension StadeSession {
+    public func preferences() throws -> ChatPreferences {
+        let storage = try stored()
+        let profile = try storage.ownProfile
+        var preferences = ChatPreferences()
+        preferences.status = profile.status ?? ""
+        preferences.bio = profile.bio ?? ""
+        preferences.avatar = try storage.blob(.avatar, SessionStorage.ownKey)
+        preferences.sendsTyping = profile.hidesTyping != true
+        preferences.showsLinkPreviews = profile.showsLinkPreviews == true
+        preferences.unarchivesOnMessage = profile.unarchivesOnMessage == true
+        return preferences
+    }
+
+    public func setSendsTyping(_ isOn: Bool) throws { try edit { $0.hidesTyping = isOn ? nil : true } }
+    public func setShowsLinkPreviews(_ isOn: Bool) throws { try edit { $0.showsLinkPreviews = isOn ? true : nil } }
+    public func setUnarchivesOnMessage(_ isOn: Bool) throws { try edit { $0.unarchivesOnMessage = isOn ? true : nil } }
+
+    public func setProfile(status: ProfileStatus, bio: String) async throws {
+        let text = KotlinText.taking(
+            ChatProfile.maximumBioLength, of: KotlinText.trimmed(bio).utf16.filter { $0 != 0x0a && $0 != 0x0d }
+        )
+        try edit {
+            $0.status = status == .none ? nil : status.rawValue
+            $0.bio = text.isEmpty ? nil : text
+        }
+        try await push(.profile(ChatProfile(status: status.rawValue, bio: text)))
+    }
+
+    public func setAvatar(_ contents: Data?) async throws {
+        let prepared = try contents.map(PictureEditing.avatar)
+        try stored().save(prepared, as: .avatar, SessionStorage.ownKey)
+        changeFeed.yield()
+        try await push(.avatar(prepared))
+    }
+
+    public func setTyping(_ isTyping: Bool, to contactID: String) async throws {
+        let storage = try stored()
+        guard try storage.ownProfile.hidesTyping != true, hasConfirmedLink(to: contactID),
+              let contact = try storage.contact(contactID), contact.hasSession
+        else { return }
+        try storage.records.transaction { try queue(.typing(isTyping), for: contact, in: storage) }
+        await offerOutgoing(to: contactID)
+    }
+
+    func queueOwnProfile(for contact: ContactRecord, in storage: SessionStorage) throws {
+        if let avatar = try storage.blob(.avatar, SessionStorage.ownKey) { try queue(.avatar(avatar), for: contact, in: storage) }
+        let profile = try storage.ownProfile
+        guard profile.status != nil || profile.bio != nil else { return }
+        try queue(.profile(ChatProfile(status: profile.status ?? "", bio: profile.bio ?? "")), for: contact, in: storage)
+    }
+
+    func apply(_ presence: PresenceBody, from contactID: String, in storage: SessionStorage) throws {
+        switch presence {
+        case .avatar(let contents): try storage.save(contents, as: .avatar, contactID)
+        case .profile(let profile):
+            let bio = DisplayName.sanitize(profile.bio, limit: ChatProfile.maximumBioLength)
+            try storage.change(chat: contactID) {
+                $0.status = profile.status.isEmpty ? nil : profile.status
+                $0.bio = bio.isEmpty ? nil : bio
+            }
+        case .typing(let isTyping):
+            typing.set(contactID, isTyping)
+            guard isTyping else { return }
+            Task { [changeFeed] in
+                try? await Task.sleep(for: TypingState.expiry)
+                changeFeed.yield()
+            }
+        }
+    }
+
+    func noteSeen(_ contactID: String) {
+        let time = now()
+        try? stored().change(chat: contactID) { $0.lastSeen = time }
+    }
+
+    func noteReceived(from contactID: String, in storage: SessionStorage) throws {
+        typing.set(contactID, false)
+        guard try storage.ownProfile.unarchivesOnMessage == true else { return }
+        try storage.change(chat: contactID) { $0.archivedAt = nil }
+    }
+
+    private func edit(_ body: (inout OwnProfileRecord) -> Void) throws {
+        let storage = try stored()
+        var profile = try storage.ownProfile
+        body(&profile)
+        try storage.save(profile)
+        changeFeed.yield()
+    }
+
+    private func push(_ presence: PresenceBody) async throws {
+        let storage = try stored()
+        let contacts = try storage.contacts().filter(\.hasSession)
+        try storage.records.transaction { for contact in contacts { try queue(presence, for: contact, in: storage) } }
+        for contact in contacts { await offerOutgoing(to: contact.id) }
+    }
+
+    private func queue(_ presence: PresenceBody, for contact: ContactRecord, in storage: SessionStorage) throws {
+        try queue(newMessage(presence.encoded, to: contact.id), for: contact, in: storage)
+    }
+}

@@ -3,9 +3,9 @@ import Foundation
 public enum DisplayName {
     public static let maximumLength = 64
 
-    public static func sanitize(_ value: String) -> String {
+    public static func sanitize(_ value: String, limit: Int = maximumLength) -> String {
         let safe = KotlinText.trimmed(value.utf16.filter { !isUnsafe($0) })
-        var kept = Array(safe.prefix(maximumLength))
+        var kept = Array(safe.prefix(limit))
         if let last = kept.last, UTF16.isLeadSurrogate(last) { kept.removeLast() }
         return String(decoding: kept, as: UTF16.self)
     }

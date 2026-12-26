@@ -1,0 +1,204 @@
+import Foundation
+
+extension StadeSession {
+    private static let maximumDraft = 20_000
+    private static let searchLimit = 500
+    private static let globalSearchLimit = 50
+    public static let scheduleInterval = Duration.seconds(15)
+
+    public func chatAttributes() throws -> [String: ChatAttributes] {
+        let storage = try stored()
+        var attributes = [String: ChatAttributes]()
+        for record in try storage.chats() {
+            var entry = ChatAttributes()
+            entry.draft = record.draft ?? ""
+            entry.pinnedAt = record.pinnedAt
+            entry.isArchived = record.archivedAt != nil
+            entry.isMuted = record.isMuted ?? false
+            entry.status = record.status ?? ""
+            entry.bio = record.bio ?? ""
+            entry.everConnected = record.lastSeen != nil
+            attributes[record.key] = entry
+        }
+        for (key, contents) in try storage.blobs(.avatar) where key != SessionStorage.ownKey {
+            attributes[key, default: ChatAttributes()].avatar = contents
+        }
+        for contact in try storage.contacts() where typing.contains(contact.id) {
+            attributes[contact.id, default: ChatAttributes()].isTyping = true
+        }
+        return attributes
+    }
+
+    public func draft(in chat: String) throws -> String { try stored().chat(chat).draft ?? "" }
+
+    public func saveDraft(_ text: String, in chat: String) throws {
+        let kept = KotlinText.trimmed(text).isEmpty ? nil : KotlinText.taking(Self.maximumDraft, of: text.utf16)
+        try stored().change(chat: chat) { $0.draft = kept }
+    }
+
+    public func setPinned(_ isPinned: Bool, chat: String) throws { try edit(chat) { $0.pinnedAt = isPinned ? now() : nil } }
+    public func setArchived(_ isArchived: Bool, chat: String) throws { try edit(chat) { $0.archivedAt = isArchived ? now() : nil } }
+    public func setMuted(_ isMuted: Bool, chat: String) throws { try edit(chat) { $0.isMuted = isMuted ? true : nil } }
+
+    public func silences(_ chat: String) throws -> Bool {
+        let storage = try stored()
+        let record = try storage.chat(chat)
+        return try record.isMuted == true || (record.archivedAt != nil && storage.ownProfile.unarchivesOnMessage != true)
+    }
+
+    public func setPinned(_ isPinned: Bool, message messageID: String, in chat: String) throws {
+        let time = now()
+        try edit(chat) {
+            if isPinned { $0.pinnedMessages = ($0.pinnedMessages ?? [:]).merging([messageID: time]) { $1 } } else { $0.unpin(messageID) }
+        }
+    }
+
+    public func pinnedMessages(in chat: String) throws -> [String] {
+        try (stored().chat(chat).pinnedMessages ?? [:]).sorted { ($0.value, $0.key) > ($1.value, $1.key) }.map(\.key)
+    }
+
+    public func setStarred(_ isStarred: Bool, message messageID: String, scope: StarScope = .direct, in chat: String) throws {
+        let storage = try stored()
+        if isStarred {
+            try storage.save(StarredReference(messageID: messageID, scope: scope, chatID: chat, starredAt: now()))
+        } else {
+            try storage.removeStar(messageID)
+        }
+        changeFeed.yield()
+    }
+
+    public func starredReferences() throws -> [StarredReference] { try stored().stars() }
+
+    public func starredMessages() throws -> [StarredMessage] {
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        return try storage.stars().compactMap { star in
+            guard star.scope == .direct, let contact = try storage.contact(star.chatID),
+                  let message = try storage.message(star.messageID, with: star.chatID)
+            else { return nil }
+            return StarredMessage(reference: star, nickname: contact.nickname, message: message)
+        }
+    }
+
+    public func unstarAll() throws {
+        let storage = try stored()
+        try storage.records.transaction { for star in try storage.stars() { try storage.removeStar(star.messageID) } }
+        changeFeed.yield()
+    }
+
+    public func deleteMessages(_ ids: Set<String>, in contactID: String) throws {
+        let storage = try stored()
+        guard var contact = try storage.contact(contactID) else { throw MessageFailure.unknownContact }
+        try storage.records.transaction {
+            for id in ids { try storage.removeMessage(id, with: contactID) }
+            let received = try storage.messages(with: contactID).count { !$0.isOutgoing }
+            if contact.unread > received {
+                contact.unread = received
+                try storage.save(contact)
+            }
+        }
+        changeFeed.yield()
+    }
+
+    public func search(_ query: String, filter: SearchFilter = .all, in contactID: String) throws -> [String] {
+        let wanted = KotlinText.trimmed(query)
+        guard filter != .all || !wanted.isEmpty else { return [] }
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        return try storage.messages(with: contactID).reversed()
+            .filter { Self.matches($0, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
+    }
+
+    public func searchEverywhere(_ query: String) throws -> [MessageMatch] {
+        let wanted = KotlinText.trimmed(query)
+        guard !wanted.isEmpty else { return [] }
+        let storage = try stored()
+        try storage.endExpiredVanishSessions(now: now())
+        let found = try storage.contacts().flatMap { contact in
+            try storage.messages(with: contact.id).filter { Self.matches($0, wanted, .all) }
+                .map { MessageMatch(message: $0, nickname: contact.nickname) }
+        }
+        return Array(found.sorted { $0.message.timestamp > $1.message.timestamp }.prefix(Self.globalSearchLimit))
+    }
+
+    public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil) throws {
+        let body = KotlinText.trimmed(text)
+        guard !body.isEmpty else { throw MessageFailure.empty }
+        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
+        guard body.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
+        let storage = try stored()
+        _ = try knownContact(contactID, in: storage)
+        try storage.save(ScheduledMessage(
+            id: newID(), contactID: contactID, text: body, replyTo: target, scheduledAt: time, createdAt: now()
+        ))
+        changeFeed.yield()
+    }
+
+    public func scheduledMessages(for contactID: String) throws -> [ScheduledMessage] { try stored().scheduled(for: contactID) }
+
+    public func cancelScheduled(_ id: String) throws {
+        try stored().removeScheduled(id)
+        changeFeed.yield()
+    }
+
+    public func sendDueMessages() async throws {
+        let time = now()
+        for message in try stored().scheduled() where message.scheduledAt <= time {
+            let storage = try stored()
+            guard try storage.scheduled(for: message.contactID).contains(where: { $0.id == message.id }) else { continue }
+            let contact = try storage.contact(message.contactID)
+            let target = try message.replyTo.flatMap { try storage.message($0, with: message.contactID)?.id }
+            try storage.records.transaction {
+                if let contact { try enqueue(message.text, for: contact, replyingTo: target, in: storage) }
+                try storage.removeScheduled(message.id)
+            }
+            changeFeed.yield()
+            if contact != nil { await offerOutgoing(to: message.contactID) }
+        }
+    }
+
+    public func wallpaper(in chat: String) throws -> Data? { try stored().blob(.wallpaper, chat) }
+
+    public func setWallpaper(_ contents: Data?, in chat: String) throws {
+        let prepared = try contents.map { try MessageImage(preparing: $0).data }
+        guard prepared?.count ?? 0 <= SessionStorage.maximumWallpaper else { throw MessageImage.Failure.tooLarge }
+        try stored().save(prepared, as: .wallpaper, chat)
+        changeFeed.yield()
+    }
+
+    public func linkPreview(for url: String, using loader: any LinkPreviewLoader) async throws -> LinkPreview? {
+        guard try stored().ownProfile.showsLinkPreviews == true else { return nil }
+        if let known = try stored().linkPreview(for: url) { return known }
+        guard let address = URL(string: url), ["http", "https"].contains(address.scheme?.lowercased()) else { return nil }
+        guard let page = try? await Self.load(address, using: loader),
+              page.contentType.lowercased().split(separator: ";").first.map({ KotlinText.trimmed(String($0)) }) == "text/html",
+              let preview = LinkPreview(url: url, page: page.contents)
+        else { return nil }
+        try stored().save(preview)
+        return preview
+    }
+
+    private static func load(_ address: URL, using loader: any LinkPreviewLoader) async throws -> (contents: Data, contentType: String) {
+        try await withThrowingTaskGroup(of: (contents: Data, contentType: String).self) { group in
+            group.addTask { try await loader.page(at: address) }
+            group.addTask {
+                try await Task.sleep(for: LinkPreview.timeLimit)
+                throw URLError(.timedOut)
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw URLError(.unknown) }
+            return first
+        }
+    }
+
+    private static func matches(_ message: ChatMessage, _ query: String, _ filter: SearchFilter) -> Bool {
+        let content = message.content
+        guard !message.isOutgoingControl, filter.includes(content.kind) else { return false }
+        return filter != .all || content.content.range(of: query, options: .caseInsensitive) != nil
+    }
+
+    private func edit(_ chat: String, _ body: (inout ChatRecord) -> Void) throws {
+        try stored().change(chat: chat, body)
+        changeFeed.yield()
+    }
+}

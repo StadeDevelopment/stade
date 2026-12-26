@@ -14,6 +14,7 @@ extension SessionStorage {
             defer { seed.erase() }
             try writer.append(BackupItem(kind: .onion, contents: seed))
         }
+        try exportChatData { try writer.append(BackupItem(kind: $0, contents: $1)) }
         for var contact in try contacts() {
             contact.hasSession = false
             try append(.contact, contact)
@@ -60,6 +61,8 @@ extension SessionStorage {
                     let entry = try item.decoded(as: BackupProcessed.self)
                     guard known.contains(entry.contactID) else { throw BackupFailure.damaged }
                     try storage.restore(entry.record, from: entry.contactID)
+                case .sticker, .stickerPack, .chat, .scheduled, .star, .profile, .linkPreview, .wallpaper, .avatar:
+                    try storage.restoreChatData(item)
                 case .check, .identity, .session, .outgoing, .vanishing:
                     throw BackupFailure.damaged
                 }
