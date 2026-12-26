@@ -26,6 +26,8 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val MAX_ROSTER_FIELD_LEN = 120
+private const val MAX_PENDING_JOINS = 32
+private const val PENDING_FIELD_SEP = "\u0001"
 
 private fun sanitizeRosterField(value: String): String =
     sanitizeDisplayName(
@@ -39,13 +41,14 @@ class GroupManager(
     private val pq: PqCrypto
 ) {
 
-    private val pendingJoins = mutableMapOf<String, PendingJoinData>()
+    private val pendingJoins = mutableMapOf<String, List<PendingJoinData>>()
 
     fun createGroup(ownerId: String, creatorStadeId: String, name: String): GroupInfo {
         val id = Encoding.toHex(crypto.randomBytes(16))
         val inviteToken = Encoding.toHex(crypto.randomBytes(16))
         val now = Clock.System.now().toEpochMilliseconds()
         db.stadeDbQueries.insertGroup(id, ownerId, name, inviteToken, now, creatorStadeId)
+        db.stadeDbQueries.putKv(renewedInviteKey(id), byteArrayOf(1))
         return GroupInfo(id, ownerId, name, inviteToken, now, emptyList(), creatorStadeId)
     }
 
@@ -171,6 +174,7 @@ class GroupManager(
             db.stadeDbQueries.deleteGroupRemovals(groupId)
             db.stadeDbQueries.deleteGroup(groupId)
             db.stadeDbQueries.deleteKv(chatWallpaperKey(groupId))
+            db.stadeDbQueries.deleteKv(renewedInviteKey(groupId))
         }
         removeConversationShortcut(ShortcutEntityKind.GROUP, groupId)
     }
@@ -183,12 +187,42 @@ class GroupManager(
     }
 
     fun kickMemberAsCreator(groupId: String, memberId: String): Long? {
-        val group = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull() ?: return null
-        val epoch = group.membershipEpoch + 1
-        removeMember(groupId, memberId)
-        db.stadeDbQueries.recordGroupRemoval(groupId, memberId, epoch)
+        db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull() ?: return null
+        return db.transactionWithResult {
+            renewInvite(groupId)
+            val step = getMembers(groupId).size
+            removeMember(groupId, memberId)
+            val epoch = advanceEpoch(groupId, step)
+            db.stadeDbQueries.recordGroupRemoval(groupId, memberId, epoch)
+            epoch
+        }
+    }
+
+    private fun advanceEpoch(groupId: String, step: Int): Long {
+        val epoch = db.stadeDbQueries.selectGroup(groupId).executeAsOne().membershipEpoch + step.coerceAtLeast(1)
         db.stadeDbQueries.setGroupMembershipEpoch(epoch, groupId)
         return epoch
+    }
+
+    private fun renewInvite(groupId: String) {
+        db.stadeDbQueries.setGroupInviteToken(Encoding.toHex(crypto.randomBytes(16)), groupId)
+        db.stadeDbQueries.putKv(renewedInviteKey(groupId), byteArrayOf(1))
+    }
+
+    private fun renewedInviteKey(groupId: String): String = "grp.renewed.$groupId"
+
+    fun renewInvitesAfterRemovals(ownerId: String) {
+        allGroups(ownerId).forEach { group ->
+            if (group.creatorStadeId != ownerId) return@forEach
+            if (db.stadeDbQueries.getKv(renewedInviteKey(group.id)).executeAsOneOrNull() != null) return@forEach
+            if (group.membershipEpoch == 0L) {
+                db.stadeDbQueries.putKv(renewedInviteKey(group.id), byteArrayOf(1))
+            } else db.transaction {
+                val copies = group.membershipEpoch * (group.memberIds.size + group.membershipEpoch)
+                db.stadeDbQueries.setGroupMembershipEpoch(group.membershipEpoch + copies, group.id)
+                renewInvite(group.id)
+            }
+        }
     }
 
     fun observeMessages(groupId: String): Flow<List<GroupMessage>> =
@@ -242,6 +276,7 @@ class GroupManager(
             db.stadeDbQueries.deleteGroupRemovals(groupId)
             db.stadeDbQueries.deleteGroup(groupId)
             db.stadeDbQueries.deleteKv(chatWallpaperKey(groupId))
+            db.stadeDbQueries.deleteKv(renewedInviteKey(groupId))
         }
         removeConversationShortcut(ShortcutEntityKind.GROUP, groupId)
     }
@@ -274,9 +309,16 @@ class GroupManager(
         val inviteToken = stripped.substring(colonIdx + 1)
 
         val group = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull() ?: return null
+        if (group.creatorStadeId.isNotBlank() && group.creatorStadeId != group.ownerId) return null
         if (group.inviteToken != inviteToken) return null
 
-        addMember(groupId, contactId)
+        if (!isMember(groupId, contactId)) {
+            db.transaction {
+                addMember(groupId, contactId)
+                db.stadeDbQueries.clearGroupRemoval(groupId, contactId)
+                advanceEpoch(groupId, getMembers(groupId).size)
+            }
+        }
 
         val members = getMembers(groupId)
         val memberLine = members.joinToString("\n")
@@ -297,16 +339,14 @@ class GroupManager(
 
         val existing = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull()
         if (existing == null) {
-            val pending = getPendingJoinForContact(creatorStadeId)
-            if (pending == null || pending.groupId != groupId) return
+            if (!awaitsGroup(creatorStadeId, groupId)) return
             val now = Clock.System.now().toEpochMilliseconds()
             val newToken = Encoding.toHex(crypto.randomBytes(16))
             db.stadeDbQueries.insertGroup(groupId, ownerId, groupName, newToken, now, creatorStadeId)
-            clearPendingJoin(creatorStadeId)
         } else {
             if (existing.creatorStadeId.isNotBlank() && existing.creatorStadeId != creatorStadeId) return
-            if (getPendingJoinForContact(creatorStadeId)?.groupId == groupId) clearPendingJoin(creatorStadeId)
         }
+        clearPendingJoin(creatorStadeId, groupId)
         memberIds.forEach { memberId ->
             runCatching { addMember(groupId, memberId) }
         }
@@ -319,11 +359,29 @@ class GroupManager(
         groupName: String,
         entries: List<GroupMemberEntry>
     ): String? {
+        val epoch = getGroup(groupId)?.membershipEpoch ?: return null
+        return encodeRoster(owner, groupId, groupName, epoch, entries)
+    }
+
+    fun currentRoster(owner: LocalIdentity, groupId: String, lookup: (String) -> GroupMemberEntry?): String? {
+        val group = getGroup(groupId) ?: return null
+        val entries = rosterSnapshot(owner, groupId, lookup)
+        if (entries.isEmpty()) return null
+        return encodeRoster(owner, groupId, group.name, group.membershipEpoch, entries)
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun encodeRoster(
+        owner: LocalIdentity,
+        groupId: String,
+        groupName: String,
+        epoch: Long,
+        entries: List<GroupMemberEntry>
+    ): String? {
         val group = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull() ?: return null
         if (group.creatorStadeId != owner.stadeId) return null
         val usable = entries.filter { it.hasIdentity }
         val lines = usable.joinToString("\n") { entry -> rosterLine(entry) }
-        val epoch = group.membershipEpoch
         val material = rosterSigningMaterial(groupId, epoch, usable)
         val edSig = crypto.sign(owner.privateSigningKey, material)
         val dsaSig = pq.signMlDsa(owner.privateMlDsaKey, owner.publicMlDsaKey, material)
@@ -388,8 +446,9 @@ class GroupManager(
 
         val existing = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull()
         val expectedCreator = existing?.creatorStadeId
-            ?: getPendingJoinForContact(fromContactId)?.takeIf { it.groupId == groupId }?.let { fromContactId }
+            ?: fromContactId.takeIf { awaitsGroup(it, groupId) }
             ?: return null
+        if (fromContactId != expectedCreator) return null
         if (existing != null && existing.ownerId != ownerId) return null
         if (existing != null && !isMember(groupId, fromContactId)) return null
         if (existing != null && epoch < existing.membershipEpoch) return null
@@ -407,10 +466,8 @@ class GroupManager(
             val now = Clock.System.now().toEpochMilliseconds()
             val newToken = Encoding.toHex(crypto.randomBytes(16))
             db.stadeDbQueries.insertGroup(groupId, ownerId, groupName, newToken, now, expectedCreator)
-            clearPendingJoin(fromContactId)
-        } else if (getPendingJoinForContact(fromContactId)?.groupId == groupId) {
-            clearPendingJoin(fromContactId)
         }
+        clearPendingJoin(fromContactId, groupId)
 
         val before = roster(groupId).toSet()
         val listed = entries.map { it.memberId }.toSet()
@@ -425,7 +482,8 @@ class GroupManager(
             runCatching { setMemberIdentity(groupId, entry) }
         }
 
-        getMembers(groupId).forEach { memberId ->
+        val supersedes = existing == null || epoch > existing.membershipEpoch
+        if (supersedes) getMembers(groupId).forEach { memberId ->
             if (memberId == expectedCreator) return@forEach
             if (memberId in listed) return@forEach
             removeMember(groupId, memberId)
@@ -512,7 +570,8 @@ class GroupManager(
 
     fun recordDelivery(messageId: String, memberId: String): Boolean {
         val row = db.stadeDbQueries.selectGroupMessageById(messageId).executeAsOneOrNull() ?: return false
-        if (row.outgoing != 1L) return false
+        if (row.outgoing != 1L || row.senderId == memberId) return false
+        if (!isMember(row.groupId, memberId)) return false
         db.stadeDbQueries.insertGroupDelivery(messageId, memberId)
         return true
     }
@@ -546,7 +605,13 @@ class GroupManager(
         return applyKick(stripped.substring(0, colonIdx), kickerContactId, stripped.substring(colonIdx + 1), selfStadeId)
     }
 
-    fun applyKick(groupId: String, kickerId: String, kickedId: String, selfStadeId: String): KickOutcome? {
+    fun applyKick(
+        groupId: String,
+        kickerId: String,
+        kickedId: String,
+        selfStadeId: String,
+        frameId: String? = null
+    ): KickOutcome? {
         val group = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull() ?: return null
         if (group.creatorStadeId.isBlank() || group.creatorStadeId != kickerId) return null
 
@@ -555,10 +620,15 @@ class GroupManager(
             leaveGroupLocally(groupId)
             KickOutcome(groupId, name, wasSelf = true)
         } else {
-            val epoch = group.membershipEpoch + 1
-            removeMember(groupId, kickedId)
-            db.stadeDbQueries.recordGroupRemoval(groupId, kickedId, epoch)
-            db.stadeDbQueries.setGroupMembershipEpoch(epoch, groupId)
+            val applied = "grp.kick.$groupId"
+            if (frameId != null && db.stadeDbQueries.envelopeProcessed(frameId, applied).executeAsOne() > 0L) return null
+            if (kickedId != group.creatorStadeId && isMember(groupId, kickedId)) {
+                removeMember(groupId, kickedId)
+                db.stadeDbQueries.recordGroupRemoval(groupId, kickedId, advanceEpoch(groupId, 1))
+                if (frameId != null) {
+                    db.stadeDbQueries.markEnvelopeProcessed(frameId, applied, Clock.System.now().toEpochMilliseconds())
+                }
+            }
             KickOutcome(groupId, group.name, wasSelf = false)
         }
     }
@@ -568,29 +638,47 @@ class GroupManager(
 
     fun applyMemberLeft(groupId: String, leaverId: String): String? {
         if (!isMember(groupId, leaverId)) return null
-        removeMember(groupId, leaverId)
+        db.transaction {
+            val group = db.stadeDbQueries.selectGroup(groupId).executeAsOneOrNull()
+            val step = getMembers(groupId).size
+            removeMember(groupId, leaverId)
+            if (group != null && group.creatorStadeId == group.ownerId) advanceEpoch(groupId, step)
+        }
         return groupId
     }
 
     fun storePendingJoin(creatorStadeId: String, data: PendingJoinData) {
-        pendingJoins[creatorStadeId] = data
-        val json = "${data.groupId}\u0001${data.groupName}\u0001${data.inviteToken}"
-        db.stadeDbQueries.putKv("grp.pending.$creatorStadeId", json.encodeToByteArray())
+        val kept = pendingJoinsFrom(creatorStadeId).filter { it.groupId != data.groupId }
+        savePendingJoins(creatorStadeId, (kept + data).takeLast(MAX_PENDING_JOINS))
     }
 
-    fun getPendingJoinForContact(contactStadeId: String): PendingJoinData? {
-        if (pendingJoins.containsKey(contactStadeId)) return pendingJoins[contactStadeId]
+    fun pendingJoinsFrom(contactStadeId: String): List<PendingJoinData> {
+        pendingJoins[contactStadeId]?.let { return it }
         val raw = runCatching {
             db.stadeDbQueries.getKv("grp.pending.$contactStadeId").executeAsOneOrNull()
-        }.getOrNull() ?: return null
-        val parts = raw.decodeToString().split("\u0001")
-        if (parts.size < 3) return null
-        val data = PendingJoinData(parts[0], parts[1], parts[2])
-        pendingJoins[contactStadeId] = data
-        return data
+        }.getOrNull() ?: return emptyList()
+        return raw.decodeToString().split(PENDING_FIELD_SEP).chunked(3)
+            .filter { it.size == 3 }
+            .map { (groupId, groupName, token) -> PendingJoinData(groupId, groupName, token) }
+            .also { pendingJoins[contactStadeId] = it }
     }
 
-    fun clearPendingJoin(contactStadeId: String) {
+    fun getPendingJoinForContact(contactStadeId: String): PendingJoinData? = pendingJoinsFrom(contactStadeId).lastOrNull()
+
+    private fun awaitsGroup(creatorStadeId: String, groupId: String): Boolean =
+        pendingJoinsFrom(creatorStadeId).any { it.groupId == groupId }
+
+    private fun savePendingJoins(creatorStadeId: String, joins: List<PendingJoinData>) {
+        pendingJoins[creatorStadeId] = joins
+        val fields = joins.flatMap { listOf(it.groupId, it.groupName.replace(PENDING_FIELD_SEP, " "), it.inviteToken) }
+        db.stadeDbQueries.putKv("grp.pending.$creatorStadeId", fields.joinToString(PENDING_FIELD_SEP).encodeToByteArray())
+    }
+
+    fun clearPendingJoin(contactStadeId: String, groupId: String) {
+        val pending = pendingJoinsFrom(contactStadeId)
+        val kept = pending.filter { it.groupId != groupId }
+        if (kept.size == pending.size) return
+        if (kept.isNotEmpty()) return savePendingJoins(contactStadeId, kept)
         pendingJoins.remove(contactStadeId)
         runCatching { db.stadeDbQueries.deleteKv("grp.pending.$contactStadeId") }
     }

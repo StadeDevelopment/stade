@@ -26,24 +26,18 @@ class GroupChatService(
     private val rosterSent = mutableMapOf<String, Int>()
 
     fun start(owner: LocalIdentity, scope: CoroutineScope) {
+        runCatching { groups.renewInvitesAfterRemovals(owner.id) }
         sync.events.onEach { event ->
             when (event) {
                 is SyncEngine.SyncEvent.ContactConnected -> {
                     val contact = contacts.get(event.contactId) ?: return@onEach
-                    groups.getPendingJoinForContact(contact.id)?.let { pending ->
+                    groups.pendingJoinsFrom(contact.id).forEach { pending ->
                         sendJoinRequest(owner, contact.id, pending)
                     }
                     syncRosterWith(owner, contact.id)
                 }
-                is SyncEngine.SyncEvent.GroupRosterUpdated -> {
-                    val group = groups.getGroup(event.groupId) ?: return@onEach
-                    val connected = sync.connectedContacts.value
-                    group.memberIds.forEach { memberId ->
-                        if (memberId != owner.stadeId && memberId in connected) {
-                            syncRosterForGroup(owner, memberId, group)
-                        }
-                    }
-                }
+                is SyncEngine.SyncEvent.GroupRosterUpdated -> syncRosterWithMembers(owner, event.groupId)
+                is SyncEngine.SyncEvent.GroupMemberRemoved -> syncRosterWithMembers(owner, event.groupId)
                 else -> {}
             }
         }.launchIn(scope)
@@ -57,12 +51,18 @@ class GroupChatService(
         }
     }
 
+    private suspend fun syncRosterWithMembers(owner: LocalIdentity, groupId: String) {
+        val group = groups.getGroup(groupId) ?: return
+        val connected = sync.connectedContacts.value
+        group.memberIds.forEach { memberId ->
+            if (memberId != owner.stadeId && memberId in connected) syncRosterForGroup(owner, memberId, group)
+        }
+    }
+
     private suspend fun syncRosterForGroup(owner: LocalIdentity, contactId: String, group: GroupInfo) {
         val contact = contacts.get(contactId) ?: return
         if (contact.groupProto < GROUP_PROTOCOL_VERSION) return
-        val entries = rosterSnapshot(owner, group)
-        if (entries.isEmpty()) return
-        val body = groups.encodeRoster(owner, group.id, group.name, entries) ?: return
+        val body = groups.currentRoster(owner, group.id, contactIdentityLookup) ?: return
         val key = "$contactId|${group.id}"
         val stamp = body.hashCode()
         val unchanged = synchronized(rosterSent) {
@@ -149,6 +149,7 @@ class GroupChatService(
             legacyBody = "$GRP_KICK_PREFIX${group.id}:$memberId"
         )
         groups.kickMemberAsCreator(group.id, memberId)
+        syncRosterWithMembers(owner, group.id)
         return true
     }
 
@@ -187,6 +188,8 @@ class GroupChatService(
         contactId: String,
         inviteCode: String
     ) {
+        val invite = groups.parseInviteLink(inviteCode) ?: return
+        if (invite.creatorStadeId != owner.stadeId) return
         val contact = contacts.get(contactId) ?: return
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
