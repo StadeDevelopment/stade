@@ -7,11 +7,16 @@ struct ContactScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
     @State private var detail: ContactDetail?
     @State private var name = ""
     @State private var renames = false
     @State private var connects = false
+    @State private var wallpaper: Data?
+    @State private var showsPortrait = false
     let contactID: String
+
+    private var attributes: ChatAttributes { model.attributes[contactID] ?? ChatAttributes() }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,6 +26,10 @@ struct ContactScreen: View {
                     VStack(spacing: 0) {
                         header(detail)
                         VStack(spacing: 14) {
+                            if !attributes.bio.isEmpty { about }
+                            ChatWallpaperCard(picture: wallpaper) { picture in
+                                change { try await $0.setWallpaper(picture, in: contactID) }
+                            }
                             safety(detail)
                             rows(detail)
                         }
@@ -42,10 +51,39 @@ struct ContactScreen: View {
         .task(id: model.revision) { await reload() }
     }
 
+    private func portrait(_ detail: ContactDetail) -> some View {
+        let avatar = Avatar(name: detail.nickname, key: detail.signingKey, size: 96, picture: attributes.avatar)
+        return Group {
+            if let picture = attributes.avatar {
+                Button { showsPortrait = true } label: { avatar }
+                    .buttonStyle(StadePressStyle())
+                    .accessibilityLabel(detail.nickname)
+                    .accessibilityIdentifier("contactPortrait")
+                    .fullScreenCover(isPresented: $showsPortrait) { PortraitScreen(name: detail.nickname, picture: picture) }
+            } else {
+                avatar
+            }
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(strings(.profileAboutSection)).typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
+            Text(attributes.bio).typography(.bodyMedium).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("contactAbout")
+    }
+
     private func header(_ detail: ContactDetail) -> some View {
-        let presence = Presence(isConnected: detail.isConnected, wasConnected: detail.hasSession)
+        let presence = ProfileStatus.presence(
+            status: attributes.status, isConnected: detail.isConnected, everConnected: attributes.everConnected
+        )
         return VStack(spacing: 0) {
-            Avatar(name: detail.nickname, key: detail.signingKey, size: 96).padding(.bottom, 8)
+            portrait(detail).padding(.bottom, 8)
             HStack(spacing: 0) {
                 Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
                 Text(detail.nickname).typography(.headlineSmall).multilineTextAlignment(.center).accessibilityIdentifier("profileName")
@@ -57,9 +95,9 @@ struct ContactScreen: View {
                     .accessibilityLabel(model.strings(.rename))
                     .accessibilityIdentifier("rename")
             }
-            if presence != .unknown || detail.isVerified {
+            if presence != .none || detail.isVerified {
                 HStack(spacing: 12) {
-                    if presence != .unknown { pill(presence) }
+                    if presence != .none { ProfileStatusPill(status: presence) }
                     if detail.isVerified {
                         HStack(spacing: 4) {
                             VerifiedMark(size: 14)
@@ -76,17 +114,6 @@ struct ContactScreen: View {
         .padding(.bottom, 26)
         .frame(maxWidth: .infinity)
         .background(palette.primaryContainer.color, in: UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28))
-    }
-
-    private func pill(_ presence: Presence) -> some View {
-        let tone = presence == .online ? palette.online : palette.offline
-        return HStack(spacing: 6) {
-            Circle().fill(tone).frame(width: 8, height: 8)
-            Text(model.strings(presence == .online ? .online : .offline)).typography(.labelMedium)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(tone.opacity(0.16), in: Capsule())
     }
 
     private func safety(_ detail: ContactDetail) -> some View {
@@ -168,7 +195,12 @@ struct ContactScreen: View {
         }
     }
 
-    private func reload() async { detail = await model.perform { try await $0.contact(contactID) } ?? nil }
+    private func reload() async {
+        guard let loaded = await model.perform({ (try await $0.contact(contactID), try await $0.wallpaper(in: contactID)) }) else {
+            return detail = nil
+        }
+        (detail, wallpaper) = loaded
+    }
 
     private func change(_ operation: @escaping @Sendable (StadeSession) async throws -> Void) {
         Task {

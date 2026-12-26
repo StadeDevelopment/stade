@@ -82,10 +82,14 @@ struct ResetButton: View {
 struct HomeView: View {
     static let twoPanelWidth: CGFloat = 600
 
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         GeometryReader { proxy in
             if proxy.size.width >= Self.twoPanelWidth { TwoPanelLayout() } else { PhoneLayout() }
         }
+        .modifier(MyProfileHost())
+        .task { await model.deliverScheduledMessages() }
     }
 }
 
@@ -124,6 +128,7 @@ struct RouteScreen: View {
     var body: some View {
         switch route {
         case .chat(let id, let message): ConversationScreen(contactID: id, isPanel: isPanel, target: message)
+        case .archive: ContactsScreen(isArchive: true)
         case .profile(let id): ContactScreen(contactID: id)
         case .settings: SettingsScreen()
         case .theme: ThemeScreen()
@@ -140,7 +145,7 @@ struct RouteScreen: View {
         case .manageStadium(let id): ManageStadiumScreen(stadiumID: id)
         case .group(let id, let message): GroupScreen(groupID: id, isPanel: isPanel, target: message)
         case .stadium(let id, let message): StadiumScreen(stadiumID: id, isPanel: isPanel, target: message)
-        case .radar: EmptyView()
+        case .radar, .archiveSettings: EmptyView()
         }
     }
 }

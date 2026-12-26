@@ -8,12 +8,15 @@ struct ConversationScreen: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var conversation = Conversation()
     @State private var hasLoaded = false
     @State private var tools: ConversationTools?
     @State private var selection = Set<String>()
     @State private var highlighted: String?
+    @State private var sought: String?
+    @State private var arrivals = MessageArrivals()
     @State private var choosesDuration = false
     @State private var confirmsStop = false
     @State private var deletes: ChatSummary?
@@ -25,12 +28,22 @@ struct ConversationScreen: View {
 
     private var chat: ChatSummary? { model.snapshot.chats.first { $0.id == contactID } }
     private var nickname: String { chat?.nickname ?? "" }
+    private var attributes: ChatAttributes { model.attributes[contactID] ?? ChatAttributes() }
 
     var body: some View {
         VStack(spacing: 0) {
-            if selection.isEmpty { topBar } else { selectionBar }
+            if let tools, tools.search.isActive {
+                ChatSearchTopBar(tools: tools)
+            } else if let tools, !selection.isEmpty {
+                MessageSelectionBar(tools: tools, chosen: chosen) { selection = [] } onDeleted: { Task { await reload() } }
+            } else {
+                topBar
+            }
             if let deadline = conversation.vanishing?.deadline { VanishBanner(deadline: deadline) }
-            if let tools { messages(tools) } else { Spacer() }
+            if let tools {
+                pinned(tools)
+                messages(tools)
+            } else { Spacer() }
             if pull > 0 { VanishPull(progress: pull) }
             if let tools { ConversationComposer(tools: tools) { Task { await reload() } } }
         }
@@ -54,20 +67,13 @@ struct ConversationScreen: View {
         TopBar(onBack: isPanel ? nil : { model.back() }) {
             Button { model.open(.profile(contactID)) } label: {
                 HStack(spacing: 10) {
-                    if let chat { Avatar(name: chat.nickname, key: chat.signingKey, size: 36) }
+                    if let chat { Avatar(name: chat.nickname, key: chat.signingKey, size: 36, picture: attributes.avatar) }
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
                             Text(nickname).typography(.titleMedium)
                             if chat?.isVerified == true { VerifiedMark(size: 14) }
                         }
-                        if let chat, chat.presence != .unknown {
-                            HStack(spacing: 5) {
-                                Circle().fill(chat.isConnected ? palette.online : palette.offline).frame(width: 7, height: 7)
-                                Text(model.strings(chat.isConnected ? .online : .offline))
-                                    .typography(.labelSmall)
-                                    .foregroundStyle(palette.onSurfaceVariant.color)
-                            }
-                        }
+                        subtitle
                     }
                     .lineLimit(1)
                 }
@@ -81,6 +87,9 @@ struct ConversationScreen: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("contactInfo")
         } actions: {
+            Button { tools?.search.open() } label: { Icon(.search, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                .accessibilityLabel(strings(.searchInChatAction))
+                .accessibilityIdentifier("searchChat")
             Button { deletes = chat } label: {
                 Icon(.delete, size: 24).foregroundStyle(palette.error.color).frame(width: 48, height: 48).contentShape(Rectangle())
             }
@@ -89,32 +98,37 @@ struct ConversationScreen: View {
         }
     }
 
-    private var selectionBar: some View {
-        HStack(spacing: 0) {
-            Button { selection = [] } label: { Icon(.close, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
-                .accessibilityLabel(model.strings(.cancelSelection))
-                .accessibilityIdentifier("cancelSelection")
-            BarTitle(text: model.strings(.selected, selection.count), style: .titleMedium)
-                .padding(.leading, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let copied = selected.flatMap({ model.copyableText($0.content) }) {
-                Button {
-                    model.copy(copied)
-                    selection = []
-                } label: { Icon(.contentCopy, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
-                    .accessibilityLabel(model.strings(.copyMessage))
-                    .accessibilityIdentifier("copyMessage")
+    @ViewBuilder private var subtitle: some View {
+        if attributes.isTyping {
+            Text(strings(.typingIndicator)).typography(.labelSmall).foregroundStyle(palette.primary.color)
+        } else if let chat {
+            let presence = model.presence(of: chat)
+            if presence != .none {
+                HStack(spacing: 6) {
+                    Circle().fill(presence.color(palette)).frame(width: 7, height: 7)
+                    Text(ChatStrings(model.language)(presence.title)).typography(.labelSmall).foregroundStyle(palette.onSurfaceVariant.color)
+                }
             }
         }
-        .buttonStyle(StadePressStyle())
-        .foregroundStyle(palette.onBackground.color)
-        .padding(.horizontal, 4)
-        .frame(minHeight: 64)
-        .background(palette.surface.color, ignoresSafeAreaEdges: .top)
+    }
+
+    private var chosen: [MessageSelectionBar.Choice] {
+        conversation.messages.filter { selection.contains($0.id) }
+            .map { MessageSelectionBar.Choice(id: $0.id, content: $0.content, isOutgoing: $0.isOutgoing) }
     }
 
     private var selected: ChatMessage? {
         selection.count == 1 ? conversation.messages.first { selection.contains($0.id) } : nil
+    }
+
+    @ViewBuilder private func pinned(_ tools: ConversationTools) -> some View {
+        let known = Dictionary(conversation.messages.map { ($0.id, $0) }) { first, _ in first }
+        let marked = tools.pinned.compactMap { known[$0] }
+        if selection.isEmpty, let newest = marked.first {
+            PinnedMessageBanner(snippet: model.strings.body(of: newest.content), count: marked.count) { sought = newest.id } onUnpin: {
+                Task { await tools.pin([newest.id]) }
+            }
+        }
     }
 
     private func messages(_ tools: ConversationTools) -> some View {
@@ -126,6 +140,7 @@ struct ConversationScreen: View {
                             ForEach(Array(conversation.messages.enumerated()), id: \.element.id) { index, message in
                                 row(message, after: index > 0 ? conversation.messages[index - 1] : nil, tools, scroll)
                             }
+                            if attributes.isTyping { TypingBubble() }
                         }
                         Color.clear.frame(height: 1).id("end").background {
                             GeometryReader { proxy in
@@ -145,7 +160,7 @@ struct ConversationScreen: View {
                 .onPreferenceChange(EndOffset.self) { end in
                     MainActor.assumeIsolated { scrolled(end: end, height: area.size.height) }
                 }
-                .overlay { if hasLoaded, conversation.messages.isEmpty { empty } }
+                .overlay { if hasLoaded, conversation.messages.isEmpty, !attributes.isTyping { empty } }
                 .overlay(alignment: .bottomTrailing) { if isFar { scrollButton(scroll) } }
                 .overlayPreferenceValue(SelectedBounds.self) { anchor in
                     if let anchor, let selected { reactions(for: selected, near: anchor) }
@@ -153,10 +168,19 @@ struct ConversationScreen: View {
                 .onChange(of: conversation.messages.last?.id) { _, _ in
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("end", anchor: .bottom) }
                 }
+                .onChange(of: attributes.isTyping) { _, isTyping in
+                    if isTyping, !isFar { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("end", anchor: .bottom) } }
+                }
                 .onChange(of: hasLoaded) { _, _ in if let target { show(target, scroll) } }
+                .onChange(of: sought) { _, wanted in
+                    guard let wanted else { return }
+                    show(wanted, scroll)
+                    sought = nil
+                }
+                .onChange(of: tools.search.current) { _, hit in if let hit { show(hit, scroll) } }
             }
         }
-        .background { ChatWallpaper() }
+        .background { ChatWallpaper(picture: tools.wallpaper) }
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: model.strings(conversation.vanishing == nil ? .vanishPrompt : .vanishStopTitle), askAboutVanishing)
@@ -179,6 +203,7 @@ struct ConversationScreen: View {
             onQuote: { target in show(target, scroll) },
             onKeepSticker: { sticker in Task { await tools.keep(sticker) } }
         )
+        .messageEntrance(isNew: arrivals.fresh.contains(message.id), isOutgoing: message.isOutgoing)
         .anchorPreference(key: SelectedBounds.self, value: .bounds) { selection == [message.id] ? $0 : nil }
     }
 
@@ -198,7 +223,7 @@ struct ConversationScreen: View {
 
     private var empty: some View {
         VStack(spacing: 0) {
-            if let chat { Avatar(name: chat.nickname, key: chat.signingKey, size: 64).padding(.bottom, 16) }
+            if let chat { Avatar(name: chat.nickname, key: chat.signingKey, size: 64, picture: attributes.avatar).padding(.bottom, 16) }
             Text(model.strings(.conversationEmpty)).typography(.titleMedium)
             Text(model.strings(.sendFirstMessage))
                 .typography(.bodyMedium)
@@ -305,8 +330,10 @@ struct ConversationScreen: View {
 
     private func reload() async {
         guard let loaded = await model.perform({ try await $0.conversation(with: contactID) }) else { return }
+        arrivals.note(loaded.messages.map(\.id))
         conversation = loaded
         hasLoaded = true
+        await tools?.refresh()
         let known = Set(loaded.messages.map(\.id))
         if let target = tools?.replyTarget, !known.contains(target.id) { tools?.replyTarget = nil }
         if !selection.isSubset(of: known) { selection.formIntersection(known) }
@@ -369,27 +396,6 @@ struct PullObserver: UIViewRepresentable {
             default: break
             }
         }
-    }
-}
-
-struct ChatWallpaper: View {
-    private static let wideThreshold: CGFloat = 600
-
-    @Environment(\.stadePalette) private var palette
-
-    var body: some View {
-        Canvas { context, size in
-            var pattern = context.resolve(Image("ChatPattern"))
-            pattern.shading = .color(palette.onSurfaceVariant.color.opacity(0.10))
-            let tile: CGFloat = size.width >= Self.wideThreshold ? 760 : 560
-            for left in stride(from: 0, to: size.width, by: tile) {
-                for top in stride(from: 0, to: size.height, by: tile) {
-                    context.draw(pattern, in: CGRect(x: left, y: top, width: tile, height: tile))
-                }
-            }
-        }
-        .background(palette.surfaceContainerLow.color)
-        .accessibilityHidden(true)
     }
 }
 

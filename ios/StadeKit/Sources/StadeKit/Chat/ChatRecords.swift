@@ -52,10 +52,18 @@ public struct StarredReference: Codable, Equatable, Identifiable, Sendable {
     public var id: String { messageID }
 }
 
+public struct FoundMessage: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let body: String
+    public let timestamp: Int64
+
+    public var content: MessageBody { MessageBody(body) }
+}
+
 public struct StarredMessage: Equatable, Identifiable, Sendable {
     public let reference: StarredReference
     public let nickname: String
-    public let message: ChatMessage
+    public let message: FoundMessage
 
     public var id: String { message.id }
 }
@@ -80,17 +88,27 @@ public struct ChatPreferences: Equatable, Sendable {
     public var sendsTyping = true
     public var showsLinkPreviews = false
     public var unarchivesOnMessage = false
+
+    public init() {}
 }
 
+public protocol ListedChat {
+    var id: String { get }
+    var unread: Int { get }
+    var lastActivity: Int64 { get }
+}
+
+extension ChatSummary: ListedChat {}
+
 public enum ChatOrder {
-    public static func sorted(_ chats: [ChatSummary], by attributes: [String: ChatAttributes]) -> [ChatSummary] {
+    public static func sorted<Chat: ListedChat>(_ chats: [Chat], by attributes: [String: ChatAttributes]) -> [Chat] {
         chats.sorted { left, right in
             let first = attributes[left.id]?.pinnedAt ?? 0, second = attributes[right.id]?.pinnedAt ?? 0
             return first == second ? left.lastActivity > right.lastActivity : first > second
         }
     }
 
-    public static func archivedUnread(_ chats: [ChatSummary], by attributes: [String: ChatAttributes]) -> Int {
+    public static func archivedUnread<Chat: ListedChat>(_ chats: [Chat], by attributes: [String: ChatAttributes]) -> Int {
         chats.count { $0.unread > 0 && attributes[$0.id]?.isArchived == true }
     }
 }
@@ -112,10 +130,12 @@ public enum SearchFilter: CaseIterable, Sendable {
 }
 
 public struct MessageMatch: Equatable, Identifiable, Sendable {
-    public let message: ChatMessage
+    public let scope: StarScope
+    public let chatID: String
     public let nickname: String
+    public let message: FoundMessage
 
-    public var id: String { message.contactID + "|" + message.id }
+    public var id: String { chatID + "|" + message.id }
 }
 
 public struct StickerPack: Codable, Equatable, Identifiable, Sendable {

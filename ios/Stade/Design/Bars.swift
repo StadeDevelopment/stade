@@ -53,6 +53,7 @@ struct PillButton: View {
     let icon: StadeIcon
     let label: String
     let identifier: String
+    var badge = 0
     let action: () -> Void
 
     var body: some View {
@@ -62,6 +63,7 @@ struct PillButton: View {
                 .frame(width: 40, height: 40)
                 .background(palette.surfaceContainerHigh.color, in: Circle())
                 .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                .overlay(alignment: .bottomLeading) { CountBadge(count: badge).offset(x: -3, y: 3) }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -71,23 +73,51 @@ struct PillButton: View {
     }
 }
 
+struct CountBadge: View {
+    @Environment(\.stadePalette) private var palette
+    let count: Int
+
+    var body: some View {
+        if count > 0 {
+            Text(count > 99 ? "99+" : "\(count)")
+                .typography(.labelSmall)
+                .foregroundStyle(palette.onError.color)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(palette.error.color, in: Capsule())
+        }
+    }
+}
+
 struct IdentityHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
+    @Environment(\.openMyProfile) private var openMyProfile
 
     var body: some View {
         if let identity = model.snapshot.identity {
-            HStack(spacing: 10) {
-                Avatar(name: identity.nickname, key: identity.signingKey, size: 38)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Stade").typography(.titleMedium).accessibilityAddTraits(.isHeader)
-                    HStack(spacing: 6) {
-                        Text(identity.nickname).typography(.labelSmall).foregroundStyle(palette.onSurfaceVariant.color)
-                        OnionIndicator(size: 14)
+            Button { openMyProfile?() } label: {
+                HStack(spacing: 10) {
+                    MyAvatar(identity: identity)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Stade").typography(.titleMedium)
+                        HStack(spacing: 6) {
+                            Text(identity.nickname).typography(.labelSmall).foregroundStyle(palette.onSurfaceVariant.color)
+                            OnionIndicator(size: 14)
+                        }
                     }
+                    .lineLimit(1)
                 }
-                .lineLimit(1)
+                .padding(.trailing, 8)
+                .contentShape(Capsule())
             }
+            .buttonStyle(StadePressStyle())
+            .disabled(openMyProfile == nil)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(strings(.profileOpenAction))
+            .accessibilityIdentifier("openProfile")
         }
     }
 }

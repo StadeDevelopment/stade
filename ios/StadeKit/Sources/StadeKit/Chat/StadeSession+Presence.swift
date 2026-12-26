@@ -91,8 +91,12 @@ extension StadeSession {
 
     func noteReceived(from contactID: String, in storage: SessionStorage) throws {
         typing.set(contactID, false)
+        try unarchiveIfWanted(contactID, in: storage)
+    }
+
+    func unarchiveIfWanted(_ chatID: String, in storage: SessionStorage) throws {
         guard try storage.ownSettings.unarchivesOnMessage == true else { return }
-        try storage.change(chat: contactID) { $0.archivedAt = nil }
+        try storage.change(chat: chatID) { $0.archivedAt = nil }
     }
 
     private func edit(_ body: (inout OwnProfileRecord) -> Void) throws {

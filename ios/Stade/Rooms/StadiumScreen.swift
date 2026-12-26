@@ -63,7 +63,8 @@ struct StadiumScreen: View {
                         Text(stadium?.name ?? "").typography(.titleMedium)
                         Text(strings(.stadiumSubscriberCount, stadium?.subscriberCount ?? 0)).typography(.labelSmall).opacity(0.7)
                     }
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 }
                 .foregroundStyle(palette.onPrimaryContainer.color)
                 .padding(.trailing, 10)
@@ -122,6 +123,6 @@ struct StadiumScreen: View {
         let author = stadium?.name ?? ""
         let fresh = loaded.map { RoomEntry(message: BubbleMessage($0), author: author, senderID: $0.stadiumID) }
         if fresh != entries { entries = fresh }
-        if limit == nil || !fresh.isEmpty { hasLoaded = true }
+        if limit == nil { hasLoaded = true }
     }
 }

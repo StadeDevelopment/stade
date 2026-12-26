@@ -72,6 +72,8 @@ enum Route: Hashable {
     case chat(String, message: String? = nil)
     case group(String, message: String? = nil)
     case stadium(String, message: String? = nil)
+    case archive
+    case archiveSettings
     case profile(String)
     case groupMembers(String)
     case stadiumInfo(String)
@@ -98,7 +100,7 @@ enum Route: Hashable {
 
     var hasScreen: Bool {
         switch self {
-        case .radar: false
+        case .radar, .archiveSettings: false
         default: true
         }
     }

@@ -65,38 +65,6 @@ struct Avatar: View {
     }
 }
 
-enum Presence {
-    case unknown
-    case offline
-    case online
-
-    init(isConnected: Bool, wasConnected: Bool) {
-        self = isConnected ? .online : wasConnected ? .offline : .unknown
-    }
-}
-
-struct PresenceDot: View {
-    @Environment(\.stadePalette) private var palette
-    let presence: Presence
-    let size: CGFloat
-    let ring: Color
-
-    var body: some View {
-        if presence != .unknown {
-            Circle()
-                .fill(presence == .online ? palette.online : palette.offline)
-                .padding(2)
-                .background(ring, in: Circle())
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-extension ChatSummary {
-    var presence: Presence { Presence(isConnected: isConnected, wasConnected: hasSession) }
-}
-
 struct VerifiedMark: View {
     @Environment(\.stadePalette) private var palette
     let size: CGFloat

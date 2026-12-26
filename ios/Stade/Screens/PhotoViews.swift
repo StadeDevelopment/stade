@@ -138,3 +138,19 @@ struct PhotoViewer<Picture: View, Actions: View>: View {
         scale = scale > 1.01 ? 1 : Self.doubleTapScale
     }
 }
+
+struct PortraitScreen: View {
+    @State private var image: UIImage?
+    let name: String
+    let picture: Data
+
+    var body: some View {
+        PhotoViewer(label: name) {
+            if let image { Image(uiImage: image).resizable().scaledToFit() } else { Color.clear }
+        } actions: { EmptyView() }
+            .task {
+                let picture = picture
+                image = await Task.detached { MessageImage.decoded(picture, maximumEdge: PhotoView.fullEdge).map { UIImage(cgImage: $0) } }.value
+            }
+    }
+}

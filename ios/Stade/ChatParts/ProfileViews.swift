@@ -51,12 +51,13 @@ struct ProfileStatusDot: View {
     @Environment(\.chatStrings) private var strings
     let status: ProfileStatus
     var size: CGFloat = 13
+    var ring: TonePair?
 
     var body: some View {
         if status != .none {
             Circle().fill(status.color(palette))
                 .padding(2)
-                .background(palette.surfaceContainerHighest.color, in: Circle())
+                .background((ring ?? palette.surfaceContainerHighest).color, in: Circle())
                 .frame(width: size, height: size)
                 .accessibilityElement()
                 .accessibilityLabel(strings(status.title))
@@ -67,6 +68,8 @@ struct ProfileStatusDot: View {
 struct MyProfilePanel: View {
     @Environment(\.stadePalette) private var palette
     @Environment(\.chatStrings) private var strings
+    private static let dismissalDrag: CGFloat = 56
+
     @State private var status: ProfileStatus
     @State private var bio: String
     @State private var isSaved = false
@@ -74,6 +77,7 @@ struct MyProfilePanel: View {
     @State private var confirmsRemoval = false
     @State private var picked: PhotosPickerItem?
     @State private var editing: EditedPicture?
+    @State private var height: CGFloat?
     let nickname: String
     let preferences: ChatPreferences
     let signingKey: Data
@@ -137,11 +141,19 @@ struct MyProfilePanel: View {
                 .disabled(!isChanged)
                 .padding(.top, 6)
                 .accessibilityIdentifier("saveProfile")
+                Capsule().fill(palette.onSurfaceVariant.color.opacity(0.4)).frame(width: 44, height: 4)
+                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture().onEnded { if $0.translation.height < -Self.dismissalDrag { onClose() } })
+                    .accessibilityHidden(true)
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxWidth: 520)
+        .frame(maxWidth: 520, maxHeight: height)
         .background(palette.surfaceContainerHigh.color)
         .foregroundStyle(palette.onBackground.color)
         .photosPicker(isPresented: $picksAvatar, selection: $picked, matching: .images)
@@ -231,5 +243,73 @@ struct MyProfilePanel: View {
             try? await Task.sleep(for: .milliseconds(1400))
             isSaved = false
         }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var openMyProfile: (() -> Void)?
+}
+
+struct MyProfileHost: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.stadePalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isOpen = false
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityHidden(isOpen)
+            .environment(\.openMyProfile) { slide(true) }
+            .overlay {
+                if isOpen {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { slide(false) }
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .top) {
+                if isOpen, let identity = model.snapshot.identity {
+                    MyProfilePanel(
+                        nickname: identity.nickname, signingKey: identity.signingKey, preferences: model.profile,
+                        onSave: { await model.setProfile(status: $0, bio: $1) }, onAvatar: { await model.setAvatar($0) },
+                        onClose: { slide(false) }
+                    )
+                    .background(alignment: .bottom) { palette.surfaceContainerHigh.color.ignoresSafeArea(edges: .top) }
+                    .clipShape(PanelShape())
+                    .shadow(radius: 10)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityAction(.escape) { slide(false) }
+                    .accessibilityIdentifier("myProfile")
+                }
+            }
+    }
+
+    private func slide(_ isShown: Bool) {
+        withAnimation(isShown ? .spring(duration: 0.4, bounce: 0.18) : .easeInOut(duration: 0.32)) { isOpen = isShown }
+    }
+}
+
+private struct PanelShape: Shape {
+    private static let radius: CGFloat = 32
+
+    func path(in area: CGRect) -> Path {
+        let extended = CGRect(x: area.minX, y: area.minY - 200, width: area.width, height: area.height + 200)
+        return Path(roundedRect: extended, cornerRadii: RectangleCornerRadii(bottomLeading: Self.radius, bottomTrailing: Self.radius))
+    }
+}
+
+struct MyAvatar: View {
+    @Environment(AppModel.self) private var model
+    let identity: IdentitySummary
+    var ring: TonePair?
+
+    var body: some View {
+        Avatar(name: identity.nickname, key: identity.signingKey, size: 38, picture: model.profile.avatar)
+            .overlay(alignment: .bottomTrailing) {
+                ProfileStatusDot(status: ProfileStatus(rawValue: model.profile.status) ?? .none, ring: ring)
+            }
     }
 }

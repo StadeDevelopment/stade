@@ -12,12 +12,15 @@ struct RoomRow: View {
     var isPanel = false
     let onOpen: () -> Void
     var onHold: (() -> Void)?
+    var onAvatar: (() -> Void)?
 
     var body: some View {
         HStack(spacing: isPanel ? 12 : 16) {
             HStack(spacing: 8) {
                 if isPanel { Capsule().fill(isSelected ? palette.primary.color : .clear).frame(width: 3, height: 36) }
                 Avatar(room: room, size: isPanel ? 44 : 52)
+                    .overlay { if isSelected, !isPanel { AvatarCheck() } }
+                    .onTapGesture { if let onAvatar { onAvatar() } else { onOpen() } }
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {

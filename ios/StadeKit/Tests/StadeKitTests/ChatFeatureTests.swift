@@ -223,6 +223,38 @@ struct ChatFeatureTests {
         #expect(try await session.searchEverywhere("dünya").map(\.message.id) == [first])
     }
 
+    @Test func roomsAreSearchedAndStarredToo() async throws {
+        let (device, contact) = try await lone()
+        defer { device.remove() }
+        let session = device.session
+        try await session.send("Merhaba kişi", to: contact)
+        device.clock.advance(seconds: 1)
+        let group = try await session.createGroup(named: "Grup")
+        try await session.send("merhaba grup", toGroup: group)
+        device.clock.advance(seconds: 1)
+        let stadium = try await session.createStadium(named: "Saha")
+        try await session.post("merhaba saha", toStadium: stadium)
+        try await session.addSticker(sticker())
+        let image = try await session.stickers()[0]
+        try await session.send(.sticker(image), toGroup: group)
+        let found = try await session.searchEverywhere(" MERHABA ")
+        #expect(found.map(\.scope) == [.stadium, .group, .direct])
+        #expect(found.map(\.chatID) == [stadium, group, contact])
+        #expect(found.map(\.nickname).prefix(2) == ["Saha", "Grup"])
+        #expect(try await session.searchEverywhere("iVBOR").isEmpty)
+        #expect(try await session.search("grup", scope: .group, in: group) == [found[1].message.id])
+        #expect(try await session.search("", filter: .stickers, scope: .group, in: group).count == 1)
+        #expect(try await session.search("SAHA", scope: .stadium, in: stadium) == [found[0].message.id])
+        for match in found {
+            try await session.setStarred(true, message: match.message.id, scope: match.scope, in: match.chatID)
+            device.clock.advance(seconds: 1)
+        }
+        #expect(try await session.starredMessages().map(\.message.body) == ["Merhaba kişi", "merhaba grup", "merhaba saha"])
+        try await session.deleteStadiumMessage(found[0].message.id, inStadium: stadium)
+        try await session.leaveGroup(group)
+        #expect(try await session.starredMessages().map(\.reference.chatID) == [contact])
+    }
+
     @Test func scheduledMessagesWaitForTheirTime() async throws {
         let (device, contact) = try await lone()
         defer { device.remove() }

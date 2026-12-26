@@ -74,6 +74,8 @@ final class AppModel {
 
     private(set) var stage = Stage.loading
     private(set) var snapshot = SessionSnapshot()
+    private(set) var attributes = [String: ChatAttributes]()
+    private(set) var profile = ChatPreferences()
     private(set) var localNetwork = LocalNetwork.off
     private(set) var onionState = OnionState.off
     private(set) var onionAddress: String?
@@ -549,9 +551,17 @@ final class AppModel {
     }
 
     private func refresh() async {
-        guard let session, let snapshot = try? await session.snapshot(), appLock.phase == .unlocked else { return }
+        guard let session, let snapshot = try? await session.snapshot() else { return }
+        let details = try? await session.chatDetails()
+        guard appLock.phase == .unlocked else { return }
         self.snapshot = snapshot
+        if let details { apply(details) }
         appLock.timeout = snapshot.settings.timeout
+    }
+
+    private func apply(_ details: ChatDetails) {
+        if attributes != details.attributes { attributes = details.attributes }
+        if profile != details.profile { profile = details.profile }
     }
 
     private func enter() async {
@@ -689,6 +699,7 @@ final class AppModel {
 
     private func clearVisibleData() {
         snapshot = SessionSnapshot()
+        apply(ChatDetails())
         path = []
         creation = .contact
         tab = pendingInvitation == nil ? .chats : .add

@@ -27,7 +27,7 @@ struct GroupScreen: View {
             if let tools {
                 RoomMessages(
                     tools: tools, entries: entries, hasLoaded: hasLoaded, target: target,
-                    allowed: RoomActionsAllowed(canDelete: true, confirmsDeletion: true, canReply: true, onReact: react),
+                    allowed: RoomActionsAllowed(canDelete: true, canReply: true, onReact: react),
                     onChanged: { Task { await reload() } }
                 ) { topBar(tools) } notice: { EmptyView() } empty: { empty }
                 ConversationComposer(tools: tools) { Task { await reload() } }
@@ -49,7 +49,7 @@ struct GroupScreen: View {
             icon: isCreator ? .delete : .logout, isPresented: $confirmsLeaving,
             confirm: strings(isCreator ? .delete : .leaveAction), cancel: strings(.cancel)
         ) { if let group { Task { _ = await model.leave(.group(group)) } } }
-        .wallpaperPicker(isPresented: $picksWallpaper, for: tools)
+        .wallpaperPicker(isPresented: $picksWallpaper) { edited in Task { await tools?.setWallpaper(edited) } }
         .onAppear { if tools == nil { tools = model.tools(for: .group(groupID)) } }
         .task { await tools?.open() }
         .onDisappear {
@@ -84,9 +84,12 @@ struct GroupScreen: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("groupMembers")
         } actions: {
-            ChatIconButton(icon: .search, title: strings(.searchInChatAction), size: 24) { tools.search.open() }
-                .accessibilityIdentifier("openSearch")
-            menu(tools)
+            Group {
+                ChatIconButton(icon: .search, title: strings(.searchInChatAction), size: 24) { tools.search.open() }
+                    .accessibilityIdentifier("openSearch")
+                menu(tools)
+            }
+            .foregroundStyle(palette.onSurfaceVariant.color)
         }
     }
 
@@ -164,6 +167,6 @@ struct GroupScreen: View {
             )
         }
         if fresh != entries { entries = fresh }
-        if limit == nil || !fresh.isEmpty { hasLoaded = true }
+        if limit == nil { hasLoaded = true }
     }
 }

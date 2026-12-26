@@ -380,6 +380,7 @@ extension StadeSession {
         var changed = group
         changed.unread += 1
         try storage.save(changed)
+        try unarchiveIfWanted(group.id, in: storage)
         announce(.groupMessage(id: group.id))
         return true
     }

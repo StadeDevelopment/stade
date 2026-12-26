@@ -5,33 +5,76 @@ import SwiftUI
 struct ContactsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var searching = false
     @State private var query = ""
-    @State private var selected: ChatSummary?
+    @State private var held: ChatSummary?
+    @State private var heldRoom: RoomSummary?
     @State private var deleting: ChatSummary?
+    @State private var chosen = Set<String>()
     @FocusState private var searchFocused: Bool
+    var isArchive = false
+
+    private var isEmpty: Bool { model.snapshot.chats.isEmpty && model.snapshot.rooms.isEmpty }
 
     var body: some View {
-        let chats = model.snapshot.chats.matching(query)
+        let chats = model.listed(archived: isArchive, matching: query)
+        let picked = chats.filter { chosen.contains($0.id) }
         VStack(spacing: 0) {
-            topBar
+            if isArchive { archiveBar } else { topBar }
+            if !picked.isEmpty {
+                HomeSelectionBar(chats: picked) { choose([]) }.transition(.move(edge: .top).combined(with: .opacity))
+            }
             ScrollView {
-                VStack(spacing: 0) {
-                    TorCard()
-                    ForEach(chats) { chat in
-                        ContactRow(chat: chat) { model.open(.chat(chat.id)) } onHold: { selected = chat }
+                LazyVStack(spacing: 0) {
+                    if isArchive {
+                        ArchiveNotice()
+                        if chats.isEmpty { note(.noArchivedChats).multilineTextAlignment(.center).padding(32) }
+                    } else {
+                        TorCard()
                     }
-                    if chats.isEmpty, !query.isEmpty { note(.noSearchResults).padding(32) }
+                    ForEach(chats) { row($0, chooses: !picked.isEmpty) }
+                    MessageMatches(query: query, hasChats: !chats.isEmpty)
                 }
-                .padding(.bottom, HomeActionBar.clearance)
+                .padding(.bottom, isArchive ? 0 : HomeActionBar.clearance)
             }
             .scrollDismissesKeyboard(.interactively)
-            .overlay { if model.snapshot.chats.isEmpty { empty } }
+            .overlay { if isEmpty, !isArchive { empty } }
         }
+        .clipped()
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
-        .contactActions(selected: $selected, deleting: $deleting)
-        .onChange(of: model.snapshot.chats.isEmpty) { _, isEmpty in if isEmpty { closeSearch() } }
+        .contactActions(selected: $held, deleting: $deleting)
+        .roomActions($heldRoom)
+        .onChange(of: isEmpty) { _, isEmpty in if isEmpty { closeSearch() } }
+    }
+
+    @ViewBuilder private func row(_ chat: HomeChat, chooses: Bool) -> some View {
+        let isChosen = chosen.contains(chat.id), toggle = { choose(chosen.symmetricDifference([chat.id])) }
+        let open = { if chooses { toggle() } else { model.open(chat.route) } }
+        switch chat {
+        case .contact(let contact):
+            ContactRow(chat: contact, isSelected: isChosen, onOpen: open, onHold: { held = contact }, onAvatar: toggle)
+        case .room(let room):
+            RoomRow(
+                room: room, attributes: model.attributes[room.id] ?? ChatAttributes(), isSelected: isChosen, onOpen: open,
+                onHold: { heldRoom = room }, onAvatar: toggle
+            )
+        }
+    }
+
+    private func choose(_ chats: Set<String>) { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { chosen = chats } }
+
+    private var archiveBar: some View {
+        TopBar(tone: palette.surfaceContainerHighest, onBack: { model.back() }) {
+            BarTitle(text: strings(.archivedChatsTitle))
+        } actions: {
+            Menu {
+                Button(strings(.archiveSettingsTitle)) { model.open(.archiveSettings) }.accessibilityIdentifier("archiveSettings")
+            } label: { Icon(.moreVert, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                .accessibilityLabel(strings(.archiveSettingsTitle))
+                .accessibilityIdentifier("archiveMenu")
+        }
     }
 
     private var topBar: some View {
@@ -39,11 +82,14 @@ struct ContactsScreen: View {
             if searching { searchField } else {
                 IdentityHeader()
                 Spacer(minLength: 8)
-                if !model.snapshot.chats.isEmpty {
+                if !isEmpty {
                     PillButton(icon: .search, label: model.strings(.search), identifier: "search") {
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2)) { searching = true }
                         searchFocused = true
                     }
+                }
+                PillButton(icon: .archive, label: strings(.archivedChatsTitle), identifier: "openArchive", badge: model.archivedUnread) {
+                    model.open(.archive)
                 }
                 SettingsGear(isPill: true)
             }
@@ -86,15 +132,15 @@ struct ContactsScreen: View {
     private var empty: some View {
         VStack(spacing: 8) {
             Text(model.strings(.noChatsTitle)).typography(.titleMedium).accessibilityIdentifier("noContacts")
-            note(.noChatsBody)
+            note(.noContactsHint)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 32)
         .padding(.bottom, HomeActionBar.clearance)
     }
 
-    private func note(_ key: TextKey) -> some View {
-        Text(model.strings(key)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
+    private func note(_ key: AppText) -> some View {
+        Text(strings(key)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
     }
 }
 
@@ -102,23 +148,23 @@ private struct ContactRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
     let chat: ChatSummary
+    let isSelected: Bool
     let onOpen: () -> Void
     let onHold: () -> Void
+    let onAvatar: () -> Void
 
     var body: some View {
         HStack(spacing: 16) {
-            Avatar(name: chat.nickname, key: chat.signingKey, size: 52)
-                .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(presence: chat.presence, size: 14, ring: palette.surfaceContainerHighest.color)
-                }
+            Avatar(name: chat.nickname, key: chat.signingKey, size: 52, picture: model.attributes[chat.id]?.avatar)
+                .overlay { if isSelected { AvatarCheck() } }
+                .overlay(alignment: .bottomTrailing) { ProfileStatusDot(status: model.presence(of: chat), size: 14) }
+                .onTapGesture(perform: onAvatar)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(chat.nickname).typography(.titleMedium)
-                    if chat.isVerified { VerifiedMark(size: 16) }
+                    ChatMarks(chat: chat)
                 }
-                Text(model.preview(of: chat))
-                    .typography(.bodySmall)
-                    .foregroundStyle(palette.onSurfaceVariant.color.opacity(0.8))
+                ChatPreviewText(chat: chat, opacity: 0.8)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -132,14 +178,23 @@ private struct ContactRow: View {
             }
         }
         .padding(16)
-        .contactRow(chat, model: model, isSelected: false, onOpen: onOpen, onHold: onHold)
+        .background(isSelected ? palette.primary.color.opacity(0.1) : .clear)
+        .contactRow(chat, model: model, isSelected: isSelected, onOpen: onOpen, onHold: onHold, onChoose: onAvatar)
     }
 }
 
-extension [ChatSummary] {
-    func matching(_ query: String) -> [ChatSummary] {
-        let wanted = query.trimmingCharacters(in: .whitespaces)
-        return wanted.isEmpty ? self : filter { $0.nickname.localizedCaseInsensitiveContains(wanted) }
+struct ChatPreviewText: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.stadePalette) private var palette
+    @Environment(\.appStrings) private var strings
+    let chat: ChatSummary
+    var opacity = 1.0
+
+    var body: some View {
+        let isTyping = model.attributes[chat.id]?.isTyping == true
+        Text(isTyping ? strings(.typingIndicator) : model.preview(of: chat))
+            .typography(.bodySmall)
+            .foregroundStyle(isTyping ? palette.primary.color : palette.onSurfaceVariant.color.opacity(opacity))
     }
 }
 
@@ -149,7 +204,9 @@ extension AppModel {
     func summary(of chat: ChatSummary) -> String {
         var parts = [chat.nickname]
         if chat.isVerified { parts.append(strings(.verified)) }
-        if chat.isConnected { parts.append(strings(.online)) }
+        let presence = presence(of: chat)
+        if presence != .none { parts.append(ChatStrings(language)(presence.title)) }
+        if attributes[chat.id]?.isTyping == true { parts.append(ChatStrings(language)(.typingIndicator)) }
         if chat.unread > 0 { parts.append(strings.plural(.unread, chat.unread)) }
         parts.append(preview(of: chat))
         return parts.joined(separator: ", ")
@@ -158,7 +215,8 @@ extension AppModel {
 
 extension View {
     func contactRow(
-        _ chat: ChatSummary, model: AppModel, isSelected: Bool, onOpen: @escaping () -> Void, onHold: (() -> Void)? = nil
+        _ chat: ChatSummary, model: AppModel, isSelected: Bool, onOpen: @escaping () -> Void, onHold: (() -> Void)? = nil,
+        onChoose: (() -> Void)? = nil
     ) -> some View {
         contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
@@ -167,12 +225,36 @@ extension View {
             .accessibilityLabel(model.summary(of: chat))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(.default, onOpen)
-            .accessibilityAction(named: model.strings(.viewProfile)) { model.open(.profile(chat.id)) }
+            .accessibilityActions {
+                Button(model.strings(.viewProfile)) { model.open(.profile(chat.id)) }
+                if let onChoose { Button(model.strings(.selected, 1), action: onChoose) }
+            }
             .accessibilityIdentifier("chat")
     }
 
     func contactActions(selected: Binding<ChatSummary?>, deleting: Binding<ChatSummary?>) -> some View {
         modifier(ContactActions(selected: selected, deleting: deleting))
+    }
+}
+
+struct ContactAction: Identifiable {
+    let id: String
+    let icon: StadeIcon
+    let title: AppText
+    let run: () async -> Void
+
+    @MainActor static func all(for chat: ChatSummary, _ model: AppModel) -> [ContactAction] {
+        let archives = !model.isArchived(chat.id), pins = model.attributes[chat.id]?.pinnedAt == nil, mutes = !chat.isMuted
+        let entry = HomeChat.contact(chat)
+        return [
+            ContactAction(id: "archiveChat", icon: archives ? .archive : .unarchive, title: archives ? .archiveChatAction : .unarchiveChatAction) {
+                await model.archive([entry], archives)
+            },
+            ContactAction(id: "pinChat", icon: .pushPin, title: pins ? .pinChatAction : .unpinChatAction) { await model.pin(entry, pins) },
+            ContactAction(id: "muteChat", icon: mutes ? .volumeOff : .volumeUp, title: mutes ? .muteChatAction : .unmuteChatAction) {
+                await model.mute([entry], mutes)
+            }
+        ]
     }
 }
 
@@ -188,6 +270,7 @@ private struct ContactActions: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var selected: ChatSummary?
     @Binding var deleting: ChatSummary?
+    @Environment(\.appStrings) private var strings
     @State private var confirms = false
 
     func body(content: Content) -> some View {
@@ -209,9 +292,17 @@ private struct ContactActions: ViewModifier {
 
     private func card(_ chat: ChatSummary) -> some View {
         DialogCard {
-            Avatar(name: chat.nickname, key: chat.signingKey, size: 56)
+            Avatar(name: chat.nickname, key: chat.signingKey, size: 56, picture: model.attributes[chat.id]?.avatar)
             Text(chat.nickname).typography(.titleLarge).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 8) {
+            VStack(spacing: 12) {
+                ForEach(ContactAction.all(for: chat, model)) { action in
+                    Button {
+                        selected = nil
+                        Task { await action.run() }
+                    } label: { Label { Text(strings(action.title)) } icon: { Icon(action.icon, size: 20) } }
+                        .buttonStyle(.action(.tonal, fills: true))
+                        .accessibilityIdentifier(action.id)
+                }
                 Button {
                     selected = nil
                     model.open(.profile(chat.id))

@@ -12,7 +12,6 @@ struct RoomEntry: Identifiable, Equatable {
 
 struct RoomActionsAllowed {
     var canDelete = false
-    var confirmsDeletion = false
     var canReply = false
     var onReact: ((String, String) -> Void)?
 }
@@ -28,7 +27,7 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
     @State private var selection = Set<String>()
     @State private var highlighted: String?
     @State private var isFar = false
-    @State private var confirmsDeletion = false
+    @State private var arrivals = MessageArrivals()
     let tools: ConversationTools
     let entries: [RoomEntry]
     let hasLoaded: Bool
@@ -41,11 +40,20 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
 
     private var isStadium: Bool { tools.room.scope == .stadium }
     private var pinned: [RoomEntry] { tools.pinned.compactMap { id in entries.first { $0.id == id } } }
+    private var chosen: [MessageSelectionBar.Choice] {
+        entries.filter { selection.contains($0.id) }.map { .init(id: $0.id, content: $0.message.content, isOutgoing: $0.message.isOutgoing) }
+    }
     private var single: RoomEntry? { selection.count == 1 ? entries.first { selection.contains($0.id) } : nil }
 
     var body: some View {
         VStack(spacing: 0) {
-            if tools.search.isActive { searchBar } else if selection.isEmpty { bar } else { selectionBar }
+            if tools.search.isActive {
+                ChatSearchTopBar(tools: tools)
+            } else if selection.isEmpty {
+                bar
+            } else {
+                MessageSelectionBar(tools: tools, chosen: chosen, canDelete: allowed.canDelete) { selection = [] } onDeleted: { onChanged() }
+            }
             VStack(spacing: 0) {
                 if selection.isEmpty, let first = pinned.first {
                     PinnedMessageBanner(snippet: model.strings.body(of: first.message.content), count: pinned.count) {
@@ -55,76 +63,15 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
                 notice
                 messages
             }
-            .background { RoomWallpaper(contents: tools.wallpaper) }
+            .background { ChatWallpaper(picture: tools.wallpaper, tone: isStadium ? palette.background : nil) }
             .clipped()
         }
-        .confirmation(
-            strings(.deleteMessagesForMe), message: strings(.selectedCount, selection.count), icon: .delete,
-            isPresented: $confirmsDeletion, confirm: strings(.delete), cancel: strings(.cancel), action: deleteSelection
-        )
+        .onChange(of: hasLoaded, initial: true) { _, loaded in if loaded { arrivals.note(entries.map(\.id)) } }
         .onChange(of: entries.map(\.id)) { _, known in
+            if hasLoaded { arrivals.note(known) }
             if !selection.isSubset(of: known) { selection.formIntersection(known) }
             if let reply = tools.replyTarget, !known.contains(reply.id) { tools.replyTarget = nil }
         }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 0) {
-            Button { tools.search.close() } label: { Icon(.arrowBack, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
-                .buttonStyle(StadePressStyle())
-                .accessibilityLabel(strings(.closeSearch))
-                .accessibilityIdentifier("closeSearch")
-            ChatSearchBar(state: tools.search) { await tools.find($0, $1) }
-        }
-        .foregroundStyle(palette.onBackground.color)
-        .padding(.horizontal, 4)
-        .frame(minHeight: 64)
-        .background(palette.surface.color, ignoresSafeAreaEdges: .top)
-    }
-
-    private var selectionBar: some View {
-        let areStarred = selection.isSubset(of: tools.starred), arePinned = selection.isSubset(of: tools.pinned)
-        return HStack(spacing: 0) {
-            action(.close, .cancelSelection, "cancelSelection") { selection = [] }
-            BarTitle(text: strings(.selectedCount, selection.count), style: .titleMedium)
-                .padding(.leading, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let single, single.message.content.kind == .text {
-                action(.contentCopy, .copyMessage, "copyMessage") {
-                    model.copy(single.message.content.content)
-                    selection = []
-                    tools.notice = ChatNotice(text: strings(.messageCopied), kind: .success)
-                }
-            }
-            if let single, single.message.content.kind == .sticker, !single.message.isOutgoing {
-                action(.download, .saveStickerToPackAction, "keepSticker") {
-                    selection = []
-                    Task { await tools.keep(single.message.content) }
-                }
-            }
-            action(areStarred ? .starBorder : .star, areStarred ? .unstarMessageAction : .starMessageAction, "starMessage") {
-                finish { await tools.star($0) }
-            }
-            action(.pushPin, arePinned ? .unpinMessageAction : .pinMessageAction, "pinMessage") { finish { await tools.pin($0) } }
-                .foregroundStyle(arePinned ? palette.primary.color : palette.onBackground.color)
-            if allowed.canDelete {
-                action(.delete, allowed.confirmsDeletion ? .deleteMessagesForMe : .deleteMessageAction, "deleteMessages") {
-                    if allowed.confirmsDeletion { confirmsDeletion = true } else { deleteSelection() }
-                }
-                .foregroundStyle(palette.error.color)
-            }
-        }
-        .foregroundStyle(palette.onBackground.color)
-        .padding(.horizontal, 4)
-        .frame(minHeight: 64)
-        .background(palette.surface.color, ignoresSafeAreaEdges: .top)
-    }
-
-    private func action(_ icon: StadeIcon, _ title: AppText, _ identifier: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Icon(icon, size: 24).frame(width: 44, height: 48).contentShape(Rectangle()) }
-            .buttonStyle(StadePressStyle())
-            .accessibilityLabel(strings(title))
-            .accessibilityIdentifier(identifier)
     }
 
     private var messages: some View {
@@ -145,7 +92,7 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
                     }
                     .padding(.horizontal, isStadium ? 12 : 8)
                     .padding(.vertical, 12)
-                    .frame(minHeight: area.size.height, alignment: isStadium ? .bottom : .top)
+                    .frame(minHeight: area.size.height, alignment: .top)
                 }
                 .defaultScrollAnchor(.bottom)
                 .scrollDismissesKeyboard(.interactively)
@@ -190,6 +137,7 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
             onQuote: flash,
             onKeepSticker: { sticker in Task { await tools.keep(sticker) } }
         )
+        .messageEntrance(isNew: arrivals.fresh.contains(entry.id), isOutgoing: message.isOutgoing)
         .anchorPreference(key: RoomSelection.self, value: .bounds) { selection == [entry.id] ? $0 : nil }
     }
 
@@ -232,19 +180,6 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
         .accessibilityIdentifier("scrollToBottom")
     }
 
-    private func finish(_ run: @escaping (Set<String>) async -> Void) {
-        let chosen = selection
-        selection = []
-        Task { await run(chosen) }
-    }
-
-    private func deleteSelection() {
-        finish {
-            await tools.delete($0)
-            onChanged()
-        }
-    }
-
     private func flash(_ id: String) {
         highlighted = nil
         Task {
@@ -263,28 +198,4 @@ private struct RoomEnd: PreferenceKey {
 private struct RoomSelection: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
-}
-
-struct RoomWallpaper: View {
-    @Environment(\.colorScheme) private var scheme
-    @State private var picture: UIImage?
-    let contents: Data?
-
-    var body: some View {
-        ZStack {
-            if let picture {
-                Color.clear.overlay { Image(uiImage: picture).resizable().scaledToFill() }.clipped()
-                scheme == .dark ? Color.black.opacity(0.35) : Color.white.opacity(0.25)
-            } else {
-                ChatWallpaper()
-            }
-        }
-        .accessibilityHidden(true)
-        .task(id: contents) {
-            let contents = contents
-            picture = await Task.detached {
-                contents.flatMap { MessageImage.decoded($0, maximumEdge: PhotoView.fullEdge) }.map { UIImage(cgImage: $0) }
-            }.value
-        }
-    }
 }
