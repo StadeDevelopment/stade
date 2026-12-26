@@ -4,6 +4,8 @@ public struct RadarCandidate: Equatable, Sendable {
     public let stadeID: String
     public let nickname: String
     public let code: String
+    public let hasAddresses: Bool
+    public let isLocalOnly: Bool
 }
 
 public enum RadarProblem: Error, Equatable, Sendable {
@@ -28,6 +30,7 @@ protocol RadarDirectory: Sendable {
 
 extension StadeSession: RadarDirectory {
     public var radarAdmissionRemaining: Duration { radarExchange.remaining() }
+    public var radarAdmissionMinutes: Int { Int((radarAdmissionRemaining + .seconds(59)) / .seconds(60)) }
 
     func radarKeys() throws -> RadarKeys {
         let storage = try stored()
@@ -46,7 +49,11 @@ extension StadeSession: RadarDirectory {
         case .success(let invitation):
             guard invitation.identity.signing != storage.owner.signing.publicKey else { throw RadarProblem.ownInvitation }
             guard try storage.contact(invitation.stadeID) == nil else { throw RadarProblem.alreadyAdded(invitation.stadeID) }
-            return RadarCandidate(stadeID: invitation.stadeID, nickname: DisplayName.sanitize(invitation.nickname), code: code)
+            return RadarCandidate(
+                stadeID: invitation.stadeID, nickname: DisplayName.sanitize(invitation.nickname), code: code,
+                hasAddresses: !invitation.addresses.isEmpty,
+                isLocalOnly: !invitation.addresses.isEmpty && invitation.addresses.allSatisfy(AddressSharing.isLocal)
+            )
         }
     }
 

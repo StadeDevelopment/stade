@@ -31,8 +31,9 @@ final class BluetoothRadio: NSObject, RadarRadio {
 
     func turnOn(asking: Bool) {
         guard asking || CBManager.authorization == .allowedAlways else { return }
+        if asking, central?.state == .poweredOff { central = nil }
         if central == nil {
-            central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: asking])
         }
         if peripheral == nil {
             peripheral = CBPeripheralManager(delegate: self, queue: .main, options: [CBPeripheralManagerOptionShowPowerAlertKey: false])
@@ -149,7 +150,7 @@ extension BluetoothRadio: @preconcurrency CBPeripheralManagerDelegate {
     }
 
     func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: (any Error)?) {
-        delegate?.radioIsBroadcasting(error == nil && broadcasts)
+        delegate?.radioIsBroadcasting(peripheral.isAdvertising && broadcasts)
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {

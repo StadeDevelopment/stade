@@ -2,7 +2,6 @@ import Foundation
 
 public struct PlatformSettings: Codable, Equatable, Sendable {
     public var radarIntroSuppressed = false
-    public var radarAnonymous = false
     public var radarInvisible = false
     public var notificationsEnabled = true
     public var notificationsHideContent = true
@@ -22,7 +21,6 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
             value = try values.decodeIfPresent(Value.self, forKey: key) ?? value
         }
         try read(.radarIntroSuppressed, into: &radarIntroSuppressed)
-        try read(.radarAnonymous, into: &radarAnonymous)
         try read(.radarInvisible, into: &radarInvisible)
         try read(.notificationsEnabled, into: &notificationsEnabled)
         try read(.notificationsHideContent, into: &notificationsHideContent)
