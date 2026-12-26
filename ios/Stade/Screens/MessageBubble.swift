@@ -31,6 +31,7 @@ struct BubbleMessage: Equatable, Identifiable {
     let timestamp: Int64
     let delivery: Delivery
     var sender: Sender?
+    var scope = StarScope.direct
     var reactions = [Reaction]()
     var ownReaction: String?
     var vanishes = false
@@ -47,6 +48,24 @@ extension BubbleMessage {
             ownReaction: message.ownReaction, vanishes: message.vanishes
         )
     }
+
+    init(_ message: GroupMessage, key: Data, memberID: String, names: [String: String]) {
+        let isDelivered = message.recipientCount > 0 && message.deliveredCount >= message.recipientCount
+        self.init(
+            id: message.id, content: message.content, timestamp: message.timestamp,
+            delivery: !message.isOutgoing ? .incoming : isDelivered ? .delivered : .pending,
+            sender: message.isOutgoing ? nil : Sender(name: message.senderName, key: key), scope: .group,
+            reactions: message.reactions.filter { $0.memberID != memberID }.map { Reaction(emoji: $0.emoji, author: names[$0.memberID]) },
+            ownReaction: message.reactions.first { $0.memberID == memberID }?.emoji
+        )
+    }
+
+    init(_ message: StadiumMessage) {
+        self.init(
+            id: message.id, content: message.content, timestamp: message.timestamp,
+            delivery: message.isOutgoing ? .delivered : .incoming, scope: .stadium
+        )
+    }
 }
 
 struct MessageBubble: View {
@@ -56,106 +75,189 @@ struct MessageBubble: View {
     private static let maximumDrag: CGFloat = 64
 
     @Environment(AppModel.self) private var model
+    @Environment(\.chatStrings) private var strings
     @Environment(\.stadePalette) private var palette
     @Environment(\.layoutDirection) private var direction
     @State private var showsPhoto = false
+    @State private var showsSticker = false
+    @State private var preview: LinkPreview?
     @State private var drag: CGFloat = 0
     let message: BubbleMessage
     let author: String
-    let quote: MessageQuote?
-    let isTight: Bool
-    let isSelected: Bool
-    let isHighlighted: Bool
-    let selects: Bool
+    var quote: MessageQuote?
+    var isTight = false
+    var isSelected = false
+    var isHighlighted = false
+    var isStarred = false
+    var selects = false
+    let player: VoicePlayer
+    var loadPreview: ((String) async -> LinkPreview?)?
     let onSelect: () -> Void
-    let onReply: () -> Void
-    let onReact: (String) -> Void
-    let onQuote: (String) -> Void
+    var onReply: (() -> Void)?
+    var onReact: ((String) -> Void)?
+    var onQuote: (String) -> Void = { _ in }
+    var onKeepSticker: ((MessageBody) -> Void)?
 
+    private var kind: MessageKind { message.content.kind }
     private var isOutgoing: Bool { message.isOutgoing }
-    private var tone: Color { isOutgoing ? palette.onPrimary.color : palette.onBackground.color }
-    private var quiet: Color { tone.opacity(isOutgoing ? 0.75 : 0.55) }
+    private var isBroadcast: Bool { message.scope == .stadium }
+    private var side: Alignment { isBroadcast ? .center : isOutgoing ? .trailing : .leading }
+
+    private var fill: Color {
+        if isBroadcast { return isOutgoing ? palette.primaryContainer.color : palette.surfaceContainerHigh.color }
+        return isOutgoing ? palette.primary.color : palette.surfaceContainerHighest.color
+    }
+
+    private var tone: Color {
+        guard isOutgoing else { return palette.onBackground.color }
+        return isBroadcast ? palette.onPrimaryContainer.color : palette.onPrimary.color
+    }
+
+    private var quiet: Color {
+        if isBroadcast { return isOutgoing && !kindHasPicture ? tone.opacity(0.6) : palette.onSurfaceVariant.color }
+        return tone.opacity(isOutgoing ? 0.75 : 0.55)
+    }
+
+    private var kindHasPicture: Bool { kind == .image }
+    private var link: Color { isOutgoing ? tone : palette.primary.color }
+
+    private var payment: MoneroPayment? {
+        message.scope == .direct && kind == .text ? MoneroPayment(in: message.content.content) : nil
+    }
 
     var body: some View {
-        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 2) {
-            content
-                .background(isOutgoing ? palette.primary.color : palette.surfaceContainerHighest.color, in: shape)
-                .frame(maxWidth: message.content.isPicture ? 240 : 320, alignment: isOutgoing ? .trailing : .leading)
+        if kind == .unsupported { UnsupportedBubble(isOutgoing: isOutgoing) } else { row }
+    }
+
+    private var row: some View {
+        VStack(alignment: side.horizontal, spacing: 2) {
+            content.allowsHitTesting(!selects)
             if !reactions.isEmpty { reactionPill }
         }
-        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
-        .offset(x: drag)
-        .padding(.top, isTight ? 1 : 6)
-        .background(alignment: direction == .leftToRight ? .leading : .trailing) { replyHint }
+        .frame(maxWidth: .infinity, alignment: side)
+        .offset(x: direction == .leftToRight ? drag : -drag)
+        .padding(.top, isBroadcast || !isTight ? 6 : 1)
+        .background(alignment: .leading) { replyHint }
         .background(tint)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { if selects { onSelect() } else { onReact(Self.doubleTapReaction) } }
-        .onTapGesture { if selects { onSelect() } else if message.content.isPicture { showsPhoto = true } }
+        .onTapGesture(count: 2) { if selects { onSelect() } else { onReact?(Self.doubleTapReaction) } }
+        .onTapGesture { if selects { onSelect() } else { open() } }
         .onLongPressGesture(minimumDuration: 0.35, perform: onSelect)
         .simultaneousGesture(swipe)
         .sensoryFeedback(.impact, trigger: isSelected) { _, selected in selected }
         .sensoryFeedback(.impact(weight: .light), trigger: drag >= Self.replyDistance) { _, reached in reached }
         .fullScreenCover(isPresented: $showsPhoto) { PhotoScreen(content: message.content) }
-        .accessibilityElement(children: .ignore)
+        .dialog(isPresented: $showsSticker) { stickerDetails }
+        .task(id: message.id) {
+            guard kind == .text, let loadPreview, let url = LinkFinder.links(in: message.content.content).first?.url else { return }
+            preview = await loadPreview(url)
+        }
+        .accessibilityElement(children: kind == .voice || kind == .video || payment != nil ? .contain : .ignore)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("message")
         .accessibilityActions { actions }
     }
 
+    private func open() {
+        if kind == .image { showsPhoto = true }
+        if kind == .sticker { showsSticker = true }
+    }
+
+    private var stickerDetails: some View {
+        StickerDetails(
+            contents: message.content.attachment, timestamp: message.timestamp, canSave: onKeepSticker != nil,
+            onSave: {
+                showsSticker = false
+                onKeepSticker?(message.content)
+            },
+            onClose: { showsSticker = false }
+        )
+    }
+
     @ViewBuilder private var actions: some View {
-        Button(model.strings(.reply), action: onReply)
-        if message.content.isPicture { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
+        if let onReply { Button(model.strings(.reply), action: onReply) }
+        if kind == .image { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
+        if kind == .sticker, onKeepSticker != nil { Button(strings(.saveStickerToPackAction)) { onKeepSticker?(message.content) } }
         if let copied = model.copyableText(message.content) { Button(model.strings(.copyMessage)) { model.copy(copied) } }
-        ForEach(Self.quickReactions, id: \.self) { emoji in
-            Button(model.strings(message.ownReaction == emoji ? .removeReaction : .reactWith, emoji)) { onReact(emoji) }
+        if let onReact {
+            ForEach(Self.quickReactions, id: \.self) { emoji in
+                Button(model.strings(message.ownReaction == emoji ? .removeReaction : .reactWith, emoji)) { onReact(emoji) }
+            }
         }
     }
 
     @ViewBuilder private var content: some View {
-        switch message.content.kind {
-        case .image: picture
-        case .text, .video, .voice, .sticker, .unsupported, .control: text
+        switch kind {
+        case .image: picture.background(fill, in: shape).frame(maxWidth: 240, alignment: side)
+        case .sticker: sticker
+        case .voice: media { VoiceMessageContent(id: message.id, content: message.content, player: player) }
+        case .video: media { VideoMessageContent(id: message.id, content: message.content) }
+        case .text, .control, .unsupported: text.background(fill, in: shape).frame(maxWidth: isBroadcast ? 340 : 320, alignment: side)
         }
     }
 
     private var text: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            senderName
-            if let quote { quoted(quote).padding(.bottom, 5) }
-            Text(linked(model.strings.body(of: message.content)))
-                .typography(.bodyMedium)
-                .foregroundStyle(tone)
-                .tint(isOutgoing ? tone : palette.primary.color)
-                .fixedSize(horizontal: false, vertical: true)
-            footer.padding(.top, 2)
+        VStack(alignment: message.scope == .group ? .trailing : .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                senderName
+                if let quote { quoted(quote).padding(.bottom, 5) }
+                LinkedText(text: message.content.content, tone: link)
+                    .typography(.bodyMedium)
+                    .foregroundStyle(tone)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let preview { LinkPreviewCard(preview: preview, isOutgoing: isOutgoing).padding(.top, 6) }
+                if let payment { MoneroPaymentCard(payment: payment, isOutgoing: isOutgoing).padding(.top, 6) }
+            }
+            if !isBroadcast { footer.padding(.top, 2) }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, isBroadcast ? 10 : 9)
+    }
+
+    private func media(@ViewBuilder _ part: () -> some View) -> some View {
+        VStack(alignment: message.scope == .direct ? .leading : .trailing, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                senderName
+                if let quote { quoted(quote).padding(.bottom, 4) }
+                part()
+            }
+            footer.padding(.top, 2)
+        }
+        .foregroundStyle(tone)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(fill, in: shape)
+        .frame(maxWidth: 260, alignment: side)
+    }
+
+    private var sticker: some View {
+        VStack(alignment: side.horizontal, spacing: 0) {
+            senderName.padding(.horizontal, 8)
+            if let quote { quoted(quote).padding(.horizontal, 8).padding(.bottom, 2).frame(maxWidth: 240, alignment: side) }
+            StickerMessageContent(id: message.id, content: message.content, vanishes: message.vanishes)
+            if isBroadcast { footer }
+        }
     }
 
     @ViewBuilder private var senderName: some View {
         if let sender = message.sender, !isOutgoing, !isTight {
-            Text(sender.name).typography(.labelMedium, weight: .semibold).foregroundStyle(palette.primary.color).padding(.bottom, 2)
+            Text(sender.name).typography(.labelLarge, weight: .semibold).foregroundStyle(palette.primary.color).padding(.bottom, 2)
         }
     }
 
     private var picture: some View {
         VStack(alignment: .leading, spacing: 0) {
-            senderName.padding(.horizontal, 6)
+            senderName.padding(.horizontal, 6).padding(.vertical, 2)
             if let quote { quoted(quote).padding(.bottom, 4) }
             PhotoView(content: message.content, maximumEdge: PhotoView.bubbleEdge)
                 .frame(maxWidth: 232, maxHeight: 220)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             Group {
                 if !message.content.caption.isEmpty {
-                    Text(linked(message.content.caption))
-                        .typography(.bodyMedium)
-                        .foregroundStyle(tone)
-                        .tint(isOutgoing ? tone : palette.primary.color)
-                        .padding(.top, 4)
+                    Text(message.content.caption).typography(.bodyMedium).foregroundStyle(tone).padding(.top, 2)
                 }
-                footer.padding(.top, 4).padding(.bottom, 2)
+                footer.padding(.top, 5).padding(.bottom, 2)
             }
             .padding(.horizontal, 6)
         }
@@ -165,13 +267,17 @@ struct MessageBubble: View {
     private var footer: some View {
         HStack(spacing: 3) {
             if message.vanishes { Icon(.schedule, size: 11) }
+            if isStarred { Icon(.star, size: 11) }
             Text(model.time(of: message.timestamp)).typography(.labelSmall)
-            if isOutgoing { DeliveryDots(isDelivered: message.delivery == .delivered, tint: quiet).padding(.leading, 3) }
+            if isOutgoing, !isBroadcast { DeliveryDots(isDelivered: message.delivery == .delivered, tint: quiet).padding(.leading, 3) }
         }
         .foregroundStyle(quiet)
     }
 
     private var shape: UnevenRoundedRectangle {
+        guard !isBroadcast else {
+            return UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 14, topTrailingRadius: 14)
+        }
         let top: CGFloat = isTight ? 6 : 18, tail: CGFloat = isTight ? 18 : 4
         return UnevenRoundedRectangle(
             topLeadingRadius: isOutgoing ? 18 : top, bottomLeadingRadius: isOutgoing ? 18 : tail,
@@ -196,11 +302,12 @@ struct MessageBubble: View {
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 24)
             .onChanged { value in
-                guard !selects, value.translation.width > abs(value.translation.height) * 1.5 else { return }
-                drag = min(value.translation.width, Self.maximumDrag)
+                let across = value.translation.width * (direction == .leftToRight ? 1 : -1)
+                guard onReply != nil, !selects, across > abs(value.translation.height) * 1.5 else { return }
+                drag = min(across, Self.maximumDrag)
             }
             .onEnded { _ in
-                if drag >= Self.replyDistance { onReply() }
+                if drag >= Self.replyDistance { onReply?() }
                 withAnimation(.easeOut(duration: 0.18)) { drag = 0 }
             }
     }
@@ -235,29 +342,39 @@ struct MessageBubble: View {
 
     private static func shown(_ emoji: String) -> String { String(emoji.prefix(3)) }
 
-    private func linked(_ body: String) -> AttributedString {
-        var result = AttributedString(body)
-        for match in body.matches(of: /https?:\/\/[^\s<>"]+/.ignoresCase()) {
-            let address = String(match.output)
-            guard let url = URL(string: address), url.host() != nil,
-                  let lower = AttributedString.Index(match.range.lowerBound, within: result),
-                  let upper = AttributedString.Index(match.range.upperBound, within: result)
-            else { continue }
-            result[lower..<upper].link = url
-            result[lower..<upper].underlineStyle = .single
-        }
-        return result
-    }
-
     private var label: String {
         var parts = [model.strings(.saidBy, isOutgoing ? model.strings(.you) : author, model.strings.body(of: message.content))]
         if let quote { parts.append(quote.id == nil ? quote.text : model.strings(.answered, quote.author, quote.text)) }
         if let reaction = message.ownReaction { parts.append(model.strings(.youReacted, Self.shown(reaction))) }
         for reaction in message.reactions { parts.append(model.strings(.theyReacted, reaction.author ?? author, Self.shown(reaction.emoji))) }
+        if isStarred { parts.append(strings(.starredMessagesTitle)) }
         if message.vanishes { parts.append(model.strings(.vanishes)) }
         parts.append(model.time(of: message.timestamp))
         if isOutgoing { parts.append(model.strings(message.delivery == .delivered ? .messageDelivered : .messageNotSent)) }
         return parts.joined(separator: ", ")
+    }
+}
+
+private struct UnsupportedBubble: View {
+    @Environment(\.chatStrings) private var strings
+    @Environment(\.stadePalette) private var palette
+    let isOutgoing: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Icon(.block, size: 16)
+            Text(strings(.unsupportedMessage)).typography(.bodySmall).italic()
+        }
+        .foregroundStyle(palette.onSurfaceVariant.color)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 18))
+        .frame(maxWidth: 280, alignment: isOutgoing ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("message")
     }
 }
 

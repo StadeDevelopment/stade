@@ -18,6 +18,7 @@ struct StadeApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(\.chatStrings, ChatStrings(model.language))
                 .environment(\.locale, model.strings.locale)
                 .environment(\.layoutDirection, model.strings.isRightToLeft ? .rightToLeft : .leftToRight)
                 .background(WindowBridge(style: model.theme.style) { model.recordActivity() })

@@ -11,7 +11,7 @@ struct ConversationScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var conversation = Conversation()
     @State private var hasLoaded = false
-    @State private var replyTarget: ChatMessage?
+    @State private var tools: ConversationTools?
     @State private var selection = Set<String>()
     @State private var highlighted: String?
     @State private var choosesDuration = false
@@ -30,9 +30,9 @@ struct ConversationScreen: View {
         VStack(spacing: 0) {
             if selection.isEmpty { topBar } else { selectionBar }
             if let deadline = conversation.vanishing?.deadline { VanishBanner(deadline: deadline) }
-            messages
+            if let tools { messages(tools) } else { Spacer() }
             if pull > 0 { VanishPull(progress: pull) }
-            ChatComposer(contactID: contactID, nickname: nickname, replyTarget: $replyTarget) { await reload() }
+            if let tools { ConversationComposer(tools: tools) { Task { await reload() } } }
         }
         .background(palette.surface.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(nickname)
@@ -42,6 +42,10 @@ struct ConversationScreen: View {
             model.strings(.vanishStopTitle), message: model.strings(.vanishStopBody), icon: .schedule,
             isPresented: $confirmsStop, confirm: model.strings(.vanishStop), cancel: model.strings(.cancel)
         ) { change { try await $0.stopVanishing(in: contactID) } }
+        .chatNotice(Binding { tools?.notice } set: { tools?.notice = $0 })
+        .onAppear { if tools == nil { tools = model.tools(for: .contact(contactID)) } }
+        .task { await tools?.open() }
+        .onDisappear { Task { [tools] in await tools?.leave() } }
         .task(id: model.revision) { await reload() }
         .task(id: conversation.vanishing?.deadline) { await expire() }
     }
@@ -113,14 +117,14 @@ struct ConversationScreen: View {
         selection.count == 1 ? conversation.messages.first { selection.contains($0.id) } : nil
     }
 
-    private var messages: some View {
+    private func messages(_ tools: ConversationTools) -> some View {
         GeometryReader { area in
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: 0) {
                         LazyVStack(spacing: 2) {
                             ForEach(Array(conversation.messages.enumerated()), id: \.element.id) { index, message in
-                                row(message, after: index > 0 ? conversation.messages[index - 1] : nil, scroll)
+                                row(message, after: index > 0 ? conversation.messages[index - 1] : nil, tools, scroll)
                             }
                         }
                         Color.clear.frame(height: 1).id("end").background {
@@ -159,15 +163,21 @@ struct ConversationScreen: View {
         .accessibilityIdentifier("messageList")
     }
 
-    private func row(_ message: ChatMessage, after previous: ChatMessage?, _ scroll: ScrollViewProxy) -> some View {
+    private func row(_ message: ChatMessage, after previous: ChatMessage?, _ tools: ConversationTools, _ scroll: ScrollViewProxy) -> some View {
         MessageBubble(
             message: BubbleMessage(message, from: nickname), author: nickname, quote: quote(for: message),
             isTight: previous.map { $0.isOutgoing == message.isOutgoing && message.timestamp - $0.timestamp < 60_000 } ?? false,
-            isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id, selects: !selection.isEmpty,
+            isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id,
+            isStarred: tools.starred.contains(message.id), selects: !selection.isEmpty, player: tools.player,
             onSelect: { selection.formSymmetricDifference([message.id]) },
-            onReply: { replyTarget = message },
+            onReply: {
+                tools.replyTarget = ReplyTarget(
+                    id: message.id, author: message.isOutgoing ? model.strings(.you) : nickname, content: message.content
+                )
+            },
             onReact: { react(with: $0, to: message) },
-            onQuote: { target in show(target, scroll) }
+            onQuote: { target in show(target, scroll) },
+            onKeepSticker: { sticker in Task { await tools.keep(sticker) } }
         )
         .anchorPreference(key: SelectedBounds.self, value: .bounds) { selection == [message.id] ? $0 : nil }
     }
@@ -298,7 +308,7 @@ struct ConversationScreen: View {
         conversation = loaded
         hasLoaded = true
         let known = Set(loaded.messages.map(\.id))
-        if let target = replyTarget, !known.contains(target.id) { replyTarget = nil }
+        if let target = tools?.replyTarget, !known.contains(target.id) { tools?.replyTarget = nil }
         if !selection.isSubset(of: known) { selection.formIntersection(known) }
         if (chat?.unread ?? 0) > 0 { await model.perform { try await $0.markRead(contactID) } }
     }

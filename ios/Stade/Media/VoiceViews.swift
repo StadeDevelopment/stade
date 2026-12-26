@@ -8,7 +8,8 @@ struct VoiceMessageContent: View {
     @State private var note: VoiceNote?
     @State private var isLoaded = false
     @State private var problem: ChatTextKey?
-    let message: ChatMessage
+    let id: String
+    let content: MessageBody
     let player: VoicePlayer
 
     var body: some View {
@@ -18,13 +19,13 @@ struct VoiceMessageContent: View {
                 Task {
                     problem = nil
                     do {
-                        try await player.toggle(note, id: message.id)
+                        try await player.toggle(note, id: id)
                     } catch {
                         problem = error as? VoiceFailure == .unavailable ? .voiceCodecUnavailable : .voicePlaybackFailed
                     }
                 }
             } label: {
-                Icon(player.isPlaying(message.id) ? .pause : .playArrow, size: 24)
+                Icon(player.isPlaying(id) ? .pause : .playArrow, size: 24)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -33,7 +34,7 @@ struct VoiceMessageContent: View {
             VStack(alignment: .leading, spacing: 4) {
                 GeometryReader { space in
                     Capsule().fill(.foreground.opacity(0.25))
-                    Capsule().fill(.foreground).frame(width: space.size.width * (player.playing == message.id ? player.progress : 0))
+                    Capsule().fill(.foreground).frame(width: space.size.width * (player.playing == id ? player.progress : 0))
                 }
                 .frame(height: 3)
                 Text(note.map { ChatText.duration(max(0, $0.duration)) } ?? (isLoaded ? "" : " "))
@@ -46,8 +47,8 @@ struct VoiceMessageContent: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(strings(.voiceMessage))
         .accessibilityIdentifier("voiceMessage")
-        .task(id: message.id) {
-            let content = message.content
+        .task(id: id) {
+            let content = content
             note = await Task.detached { content.voice }.value
             isLoaded = true
         }
@@ -139,7 +140,7 @@ struct VoiceSendButton: View {
     let mode: Mode
     @Binding var cancelProgress: Double
     let onTap: () -> Void
-    let onSchedule: () -> Void
+    let onSchedule: (() -> Void)?
     let onCancel: () -> Void
 
     var body: some View {
@@ -151,7 +152,7 @@ struct VoiceSendButton: View {
             .offset(x: drag)
             .onTapGesture(perform: onTap)
             .onLongPressGesture {
-                guard mode == .send else { return }
+                guard mode == .send, let onSchedule else { return }
                 cancels += 1
                 onSchedule()
             }
@@ -163,8 +164,8 @@ struct VoiceSendButton: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(title)
             .accessibilityAction(.default, onTap)
-            .accessibilityActions { if mode == .send { Button(strings(.scheduleConfirmAction), action: onSchedule) } }
-            .accessibilityIdentifier("sendMessage")
+            .accessibilityActions { if mode == .send, let onSchedule { Button(strings(.scheduleConfirmAction), action: onSchedule) } }
+            .accessibilityIdentifier("send")
     }
 
     private func move(_ value: DragGesture.Value) {

@@ -10,8 +10,8 @@ extension StadeSession {
         try keep(made)
     }
 
-    public func keepSticker(from message: ChatMessage) throws {
-        guard message.content.kind == .sticker, let contents = message.content.attachment, let kept = StickerPicture.normalized(contents)
+    public func keepSticker(from content: MessageBody) throws {
+        guard content.kind == .sticker, let contents = content.attachment, let kept = StickerPicture.normalized(contents)
         else { throw MessageImage.Failure.unreadable }
         try keep(kept)
     }
