@@ -416,7 +416,7 @@ struct NavigationTests {
     }
 
     @Test func nothingOffersAScreenThatIsNotThereYet() {
-        #expect(HomeDestination.visible == [.chats, .add])
+        #expect(HomeDestination.visible == [.chats, .add, .radar])
         #expect(HomeCreation.available == [.contact, .group, .stadium, .joinStadium])
         #expect(Route.chat("a", message: "b").conversation == "a")
         #expect(Route.group("a").conversation == "a")
