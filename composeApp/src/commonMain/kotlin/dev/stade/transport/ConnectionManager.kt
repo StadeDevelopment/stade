@@ -92,7 +92,7 @@ class ConnectionManager(
             .filter { it.isNotBlank() }
             .distinct()
 
-    fun queueDial(addresses: List<String>, expect: ExpectedPeer? = null) {
+    fun queueDial(addresses: List<String>, expect: ExpectedPeer) {
         val selfSet = runCatching { selfAddresses().toSet() }.getOrDefault(emptySet())
         synchronized(pendingDial) {
             for (a in addresses) {
@@ -100,7 +100,7 @@ class ConnectionManager(
                     pendingDial.add(a)
                     pendingAttempts.remove(a)
                     pendingQueuedAt[a] = nowMs()
-                    if (expect != null) pendingExpectations[a] = expect
+                    pendingExpectations[a] = expect
                     recordPending(DialAttempt(a, nowMs(), DialAttempt.Status.TRYING, I18n.current.dialQueued))
                 }
             }

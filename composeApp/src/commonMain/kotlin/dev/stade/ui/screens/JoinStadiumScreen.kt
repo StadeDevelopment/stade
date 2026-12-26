@@ -37,6 +37,7 @@ import dev.stade.contact.InviteParseResult
 import dev.stade.identity.LocalIdentity
 import dev.stade.stadium.PendingStadiumJoin
 import dev.stade.ui.i18n.LocalStrings
+import dev.stade.ui.expectedPeer
 import dev.stade.ui.inviteErrorText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -145,7 +146,7 @@ fun JoinStadiumScreen(
                         if (existingContact != null) {
                             container.stadiumChat.sendJoinRequest(owner, existingContact.id, pending)
                         } else {
-                            container.connections.queueDial(addrs)
+                            container.connections.queueDial(addrs, payload.expectedPeer())
                         }
 
                         val joined = withTimeoutOrNull(5 * 60_000L) {
