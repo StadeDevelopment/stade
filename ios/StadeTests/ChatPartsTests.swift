@@ -29,7 +29,7 @@ final class ChatPartsTests: XCTestCase {
         await model.wipe()
     }
 
-    private func tools(_ language: StadeLanguage = .english) -> ConversationTools {
+    private func tools(_ language: AppLocale = .english) -> ConversationTools {
         ConversationTools(contactID: contactID, access: model, strings: ChatStrings(language), player: VoicePlayer()) { "\($0)" }
     }
 

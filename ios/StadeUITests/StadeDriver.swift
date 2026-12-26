@@ -34,7 +34,24 @@ final class StadeDriver {
         enterPin()
         XCTAssertTrue(title("Confirm PIN", "Şifreyi doğrula").waitForExistence(timeout: 5))
         confirmPin()
+        answerNotificationQuestion()
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 30))
+    }
+
+    private func answerNotificationQuestion() {
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 8) { question.buttons.element(boundBy: 1).tap() }
+    }
+
+    func passGate() {
+        XCTAssertTrue(app.buttons["gate0"].waitForExistence(timeout: 10))
+        for digit in pin {
+            let key = app.buttons["gate\(digit)"]
+            reveal(key)
+            key.tap()
+        }
+        app.buttons["gateSubmit"].tap()
+        XCTAssertTrue(app.buttons["gateSubmit"].waitForNonExistence(timeout: 20))
     }
 
     var pinEntry: XCUIElement { element("pinDots") }
@@ -64,16 +81,25 @@ final class StadeDriver {
         app.buttons["submitPin"].tap()
     }
 
-    func openInvitation(from name: String, as alias: String = "") throws {
+    func openInvitation(from name: String) throws {
         let owner = try LocalIdentity.generate(nickname: name, createdAt: 0)
         try open(Invitation.create(owner: owner, addresses: []))
-        XCTAssertTrue(element("notice").waitForExistence(timeout: 20))
-        reveal(app.textFields["contactAlias"])
-        type(alias.isEmpty ? name : alias, into: app.textFields["contactAlias"])
-        reveal(app.buttons["acceptInvite"])
-        app.buttons["acceptInvite"].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", alias.isEmpty ? name : alias)).firstMatch
-            .waitForExistence(timeout: 10))
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(element("notice").waitForExistence(timeout: 20))
+            reveal(app.textFields["contactAlias"])
+            type(name, into: app.textFields["contactAlias"])
+            reveal(app.buttons["acceptInvite"])
+            app.buttons["acceptInvite"].tap()
+        } else {
+            XCTAssertTrue(app.buttons["incomingConfirm"].waitForExistence(timeout: 20))
+            XCTAssertEqual(app.textFields["incomingName"].value as? String, name)
+            XCTAssertFalse(app.buttons["incomingAdd"].isEnabled)
+            app.buttons["incomingConfirm"].tap()
+            app.buttons["incomingAdd"].tap()
+            XCTAssertTrue(element("notice").waitForExistence(timeout: 10))
+            app.buttons["incomingClose"].tap()
+        }
+        XCTAssertTrue(chat(name).waitForExistence(timeout: 10))
     }
 
     func open(_ code: String) throws {
@@ -115,6 +141,7 @@ final class StadeDriver {
         reveal(app.buttons[section])
         app.buttons[section].tap()
         XCTAssertTrue(app.buttons["copyFingerprint"].waitForNonExistence(timeout: 5))
+        if section == "securityTitle" { passGate() }
     }
 
     func confirm(_ label: String) {

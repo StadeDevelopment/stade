@@ -227,7 +227,7 @@ struct AppModelTests {
         model.receive(file)
         #expect(model.stage == .locked)
         await model.unlock(pin: pins.current)
-        #expect(model.tab == .add)
+        #expect(model.tab == .chats)
         #expect(model.snapshot.chats.isEmpty)
         #expect(model.takePendingInvitation() == .code(code))
         #expect(model.takePendingInvitation() == nil)
