@@ -24,6 +24,7 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 30))
         try audit("empty chats")
         try driver.openInvitation(from: "Bora")
+        driver.openAddContact()
         try audit("add contact")
         driver.openChats()
         driver.chat("Bora").tap()
@@ -49,7 +50,8 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertTrue(app.buttons["viewProfile"].waitForExistence(timeout: 5))
         try audit("contact actions")
         app.buttons["viewProfile"].tap()
-        for section in ["settingsTheme", "settingsLanguage", "transportsTitle", "securityTitle", "settingsAbout"] {
+        for section in ["settingsTheme", "settingsLanguage", "transportsTitle", "securityTitle", "settingsAbout",
+                        "starredMessagesTitle", "archiveSettingsTitle"] {
             driver.openSettings(section)
             try audit(section)
         }
