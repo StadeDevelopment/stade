@@ -4738,5 +4738,25 @@
         <sha256 value="2e22dc514a068cbdc15900fee87fe7f444fe3b5f008ab0442718518a4fcfda93" origin="D5-A desktop packaging build tool; PGP 20723A6399BC060154283B37CFAE163B64AC9189" />
       </artifact>
     </component>
+    <component group="androidx.collection" name="collection" version="1.4.2">
+      <artifact name="collection-1.4.2.module">
+        <sha256 value="0326d2cf5adbe592312810ca1f71c6c0cc30f753c43f07c7402361b788a7784c" origin="BEEMIO_REUSED_EXACT" />
+      </artifact>
+    </component>
+    <component group="androidx.arch.core" name="core-common" version="2.1.0">
+      <artifact name="core-common-2.1.0.pom">
+        <sha256 value="83bbb3960eaabc600ac366c94cb59414e441532a1d6aa9388b0b8bfface5cf01" origin="BEEMIO_REUSED_EXACT" />
+      </artifact>
+    </component>
+    <component group="androidx.lifecycle" name="lifecycle-common" version="2.6.1">
+      <artifact name="lifecycle-common-2.6.1.module">
+        <sha256 value="93747a9145cb36bc71005f598ede32e2b1149ade5a16e62b0e4969345bc62d85" origin="BEEMIO_REUSED_EXACT" />
+      </artifact>
+    </component>
+    <component group="androidx.lifecycle" name="lifecycle-runtime" version="2.6.1">
+      <artifact name="lifecycle-runtime-2.6.1.module">
+        <sha256 value="a4cbb01a42d07047bd8d870017c96a1b0b7b4673320e86b66317a13be2ec10c7" origin="BEEMIO_REUSED_EXACT" />
+      </artifact>
+    </component>
   </components>
 </verification-metadata>
