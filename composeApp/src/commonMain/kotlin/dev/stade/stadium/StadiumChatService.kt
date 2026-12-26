@@ -50,7 +50,7 @@ class StadiumChatService(
                             messages?.lastMessage(event.contactId) != null
                         if (!stillUsed) {
                             if (event.forget) sync.forgetContact(event.contactId)
-                            else sync.disconnectContact(event.contactId)
+                            else sync.releaseContact(event.contactId)
                             runCatching { contacts.purge(event.contactId) }
                         }
                     }

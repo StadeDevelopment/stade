@@ -19,6 +19,7 @@ import kotlin.coroutines.CoroutineContext
 const val PROMOTE_TO_CONTACT_PREFIX = "CTUP:"
 
 private const val FORGOTTEN_KV_KEY = "sync.forgotten"
+private const val UNPROVEN_KV_PREFIX = "sync.unproven."
 
 class ContactManager(
     private val db: StadeDb,
@@ -65,7 +66,8 @@ class ContactManager(
         addresses: List<String> = emptyList(),
         kind: Int = 0,
         replacing: Contact? = null,
-        ratchetState: ByteArray? = null
+        ratchetState: ByteArray? = null,
+        unproven: Boolean = false
     ): Contact = withContext(handshakeWork) {
         val id = StadeId.derive(peerSigningKey, peerMlDsaKey, crypto::hash)
         val now = Clock.System.now().toEpochMilliseconds()
@@ -94,7 +96,10 @@ class ContactManager(
                     id = id,
                     ownerId = owner.id
                 )
+                if (ratchetState != null) db.stadeDbQueries.setContactRatchet(ratchetState, id)
             }
+            if (unproven) db.stadeDbQueries.putKv(UNPROVEN_KV_PREFIX + id, byteArrayOf(1))
+            else markProven(id)
             checkNotNull(get(id))
         }
     }
@@ -124,6 +129,13 @@ class ContactManager(
 
     fun verify(contactId: String) {
         db.stadeDbQueries.setContactVerified(contactId)
+    }
+
+    fun isUnproven(contactId: String): Boolean =
+        db.stadeDbQueries.getKv(UNPROVEN_KV_PREFIX + contactId).executeAsOneOrNull() != null
+
+    fun markProven(contactId: String) {
+        db.stadeDbQueries.deleteKv(UNPROVEN_KV_PREFIX + contactId)
     }
 
     fun forgottenIds(): Set<String> =
@@ -162,6 +174,7 @@ class ContactManager(
         db.transaction {
             db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteContact(contactId)
+            markProven(contactId)
         }
         removeConversationShortcut(ShortcutEntityKind.CONTACT, contactId)
     }
@@ -173,6 +186,7 @@ class ContactManager(
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)
             db.stadeDbQueries.deleteContact(contactId)
+            markProven(contactId)
         }
         removeConversationShortcut(ShortcutEntityKind.CONTACT, contactId)
     }

@@ -116,7 +116,7 @@ INSERT OR IGNORE INTO PendingFollowUp(id, ownerId, kind, sourceContactId, envelo
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectPendingFollowUps:
-SELECT * FROM PendingFollowUp WHERE ownerId = ? ORDER BY createdAt, id;
+SELECT * FROM PendingFollowUp WHERE ownerId = ? ORDER BY rowid;
 
 deletePendingFollowUp:
 DELETE FROM PendingFollowUp WHERE id = ?;
@@ -132,6 +132,9 @@ DELETE FROM PendingFollowUp WHERE groupId = ? AND targetContactId = ?;
 
 deletePendingFollowUpsForEnvelope:
 DELETE FROM PendingFollowUp WHERE envelopeId = ?;
+
+deleteHeldMessage:
+DELETE FROM PendingFollowUp WHERE messageId = ? AND envelopeId = messageId AND groupId IS NULL;
 
 wipePendingFollowUps:
 DELETE FROM PendingFollowUp;

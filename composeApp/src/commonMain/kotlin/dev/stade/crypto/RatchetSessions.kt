@@ -130,9 +130,11 @@ class RatchetSessions(
         plaintext: ByteArray,
         messageId: String,
         timestamp: Long,
+        held: () -> Boolean = { false },
         fits: (ByteArray) -> Boolean
     ): ByteArray? =
         lockFor(contact.id).withLock {
+            if (held()) return@withLock null
             val fresh = contacts.get(contact.id) ?: contact
             val state = loadOrInit(owner, fresh)
             val rollback = RatchetSerializer.toSnapshot(state)
@@ -194,6 +196,9 @@ class RatchetSessions(
         }
         return a.size - b.size
     }
+
+    internal suspend fun <T> withContactLock(contactId: String, block: () -> T): T =
+        lockFor(contactId).withLock { block() }
 
     internal suspend fun replaceContact(
         contactId: String,
