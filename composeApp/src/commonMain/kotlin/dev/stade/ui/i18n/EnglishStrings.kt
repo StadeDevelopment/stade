@@ -505,6 +505,7 @@ object EnglishStrings : AppStrings() {
     override val photoMessage = "📷 Photo"
     override val photoSendFailed = "Failed to load photo"
     override val photoTooBig = "Photo is too large (max 1.8 MB)"
+    override val hiddenDetailsNotRemoved = "Not attached: the location and other hidden details in this file could not be removed"
     override val tapToViewPhoto = "Tap to view"
     override val closePhoto = "Close"
     override val removeAttachment = "Remove"

@@ -181,6 +181,8 @@ import dev.stade.link.extractFirstUrl
 import dev.stade.link.fetchLinkPreview
 import dev.stade.link.getLinkPreviewsEnabled
 import dev.stade.media.MediaEditorDialog
+import dev.stade.media.MediaRejection
+import dev.stade.media.stickerWithoutMetadata
 import dev.stade.message.MAX_ATTACHMENT_BYTES
 import dev.stade.message.MessageType
 import dev.stade.message.previewBody
@@ -479,6 +481,12 @@ fun GroupChatScreen(
             } else {
                 notify(strings.videoTooBig, GroupBannerKind.Error)
             }
+        },
+        onRejected = { rejection ->
+            notify(
+                if (rejection == MediaRejection.VideoTooLarge) strings.videoTooBig else strings.hiddenDetailsNotRemoved,
+                GroupBannerKind.Error
+            )
         }
     )
 
@@ -724,6 +732,10 @@ fun GroupChatScreen(
             onCancel = { showStickerMaker = false },
             onTooLarge = {
                 notify(strings.stickerGifTooLarge, GroupBannerKind.Error)
+                showStickerMaker = false
+            },
+            onHiddenDetails = {
+                notify(strings.hiddenDetailsNotRemoved, GroupBannerKind.Error)
                 showStickerMaker = false
             }
         )
@@ -1368,7 +1380,9 @@ fun GroupChatScreen(
                             packs = stickerPacks,
                             onDismiss = { showEmojiDrawer = false },
                             onSend = { bytes ->
-                                scope.launch { container.groupChat.sendSticker(owner, groupId, bytes) }
+                                val clean = stickerWithoutMetadata(bytes)
+                                if (clean == null) notify(strings.hiddenDetailsNotRemoved, GroupBannerKind.Error)
+                                else scope.launch { container.groupChat.sendSticker(owner, groupId, clean) }
                             },
                             onCreateSticker = {
                                 showEmojiDrawer = false

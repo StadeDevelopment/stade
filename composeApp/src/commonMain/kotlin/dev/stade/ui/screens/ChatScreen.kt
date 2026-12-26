@@ -156,6 +156,8 @@ import dev.stade.link.fetchLinkPreview
 import dev.stade.link.getLinkPreviewsEnabled
 import dev.stade.media.MediaEditorDialog
 import dev.stade.message.IMAGE_BODY_PREFIX
+import dev.stade.media.MediaRejection
+import dev.stade.media.stickerWithoutMetadata
 import dev.stade.message.MAX_ATTACHMENT_BYTES
 import dev.stade.message.Message
 import dev.stade.message.MessageDirection
@@ -602,6 +604,12 @@ fun ChatScreen(
             } else {
                 showNotification(strings.videoTooBig, NotificationKind.Error)
             }
+        },
+        onRejected = { rejection ->
+            showNotification(
+                if (rejection == MediaRejection.VideoTooLarge) strings.videoTooBig else strings.hiddenDetailsNotRemoved,
+                NotificationKind.Error
+            )
         }
     )
 
@@ -790,6 +798,10 @@ fun ChatScreen(
             onCancel = { showStickerMaker = false },
             onTooLarge = {
                 showNotification(strings.stickerGifTooLarge, NotificationKind.Error)
+                showStickerMaker = false
+            },
+            onHiddenDetails = {
+                showNotification(strings.hiddenDetailsNotRemoved, NotificationKind.Error)
                 showStickerMaker = false
             }
         )
@@ -1550,7 +1562,9 @@ fun ChatScreen(
                             packs = stickerPacks,
                             onDismiss = { showEmojiDrawer = false },
                             onSend = { bytes ->
-                                scope.launch { container.chat.sendSticker(owner, emojiContact, bytes) }
+                                val clean = stickerWithoutMetadata(bytes)
+                                if (clean == null) showNotification(strings.hiddenDetailsNotRemoved, NotificationKind.Error)
+                                else scope.launch { container.chat.sendSticker(owner, emojiContact, clean) }
                             },
                             onCreateSticker = {
                                 showEmojiDrawer = false

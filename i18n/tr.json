@@ -381,6 +381,7 @@
   "photoMessage": "📷 Fotoğraf",
   "photoSendFailed": "Fotoğraf yüklenemedi",
   "photoTooBig": "Fotoğraf çok büyük (maks. 1.8 MB)",
+  "hiddenDetailsNotRemoved": "Eklenmedi: bu dosyadaki konum ve diğer gizli bilgiler silinemedi",
   "tapToViewPhoto": "Görüntülemek için dokun",
   "closePhoto": "Kapat",
   "removeAttachment": "Kaldır",

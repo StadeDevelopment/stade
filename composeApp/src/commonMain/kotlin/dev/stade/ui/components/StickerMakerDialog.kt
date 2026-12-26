@@ -67,7 +67,8 @@ private enum class StickerMakerStep { Picking, Processing, Preview }
 fun StickerMakerDialog(
     onSave: (ByteArray) -> Unit,
     onCancel: () -> Unit,
-    onTooLarge: () -> Unit = {}
+    onTooLarge: () -> Unit = {},
+    onHiddenDetails: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
     val scope = rememberCoroutineScope()
@@ -103,7 +104,8 @@ fun StickerMakerDialog(
         },
         onVideo = {},
         imagesOnly = true,
-        preserveAnimatedGif = true
+        preserveAnimatedGif = true,
+        onRejected = { onHiddenDetails() }
     )
 
     LaunchedEffect(Unit) { picker.launch() }

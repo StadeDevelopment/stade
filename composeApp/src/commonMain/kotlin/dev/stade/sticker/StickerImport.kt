@@ -1,8 +1,11 @@
 package dev.stade.sticker
 
+import dev.stade.identity.sanitizeDisplayName
+
 const val MAX_IMPORT_ENTRIES = 120
 const val MAX_IMPORT_ENTRY_BYTES = dev.stade.message.MAX_ATTACHMENT_BYTES
 const val MAX_IMPORT_ARCHIVE_BYTES = 64L * 1024 * 1024
+const val MAX_IMPORT_UNPACKED_BYTES = MAX_IMPORT_ARCHIVE_BYTES
 
 class ImportedImage(val name: String, val bytes: ByteArray)
 
@@ -66,16 +69,16 @@ fun keepsItsOwnFrames(bytes: ByteArray): Boolean =
 
 fun packTitleFromFileName(fileName: String): String {
     val stripped = fileName.substringAfterLast('/').substringBeforeLast('.')
-    val cleaned = stripped.replace('_', ' ').replace('-', ' ').trim()
+    val cleaned = sanitizeDisplayName(stripped.replace('_', ' ').replace('-', ' '))
     return cleaned.ifBlank { "Stickers" }
 }
 
 fun normalizeStickerBytes(bytes: ByteArray): ByteArray? {
     if (bytes.isEmpty() || bytes.size > MAX_IMPORT_ENTRY_BYTES) return null
     if (!looksLikeSticker(bytes)) return null
-    if (keepsItsOwnFrames(bytes)) return bytes
+    if (keepsItsOwnFrames(bytes)) return dev.stade.media.stickerWithoutMetadata(bytes)
     val encoded = runCatching { dev.stade.media.encodeStickerPng(bytes) }.getOrNull() ?: return null
-    return if (isPngBytes(encoded) && encoded.isNotEmpty()) encoded else null
+    return if (encoded !== bytes && isPngBytes(encoded)) encoded else null
 }
 
 expect fun readStickerArchive(fileName: String, bytes: ByteArray): ImportSourceOutcome

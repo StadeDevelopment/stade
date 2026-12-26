@@ -3,7 +3,9 @@ package dev.stade.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import dev.stade.ui.components.isGifBytes
+import dev.stade.media.MediaRejection
+import dev.stade.media.readPickedPicture
+import dev.stade.media.readPickedVideo
 import dev.stade.ui.i18n.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,7 +36,8 @@ actual fun rememberMediaPickerLauncher(
     onImages: (List<ByteArray>) -> Unit,
     onVideo: (ByteArray) -> Unit,
     imagesOnly: Boolean,
-    preserveAnimatedGif: Boolean
+    preserveAnimatedGif: Boolean,
+    onRejected: (MediaRejection) -> Unit
 ): MediaPickerLauncher {
     val scope = rememberCoroutineScope()
     val title = LocalStrings.current.selectMediaTitle
@@ -45,21 +48,28 @@ actual fun rememberMediaPickerLauncher(
                 if (files.isEmpty()) return@launch
                 val images = mutableListOf<ByteArray>()
                 var video: ByteArray? = null
+                val rejections = mutableSetOf<MediaRejection>()
                 for (file in files) {
                     val ext = file.name.substringAfterLast('.', "").lowercase()
                     if (ext in VIDEO_EXTS) {
                         if (video == null) {
-                            video = runCatching { file.readBytes() }.getOrNull()
+                            runCatching { file.inputStream().use { readPickedVideo(it) } }.getOrNull()?.let { picked ->
+                                video = picked.bytes
+                                picked.rejection?.let(rejections::add)
+                            }
                         }
                     } else {
                         runCatching {
-                            val raw = file.readBytes()
-                            if (preserveAnimatedGif && isGifBytes(raw)) raw else compressImageForAttach(raw)
-                        }.getOrNull()?.let { images.add(it) }
+                            readPickedPicture(file.readBytes(), preserveAnimatedGif, ::compressImageForAttach)
+                        }.getOrNull()?.let { picked ->
+                            picked.bytes?.let(images::add)
+                            picked.rejection?.let(rejections::add)
+                        }
                     }
                 }
                 if (images.isNotEmpty()) onImages(images)
                 video?.let { onVideo(it) }
+                rejections.forEach(onRejected)
             }
         }
     }

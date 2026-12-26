@@ -381,6 +381,7 @@
   "photoMessage": "📷 عکس",
   "photoSendFailed": "عکس بارگذاری نشد",
   "photoTooBig": "عکس خیلی بزرگ است (حداکثر ۱٫۸ مگابایت)",
+  "hiddenDetailsNotRemoved": "پیوست نشد: موقعیت مکانی و سایر اطلاعات پنهان این فایل حذف نشد",
   "tapToViewPhoto": "برای دیدن ضربه بزنید",
   "closePhoto": "بستن",
   "removeAttachment": "حذف",

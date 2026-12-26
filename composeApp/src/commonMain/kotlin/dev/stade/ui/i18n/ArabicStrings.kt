@@ -486,6 +486,7 @@ object ArabicStrings : AppStrings() {
     override val photoMessage = "📷 صورة"
     override val photoSendFailed = "تعذّر تحميل الصورة"
     override val photoTooBig = "الصورة كبيرة جدًا (الحد الأقصى 1.8 ميغابايت)"
+    override val hiddenDetailsNotRemoved = "لم يُرفق: تعذّرت إزالة الموقع والمعلومات المخفية الأخرى من هذا الملف"
     override val tapToViewPhoto = "اضغط للعرض"
     override val closePhoto = "إغلاق"
     override val removeAttachment = "إزالة"
