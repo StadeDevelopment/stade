@@ -199,9 +199,7 @@ private struct PanelRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if isSelected {
-                Capsule().fill(palette.primary.color).frame(width: 3, height: 36).padding(.trailing, 8)
-            }
+            Capsule().fill(isSelected ? palette.primary.color : .clear).frame(width: 3, height: 36).padding(.trailing, 8)
             Avatar(name: chat.nickname, key: chat.signingKey, size: 42)
                 .overlay(alignment: .bottomTrailing) {
                     PresenceDot(presence: chat.presence, size: 11, ring: palette.surfaceContainerLow.color)

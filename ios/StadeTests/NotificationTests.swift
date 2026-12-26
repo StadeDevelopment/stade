@@ -125,6 +125,7 @@ struct NotificationTests {
 
     @Test func avatarsBecomePictures() throws {
         let chat = NotificationChat(key: "a", title: "Ada", unread: 1, preview: nil)
+        try FileManager.default.removeItem(at: NotificationPicture.write(try #require(NotificationPicture.data(for: chat))))
         let file = try #require(NotificationPicture.file(for: chat))
         defer { try? FileManager.default.removeItem(at: file) }
         #expect(UIImage(contentsOfFile: file.path)?.size == CGSize(width: 192, height: 192))
