@@ -543,4 +543,63 @@ class SessionLivenessTest {
         assertFalse(a.isConnectedTo(b))
         assertTrue(link.dialerEnd.closed)
     }
+
+    private suspend fun TestScope.interrupted(a: LivenessNode, b: LivenessNode, lock: suspend () -> Unit): LivenessLink {
+        val link = LivenessLink({ testScheduler.currentTime }, a.name, b.name, false)
+        backgroundScope.launch { a.engine.handleConnection(a.identity, link.dialerEnd, outbound = true) }
+        runCurrent()
+        lock()
+        backgroundScope.launch { b.engine.handleConnection(b.identity, link.listenerEnd, outbound = false) }
+        settle()
+        return link
+    }
+
+    @Test
+    fun aHandshakeCutOffByTheLockLeavesTheStoredContactUntouched() = runTest {
+        val a = node("alpha")
+        val b = node("bravo")
+        linked(a, b)
+        val contact = assertNotNull(a.peerContact(b))
+        listOf<suspend () -> Unit>({ a.engine.stopAccepting() }, { a.engine.retire() }).forEach { lock ->
+            a.engine.stopAccepting()
+            runCurrent()
+            a.engine.resumeAccepting()
+            a.contacts.markSeen(contact.id, 1L)
+            interrupted(a, b, lock)
+            assertEquals(1L, a.peerContact(b)?.lastSeen, "a handshake that outlives the lock must not write")
+        }
+    }
+
+    @Test
+    fun aHandshakeCutOffByTheLockSurvivesAClosedDatabase() = runTest {
+        val a = node("alpha")
+        val b = node("bravo")
+        linked(a, b)
+        a.engine.stopAccepting()
+        runCurrent()
+        a.engine.resumeAccepting()
+        val link = interrupted(a, b) {
+            a.engine.retire()
+            a.close()
+        }
+        assertTrue(link.dialerEnd.closed)
+    }
+
+    @Test
+    fun anUnfinishedHandshakeIsClosedByTheLockWithoutWaitingForThePeer() = runTest {
+        listOf<suspend (SyncEngine) -> Unit>({ it.stopAccepting() }, { it.retire() }).forEachIndexed { index, lock ->
+            val a = node("alpha$index")
+            val inbound = LivenessLink({ testScheduler.currentTime }, "silent", a.name, false)
+            val outbound = LivenessLink({ testScheduler.currentTime }, a.name, "silent", false)
+            val results = mutableListOf<Boolean>()
+            backgroundScope.launch { results += a.engine.handleConnection(a.identity, inbound.listenerEnd) }
+            backgroundScope.launch { results += a.engine.handleConnection(a.identity, outbound.dialerEnd, outbound = true) }
+            runCurrent()
+            assertFalse(inbound.listenerEnd.closed || outbound.dialerEnd.closed)
+            lock(a.engine)
+            runCurrent()
+            assertTrue(inbound.listenerEnd.closed && outbound.dialerEnd.closed, "a silent peer must not hold the link open past the lock")
+            assertEquals(listOf(false, false), results)
+        }
+    }
 }

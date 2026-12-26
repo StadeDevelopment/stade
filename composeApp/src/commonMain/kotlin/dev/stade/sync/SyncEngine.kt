@@ -70,7 +70,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -128,12 +130,14 @@ class SyncEngine(
     val events: SharedFlow<SyncEvent> = _events
     private val sessions = mutableMapOf<String, ContactSession>()
     private val sessionsLock = Mutex()
+    private val negotiating = mutableSetOf<Job>()
     @Volatile private var retired = false
     @Volatile private var accepting = true
 
     internal fun retire() {
         retired = true
         accepting = false
+        abandonHandshakes()
         if (sessionsLock.tryLock()) {
             try {
                 sessions.keys.toList().forEach { retireLocked(it) }
@@ -218,34 +222,57 @@ class SyncEngine(
         return true
     }
 
-    suspend fun handleConnection(owner: LocalIdentity, connection: Connection, outbound: Boolean = false): Boolean {
-        if (retired) {
-            connection.close()
-            return false
+    private fun abandonHandshakes() {
+        val abandoned = synchronized(negotiating) { negotiating.toList() }
+        abandoned.forEach { it.cancel() }
+    }
+
+    private suspend fun negotiate(owner: LocalIdentity, connection: Connection, outbound: Boolean): Negotiated? {
+        try {
+            return coroutineScope {
+                val job = checkNotNull(coroutineContext[Job])
+                synchronized(negotiating) { negotiating += job }
+                try {
+                    if (retired || !accepting) null else handshake(owner, connection, outbound)
+                } finally {
+                    synchronized(negotiating) { negotiating -= job }
+                }
+            }
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            return null
         }
+    }
+
+    suspend fun handleConnection(owner: LocalIdentity, connection: Connection, outbound: Boolean = false): Boolean =
+        try {
+            serve(owner, connection, outbound)
+        } finally {
+            withContext(NonCancellable) { runCancellable { connection.close() } }
+        }
+
+    private suspend fun serve(owner: LocalIdentity, connection: Connection, outbound: Boolean): Boolean {
         var sessionStarted = false
         coroutineScope {
             val handshakeOutcome = try {
-                handshake(owner, connection, outbound)
+                negotiate(owner, connection, outbound)
             } catch (failure: LinkNegotiationFailed) {
                 if (outbound) {
                     _events.tryEmit(SyncEvent.HandshakeRejected(failure.message.orEmpty()))
                 }
                 return@coroutineScope
             }
-            if (handshakeOutcome == null) {
-                connection.close()
-                return@coroutineScope
-            }
+            if (handshakeOutcome == null) return@coroutineScope
             val contact = handshakeOutcome.contact
             val isNew = handshakeOutcome.isNew
             val peerWireProtocol = handshakeOutcome.peerWireProtocol
-            clearVersionMismatchFor(contact.id)
-            contacts.markSeen(contact.id, Clock.System.now().toEpochMilliseconds())
             val preferOutbound = owner.stadeId < contact.id
             val session = ContactSession(this@coroutineScope, owner, contact, connection, peerWireProtocol)
             val replaced = sessionsLock.withLock {
+                ensureActive()
                 if (retired || !accepting) return@withLock null
+                clearVersionMismatchFor(contact.id)
+                contacts.markSeen(contact.id, Clock.System.now().toEpochMilliseconds())
                 val existing = sessions[contact.id]
                 val existingHealthy = existing != null && existing.isAlive() && !existing.isStale()
                 if (outbound != preferOutbound && existingHealthy) return@withLock null
@@ -253,15 +280,11 @@ class SyncEngine(
                 _connected.value = sessions.keys.toSet()
                 listOfNotNull(existing)
             }
-            if (replaced == null) {
-                runCancellable { connection.close() }
-                return@coroutineScope
-            }
+            if (replaced == null) return@coroutineScope
             replaced.forEach { runCatching { it.cancelAndJoin() } }
             val stillOwner = sessionsLock.withLock { !retired && accepting && sessions[contact.id] === session }
             if (!stillOwner) {
                 session.cancel()
-                runCancellable { connection.close() }
                 return@coroutineScope
             }
             _events.tryEmit(SyncEvent.ContactConnected(contact.id, isNew))
@@ -430,6 +453,7 @@ class SyncEngine(
         val peerAuth = runCatching {
             json.decodeFromString(AuthPayload.serializer(), authRecord.payload.decodeToString())
         }.getOrNull() ?: return null
+        if (retired || !accepting) return null
         if (peerAuth.stadeId != peerHello.stadeId) {
             _events.tryEmit(SyncEvent.HandshakeRejected(I18n.current.hsAuthStadeIdMismatch, peerHello.stadeId))
             return null
@@ -1385,6 +1409,7 @@ class SyncEngine(
     suspend fun stopAccepting() {
         sessionsLock.withLock {
             accepting = false
+            abandonHandshakes()
             sessions.keys.toList().forEach { retireLocked(it) }
         }
     }
