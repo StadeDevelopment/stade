@@ -67,7 +67,7 @@ struct FieldText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if !text.isEmpty {
+            if isSecret || !text.isEmpty {
                 Text(title).font(StadeFont.label).quiet().accessibilityHidden(true)
             }
             field
@@ -83,7 +83,12 @@ struct FieldText: View {
     }
 
     @ViewBuilder private var field: some View {
-        if isSecret { SecureField(title, text: $text) } else { TextField(title, text: $text, axis: multiline ? .vertical : .horizontal) }
+        if isSecret {
+            SecureField("", text: $text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44)
+                .contentShape(.accessibility, Rectangle())
+        } else { TextField(title, text: $text, axis: multiline ? .vertical : .horizontal) }
     }
 }
 

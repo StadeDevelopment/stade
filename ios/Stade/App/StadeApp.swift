@@ -8,6 +8,7 @@ struct StadeApp: App {
     @State private var model: AppModel
 
     init() {
+        UIView.appearance(whenContainedInInstancesOf: [UIDocumentPickerViewController.self]).tintColor = .systemBlue
         let model = AppModel()
         _model = State(initialValue: model)
         model.shield.start()

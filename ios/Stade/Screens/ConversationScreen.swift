@@ -102,8 +102,9 @@ struct ConversationScreen: View {
             if let photo { PhotoDraft(image: photo) { self.photo = nil } }
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $picked, matching: .images) {
-                    Image(systemName: "photo").font(.title3).frame(width: 44, height: 48)
+                    Image(systemName: "photo").font(.title3).frame(width: 44, height: 48).contentShape(Rectangle())
                 }
+                .contentShape(.accessibility, Rectangle())
                 .buttonStyle(StadePressStyle())
                 .accessibilityLabel(model.strings(.photoChoose))
                 .accessibilityIdentifier("choosePhoto")

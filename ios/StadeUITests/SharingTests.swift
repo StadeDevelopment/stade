@@ -113,6 +113,7 @@ final class SharingTests: XCTestCase {
         driver.enterPin()
         let save = app.buttons.matching(NSPredicate(format: "label == 'Save' AND enabled == true")).firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 40))
+        Thread.sleep(forTimeInterval: 2)
         capture("en-light-backup-file")
         save.tap()
         if app.buttons["Replace"].firstMatch.waitForExistence(timeout: 3) { app.buttons["Replace"].firstMatch.tap() }
