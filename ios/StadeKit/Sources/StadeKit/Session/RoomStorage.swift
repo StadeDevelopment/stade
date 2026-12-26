@@ -192,6 +192,9 @@ extension SessionStorage {
     func removeGroupMessage(_ id: String, in groupID: String) throws {
         guard let message = try groupMessage(id), message.groupID == groupID else { return }
         try records.delete(.groupMessage, id: id)
+        for member in try members(of: groupID) {
+            for parcel in try parcels(to: member.id) where parcel.messageID == id && parcel.isAutomatic { try discardUnsealed(parcel) }
+        }
         if !message.isOutgoing, var group = try group(groupID) {
             group.unread = min(group.unread, try groupMessages(in: groupID).count { !$0.isOutgoing })
             try save(group)

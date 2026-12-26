@@ -98,3 +98,12 @@ extension StadeSession {
 }
 
 let syntheticOnion = OnionPeerAddress(label: try! OnionServiceKey(seed: SecretBytes(copying: Data(repeating: 7, count: 32))).label).text
+
+extension StadeSession {
+    func queueRaw(_ body: String, to contactID: String, id: String?, at time: Int64?) throws {
+        let storage = try stored()
+        let contact = try #require(try storage.contact(contactID))
+        try storage.records.transaction { try queue(body, id: id, at: time, for: contact, in: storage) }
+        flushRecipients()
+    }
+}
