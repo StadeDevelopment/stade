@@ -381,6 +381,7 @@ fun LockScreen(
                             withContext(Dispatchers.Default) {
                                 runCatching { onPrepareWipe?.invoke() }
                                 runCatching { clearBiometricUnlock() }
+                                runCatching { dev.stade.media.clearCopiedPictures() }
                                 vault.wipe()
                             }
                             showForgotDialog = false

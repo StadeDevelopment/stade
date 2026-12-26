@@ -216,6 +216,7 @@ class AppContainer(
         }
         releaseDatabase()
         runCatching { dev.stade.media.clearMediaCaches() }
+        runCatching { dev.stade.media.clearCopiedPictures() }
         runCatching { vault.wipe() }
     }
 

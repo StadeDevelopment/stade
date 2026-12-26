@@ -1,5 +1,6 @@
 package dev.stade.ui
 
+import dev.stade.media.pictureFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.FileDialog
@@ -17,12 +18,7 @@ import javax.swing.SwingUtilities
 actual suspend fun saveImageToGallery(bytes: ByteArray, suggestedName: String): Boolean =
     withContext(Dispatchers.IO) {
         runCatching {
-            val ext = when {
-                suggestedName.endsWith(".png", true) -> "png"
-                suggestedName.endsWith(".gif", true) -> "gif"
-                suggestedName.endsWith(".webp", true) -> "webp"
-                else -> "jpg"
-            }
+            val ext = pictureFormat(bytes).extension
             val defaultName = "stade_" + System.currentTimeMillis() + "." + ext
             val chosen = askUserForSaveLocation(defaultName) ?: return@withContext false
             val finalFile =
