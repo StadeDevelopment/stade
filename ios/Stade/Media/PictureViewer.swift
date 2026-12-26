@@ -81,9 +81,9 @@ struct PictureViewer: View {
         .background(Color.black.opacity(isShown ? 0.94 : 0).ignoresSafeArea())
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 4) {
-                ChatIconButton(symbol: "arrow.down.to.line", title: strings(.saveImageAction)) { Task { note = await PictureExport.save(contents) } }
-                ChatIconButton(symbol: "doc.on.doc", title: strings(.copyImageAction)) { note = PictureExport.copy(contents) }
-                ChatIconButton(symbol: "xmark", title: strings(.closePhoto), action: close).accessibilityIdentifier("closePhoto")
+                ChatIconButton(icon: .fileDownload, title: strings(.saveImageAction)) { Task { note = await PictureExport.save(contents) } }
+                ChatIconButton(icon: .contentCopy, title: strings(.copyImageAction)) { note = PictureExport.copy(contents) }
+                ChatIconButton(icon: .close, title: strings(.closePhoto), action: close).accessibilityIdentifier("closePhoto")
             }
             .foregroundStyle(.white)
             .padding(8)

@@ -113,8 +113,8 @@ struct ConversationComposer: View {
     private var field: some View {
         HStack(alignment: .bottom, spacing: 0) {
             ChatIconButton(
-                symbol: tools.showsStickers ? "keyboard" : "face.smiling",
-                title: strings(tools.showsStickers ? .showKeyboardAction : .emojiPickerAction), size: 21
+                icon: tools.showsStickers ? .keyboard : .insertEmoticon,
+                title: strings(tools.showsStickers ? .showKeyboardAction : .emojiPickerAction), size: 24
             ) {
                 tools.showsStickers.toggle()
                 isWriting = !tools.showsStickers
@@ -122,7 +122,7 @@ struct ConversationComposer: View {
             .frame(height: 54)
             .accessibilityIdentifier("openStickers")
             TextField("", text: $tools.draft, prompt: Text(strings(.typeMessagePlaceholder)).foregroundStyle(palette.onSurfaceVariant.color), axis: .vertical)
-                .typography(.bodyMedium)
+                .typography(.bodyLarge)
                 .lineLimit(1...5)
                 .focused($isWriting)
                 .padding(.vertical, 16)
@@ -132,7 +132,7 @@ struct ConversationComposer: View {
                 if tools.isPreparing {
                     ProgressView().frame(width: 44, height: 44)
                 } else {
-                    ChatIconButton(symbol: "paperclip", title: strings(.attachPhoto), size: 20) { picksMedia = true }
+                    ChatIconButton(icon: .attachFile, title: strings(.attachPhoto), size: 24) { picksMedia = true }
                 }
             }
             .frame(height: 54)
@@ -169,7 +169,7 @@ struct ConversationComposer: View {
                     .foregroundStyle(palette.onSurfaceVariant.color)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            ChatIconButton(symbol: "xmark", title: strings(.cancelReply)) { tools.replyTarget = nil }
+            ChatIconButton(icon: .close, title: strings(.cancelReply)) { tools.replyTarget = nil }
                 .foregroundStyle(palette.onSurfaceVariant.color)
                 .accessibilityIdentifier("cancelReply")
         }

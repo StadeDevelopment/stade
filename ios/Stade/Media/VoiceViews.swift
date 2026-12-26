@@ -24,8 +24,7 @@ struct VoiceMessageContent: View {
                     }
                 }
             } label: {
-                Image(systemName: player.isPlaying(message.id) ? "pause.fill" : "play.fill")
-                    .font(.system(size: 20))
+                Icon(player.isPlaying(message.id) ? .pause : .playArrow, size: 24)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -67,11 +66,11 @@ struct PendingVoiceRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ChatIconButton(
-                symbol: player.isPlaying(Self.playerID) ? "pause.fill" : "play.fill", title: strings(.voiceMessage)
+                icon: player.isPlaying(Self.playerID) ? .pause : .playArrow, title: strings(.voiceMessage)
             ) { Task { try? await player.toggle(note, id: Self.playerID) } }
                 .foregroundStyle(palette.primary.color)
             Text(ChatText.duration(note.duration)).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
-            ChatIconButton(symbol: "xmark", title: strings(.removeAttachment)) {
+            ChatIconButton(icon: .close, title: strings(.removeAttachment)) {
                 player.stop()
                 onRemove()
             }
@@ -95,8 +94,7 @@ struct RecordingStrip: View {
     var body: some View {
         HStack(spacing: 8) {
             Button(action: onCancel) {
-                Image(systemName: "trash.fill")
-                    .font(.system(size: 17))
+                Icon(.delete, size: 17)
                     .scaleEffect(1 + cancelProgress * 0.6)
                     .foregroundStyle(cancelProgress > 0.5 ? palette.error.color : palette.onSurfaceVariant.color)
                     .frame(width: 44, height: 44)
@@ -145,10 +143,8 @@ struct VoiceSendButton: View {
     let onCancel: () -> Void
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 22, weight: .medium))
+        Icon(icon, size: 24)
             .foregroundStyle(tint)
-            .contentTransition(.symbolEffect(.replace))
             .frame(width: 54, height: 54)
             .background(mode == .send ? palette.primary.color : palette.surfaceContainerHigh.color, in: Circle())
             .contentShape(Circle())
@@ -188,11 +184,11 @@ struct VoiceSendButton: View {
         cancelProgress = 0
     }
 
-    private var symbol: String {
+    private var icon: StadeIcon {
         switch mode {
-        case .microphone: "mic.fill"
-        case .stop: "stop.fill"
-        case .send: "paperplane.fill"
+        case .microphone: .mic
+        case .stop: .stop
+        case .send: .send
         }
     }
 

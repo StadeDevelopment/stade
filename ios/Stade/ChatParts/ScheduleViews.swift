@@ -65,13 +65,13 @@ struct ScheduledMessagesSheet: View {
                 }
                 ForEach(messages) { message in
                     HStack(spacing: 12) {
-                        Image(systemName: "clock").foregroundStyle(palette.primary.color).accessibilityHidden(true)
+                        Icon(.schedule, size: 20).foregroundStyle(palette.primary.color).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(message.text).typography(.bodyMedium).lineLimit(2)
                             Text(ChatClock.scheduled(message.scheduledAt)).typography(.labelMedium).foregroundStyle(palette.onSurfaceVariant.color)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        ChatIconButton(symbol: "trash", title: strings(.deleteScheduledMessage)) { onDelete(message) }
+                        ChatIconButton(icon: .delete, title: strings(.deleteScheduledMessage)) { onDelete(message) }
                             .foregroundStyle(palette.error.color)
                     }
                     .padding(.leading, 20)
@@ -95,7 +95,7 @@ struct ScheduledMessagesBanner: View {
 
     var body: some View {
         Button(action: onOpen) {
-            Label(strings.plural(.scheduledMessagesBanner, count), systemImage: "clock")
+            Label { Text(strings.plural(.scheduledMessagesBanner, count)) } icon: { Icon(.schedule, size: 20) }
                 .typography(.labelMedium)
                 .foregroundStyle(palette.primary.color)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

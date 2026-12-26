@@ -15,7 +15,7 @@ struct PinnedMessageBanner: View {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
                     Capsule().fill(palette.primary.color).frame(width: 3, height: 30)
-                    Image(systemName: "pin.fill").font(.system(size: 13)).foregroundStyle(palette.primary.color)
+                    Icon(.pushPin, size: 13).foregroundStyle(palette.primary.color)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(count > 1 ? strings(.pinnedMessagesBanner, count) : strings(.pinnedMessageLabel))
                             .typography(.labelMedium).foregroundStyle(palette.primary.color)
@@ -26,7 +26,7 @@ struct PinnedMessageBanner: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(StadePressStyle())
-            ChatIconButton(symbol: "xmark", title: strings(.unpinMessageAction), size: 14, action: onUnpin)
+            ChatIconButton(icon: .close, title: strings(.unpinMessageAction), size: 14, action: onUnpin)
                 .foregroundStyle(palette.onSurfaceVariant.color)
         }
         .padding(.leading, 14)
@@ -136,7 +136,7 @@ struct ChatNoticeBanner: ViewModifier {
         content.overlay(alignment: .top) {
             if let notice {
                 HStack(spacing: 12) {
-                    Image(systemName: symbol(notice.kind)).font(.system(size: 18))
+                    Icon(icon(notice.kind), size: 22)
                     Text(notice.text).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(notice.kind == .error ? palette.onErrorContainer.color : palette.onSecondaryContainer.color)
@@ -160,11 +160,11 @@ struct ChatNoticeBanner: ViewModifier {
         .animation(.easeOut(duration: 0.25), value: notice)
     }
 
-    private func symbol(_ kind: ChatNotice.Kind) -> String {
+    private func icon(_ kind: ChatNotice.Kind) -> StadeIcon {
         switch kind {
-        case .success: "checkmark.circle.fill"
-        case .error: "exclamationmark.circle.fill"
-        case .info: "info.circle.fill"
+        case .success: .checkCircle
+        case .error: .error
+        case .info: .info
         }
     }
 }

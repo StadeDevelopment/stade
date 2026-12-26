@@ -44,11 +44,11 @@ struct StickerPanel: View {
         }
         .background(palette.background.color)
         .confirmation(
-            strings(.deleteStickerConfirmTitle), message: strings(.deleteStickerConfirmBody), symbol: "trash", isPresented: isShown($doomedSticker),
+            strings(.deleteStickerConfirmTitle), message: strings(.deleteStickerConfirmBody), icon: .delete, isPresented: isShown($doomedSticker),
             confirm: strings(.delete), cancel: strings(.cancel)
         ) { [doomedSticker] in if let doomedSticker { onDelete(doomedSticker) } }
         .confirmation(
-            strings(.stickerPackDeleteTitle), message: strings(.stickerPackDeleteBody), symbol: "trash", isPresented: isShown($doomedPack),
+            strings(.stickerPackDeleteTitle), message: strings(.stickerPackDeleteBody), icon: .delete, isPresented: isShown($doomedPack),
             confirm: strings(.delete), cancel: strings(.cancel)
         ) { [doomedPack] in if let doomedPack { onDeletePack(doomedPack) } }
     }
@@ -73,8 +73,8 @@ struct StickerPanel: View {
         ScrollView {
             VStack(spacing: 10) {
                 Text(strings(.noStickersYet)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
-                Button(action: onCreate) { Label(strings(.createStickerAction), systemImage: "plus") }.buttonStyle(.action(.tonal))
-                Button(action: onImport) { Label(strings(.importStickersAction), systemImage: "arrow.down.to.line").frame(minHeight: 44) }
+                Button(action: onCreate) { Label { Text(strings(.createStickerAction)) } icon: { Icon(.add, size: 20) } }.buttonStyle(.action(.tonal))
+                Button(action: onImport) { Label { Text(strings(.importStickersAction)) } icon: { Icon(.fileDownload, size: 20) }.frame(minHeight: 44) }
                     .typography(.titleSmall)
                     .tint(palette.primary.color)
                 Text(strings(.importStickersHint)).typography(.labelMedium).multilineTextAlignment(.center)
@@ -88,8 +88,8 @@ struct StickerPanel: View {
     private var grid: some View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                tile("plus", strings(.createStickerAction), onCreate)
-                tile("arrow.down.to.line", strings(.importStickersAction), onImport)
+                tile(.add, strings(.createStickerAction), onCreate)
+                tile(.fileDownload, strings(.importStickersAction), onImport)
                 ForEach(stickers.filter { $0.packID == nil }) { cell($0) }
                 ForEach(packs) { pack in
                     let members = stickers.filter { $0.packID == pack.id }
@@ -99,7 +99,7 @@ struct StickerPanel: View {
                         } header: {
                             HStack {
                                 Text(pack.title).typography(.titleSmall).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                                ChatIconButton(symbol: "xmark", title: strings(.stickerPackDeleteAction), size: 14) { doomedPack = pack }
+                                ChatIconButton(icon: .close, title: strings(.stickerPackDeleteAction), size: 14) { doomedPack = pack }
                             }
                             .foregroundStyle(palette.onSurfaceVariant.color)
                         }
@@ -110,11 +110,11 @@ struct StickerPanel: View {
         }
     }
 
-    private func tile(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+    private func tile(_ icon: StadeIcon, _ title: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             RoundedRectangle(cornerRadius: 14).stroke(palette.outline.color.opacity(0.6), lineWidth: 1.5)
                 .aspectRatio(1, contentMode: .fit)
-                .overlay { Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(palette.primary.color) }
+                .overlay { Icon(icon, size: 24).foregroundStyle(palette.primary.color) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(StadePressStyle())

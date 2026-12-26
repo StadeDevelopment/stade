@@ -18,11 +18,11 @@ struct StarredMessagesList: View {
             } else {
                 TopBar(onBack: nil) {
                     HStack(spacing: 4) {
-                        ChatIconButton(symbol: "xmark", title: strings(.cancelSelection)) { selected = [] }
+                        ChatIconButton(icon: .close, title: strings(.cancelSelection)) { selected = [] }
                         BarTitle(text: strings(.selectedCount, selected.count))
                     }
                 } actions: {
-                    ChatIconButton(symbol: "star", title: strings(.unstarMessageAction)) {
+                    ChatIconButton(icon: .star, title: strings(.unstarMessageAction)) {
                         onUnstar(messages.filter { selected.contains($0.id) })
                         selected = []
                     }
@@ -30,7 +30,7 @@ struct StarredMessagesList: View {
             }
             if messages.isEmpty {
                 VStack(spacing: 12) {
-                    Image(systemName: "star").icon(40)
+                    Icon(.star, size: 40)
                     Text(strings(.noStarredMessages)).typography(.bodyMedium).multilineTextAlignment(.center)
                 }
                 .foregroundStyle(palette.onSurfaceVariant.color)
@@ -46,7 +46,7 @@ struct StarredMessagesList: View {
 
     private func row(_ entry: StarredMessage) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: "person.fill").foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+            Icon(.person, size: 22).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.nickname).typography(.titleSmall).foregroundStyle(palette.primary.color).lineLimit(1)
                 Text(ChatText.preview(of: entry.message.content, labels: strings.labels)).typography(.bodyMedium).lineLimit(2)
@@ -105,7 +105,7 @@ struct ArchiveSettings: View {
         }
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .dialog(isPresented: $confirms) {
-            MessageDialog(symbol: "tray.and.arrow.up", title: strings(.unarchiveAllConfirmTitle)) {
+            MessageDialog(icon: .unarchive, title: strings(.unarchiveAllConfirmTitle)) {
                 Text(strings.plural(.unarchiveAllConfirmBody, archivedCount))
             } actions: {
                 Button(strings(.cancel)) { confirms = false }.buttonStyle(.action(.text))

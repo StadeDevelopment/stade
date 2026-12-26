@@ -22,9 +22,9 @@ struct StickerMaker: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                ChatIconButton(symbol: "xmark", title: strings(.cancel), action: onCancel)
+                ChatIconButton(icon: .close, title: strings(.cancel), action: onCancel)
                 Text(strings(.stickerMakerTitle)).typography(.titleMedium).frame(maxWidth: .infinity)
-                ChatIconButton(symbol: "checkmark", title: strings(.saveStickerAction)) {
+                ChatIconButton(icon: .check, title: strings(.saveStickerAction)) {
                     guard let contents else { return }
                     isBusy = true
                     onSave(contents)
@@ -45,8 +45,8 @@ struct StickerMaker: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 24) {
-                ChatIconButton(symbol: "rotate.left", title: strings(.rotateLeftAction), size: 22) { rotate(times: 3) }
-                ChatIconButton(symbol: "rotate.right", title: strings(.rotateRightAction), size: 22) { rotate(times: 1) }
+                ChatIconButton(icon: .rotateLeft, title: strings(.rotateLeftAction), size: 22) { rotate(times: 3) }
+                ChatIconButton(icon: .rotateRight, title: strings(.rotateRightAction), size: 22) { rotate(times: 1) }
             }
             .disabled(isBusy || contents == nil)
             .padding(12)
