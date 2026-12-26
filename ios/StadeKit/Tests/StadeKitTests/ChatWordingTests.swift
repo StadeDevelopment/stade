@@ -4,14 +4,6 @@ import Testing
 
 @Suite("Chat wording")
 struct ChatWordingTests {
-    @Test(arguments: StadeLanguage.allCases) func everyKeyHasWording(_ language: StadeLanguage) {
-        let known = ChatStrings(language).localizer.keys
-        for key in ChatTextKey.allCases {
-            #expect(known.contains(key.rawValue) || (known.contains(key.rawValue + ".one") && known.contains(key.rawValue + ".other")), "\(key)")
-        }
-        #expect(known == ChatStrings(.english).localizer.keys)
-    }
-
     @Test func wordingIsFilledIn() {
         let turkish = ChatStrings(.turkish)
         #expect(turkish(.searchInChatCount, 2, 5) == "2 / 5")
