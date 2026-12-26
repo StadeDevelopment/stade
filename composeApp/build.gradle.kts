@@ -8,8 +8,8 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
-val appVersion = "27.0.1"
-val appVersionCode = 36
+val appVersion = "27.0.2"
+val appVersionCode = 37
 
 val appVersionSource = file("src/commonMain/kotlin/dev/stade/AppVersion.kt")
 val declaredAppVersion = Regex("""APP_VERSION\s*=\s*"([^"]+)"""")
