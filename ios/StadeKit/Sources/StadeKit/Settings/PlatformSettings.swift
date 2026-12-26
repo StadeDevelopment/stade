@@ -6,8 +6,6 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
     public var notificationsEnabled = true
     public var notificationsHideContent = true
     public var conversationShortcuts = true
-    public var mutedChats = Set<String>()
-    public var typingSignal = true
     public var transportsLocked = false
     public var torEnabled = true
     public var stadeyVisible = true
@@ -24,8 +22,6 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
         try read(.notificationsEnabled, into: &notificationsEnabled)
         try read(.notificationsHideContent, into: &notificationsHideContent)
         try read(.conversationShortcuts, into: &conversationShortcuts)
-        try read(.mutedChats, into: &mutedChats)
-        try read(.typingSignal, into: &typingSignal)
         try read(.transportsLocked, into: &transportsLocked)
         try read(.torEnabled, into: &torEnabled)
         try read(.stadeyVisible, into: &stadeyVisible)

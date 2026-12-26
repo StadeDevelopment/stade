@@ -9,15 +9,29 @@ import UserNotifications
 final class RecordedNotifications: NotificationPresenting {
     var shown = [LocalNotification]()
     var removed = [String]()
-    var shortcuts = [String]()
+    var items = [ChatShortcut]()
+    var events = [String]()
+    var shortcuts: [String] { items.map(\.key) }
     var asked = 0
     var cleared = 0
 
     func requestAccess() async { asked += 1 }
-    func show(_ notification: LocalNotification) { shown.append(notification) }
+    func show(_ notification: LocalNotification) {
+        shown.append(notification)
+        events.append(notification.id)
+    }
     func remove(_ identifiers: [String]) { removed += identifiers }
-    func removeAll() { cleared += 1 }
-    func setShortcuts(_ chats: [NotificationChat]) { shortcuts = chats.map(\.key) }
+    func removeAll() {
+        cleared += 1
+        events.append("clear")
+    }
+    func currentShortcuts() -> [ChatShortcut] { items }
+    func setShortcuts(_ shortcuts: [ChatShortcut]) { items = shortcuts }
+}
+
+private struct Mutes: ChatMuteReading {
+    var keys = Set<String>()
+    func isMuted(_ chatKey: String) -> Bool { keys.contains(chatKey) }
 }
 
 @MainActor
@@ -48,6 +62,50 @@ struct NotificationTests {
         #expect(recorded.shown.last?.id == LocalNotification.hiddenID)
     }
 
+    @Test func shortcutsOfRemovedChatsGoAfterARelaunch() {
+        recorded.items = ["gone", "chat0", "chat1"].map { ChatShortcut(key: $0, title: "Person") }
+        let notifier = MessageNotifier(recorded)
+        var settings = PlatformSettings()
+        settings.notificationsHideContent = false
+        notifier.update(chats([0, 0]), settings: settings, openChat: nil, strings: strings)
+        #expect(recorded.shortcuts == ["chat0", "chat1"])
+        notifier.update(chats([0, 1]), settings: settings, openChat: nil, strings: strings)
+        #expect(recorded.shortcuts == ["chat1", "chat0"])
+    }
+
+    @Test func theSystemListIsReadBack() {
+        let system = SystemNotifications()
+        defer { system.setShortcuts([]) }
+        let wanted = [ChatShortcut(key: "a", title: "Ada"), ChatShortcut(key: "grp_b", title: "Room")]
+        system.setShortcuts(wanted)
+        #expect(system.currentShortcuts() == wanted)
+        system.setShortcuts([])
+        #expect(system.currentShortcuts().isEmpty && (UIApplication.shared.shortcutItems ?? []).isEmpty)
+    }
+
+    @Test func hidingContentTakesBackDeliveredPreviews() {
+        let notifier = MessageNotifier(recorded)
+        var settings = PlatformSettings()
+        settings.notificationsHideContent = false
+        notifier.update(chats([0]), settings: settings, openChat: nil, strings: strings)
+        notifier.update(chats([1]), settings: settings, openChat: nil, strings: strings)
+        #expect(recorded.events == ["chat.chat0"])
+        notifier.locked()
+        settings.notificationsHideContent = true
+        notifier.update(chats([1]), settings: settings, openChat: nil, strings: strings)
+        #expect(recorded.events == ["chat.chat0", "clear"])
+        notifier.update(chats([2]), settings: settings, openChat: nil, strings: strings)
+        #expect(recorded.events == ["chat.chat0", "clear", LocalNotification.hiddenID])
+        settings.notificationsHideContent = false
+        notifier.update(chats([3]), settings: settings, openChat: nil, strings: strings)
+        settings.notificationsHideContent = true
+        settings.notificationsEnabled = false
+        notifier.update(chats([3]), settings: settings, openChat: nil, strings: strings)
+        settings.notificationsEnabled = true
+        notifier.update(chats([4]), settings: settings, openChat: nil, strings: strings)
+        #expect(recorded.events.suffix(3) == ["chat.chat0", "clear", LocalNotification.hiddenID])
+    }
+
     @Test func lockingAndWipingForget() async {
         let notifier = MessageNotifier(recorded)
         await notifier.unlocked(PlatformSettings())
@@ -76,19 +134,17 @@ struct NotificationTests {
         try FileManager.default.removeItem(at: fallback)
     }
 
-    @Test func mutingIsKeptByTheModel() async throws {
+    @Test func mutesComeFromTheConnectedSource() async throws {
         let tests = AppModelTests()
         let model = await tests.unlockedModel()
         guard case .added = await model.accept(try tests.syntheticInvitation(), alias: "") else {
             Issue.record("The synthetic invitation was refused")
             return
         }
-        let key = try #require(model.notificationChats().first).key
-        await model.setMuted(true, key)
-        #expect(model.notificationChats().first?.isMuted == true)
-        await model.setMuted(false, key)
-        #expect(model.notificationChats().first?.isMuted == false)
-        #expect(model.notificationChats(archived: [key]).first?.isArchived == true)
+        let chat = try #require(model.notificationChats(mutes: Mutes()).first)
+        #expect(!chat.isMuted && !chat.isArchived)
+        let quiet = model.notificationChats(mutes: Mutes(keys: [chat.key]), archived: [chat.key])
+        #expect(quiet.first?.isMuted == true && quiet.first?.isArchived == true)
     }
 
     @Test func sharedFilesWaitInMemoryAndTheirCopiesAreRemoved() async throws {
@@ -110,5 +166,30 @@ struct NotificationTests {
         #expect(inbox.refusals == 1)
         #expect(inbox.takeInvitation() == "STADE2-ABC" && inbox.takeInvitation() == nil)
         #expect(inbox.takeStickers().map(\.name) == ["synthetic.png"] && inbox.takeStickers().isEmpty)
+    }
+    @Test func openedFilesGoWhereTheirContentsBelong() async throws {
+        let model = await AppModelTests().unlockedModel()
+        let inbox = SharedInbox()
+        let folder = URL.documentsDirectory.appendingPathComponent("Inbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let picture = folder.appendingPathComponent(UUID().uuidString + ".png")
+        let archive = folder.appendingPathComponent(UUID().uuidString + ".zip")
+        let invitation = folder.appendingPathComponent(UUID().uuidString + ".stadeid")
+        try Data([0x89, 0x50, 0x4e, 0x47, 1]).write(to: picture)
+        try Data([0x50, 0x4b, 3, 4, 1]).write(to: archive)
+        try Data("STADE2-ABC".utf8).write(to: invitation)
+        await model.open(picture, inbox: inbox)?.value
+        await model.open(archive, inbox: inbox)?.value
+        #expect(model.pendingInvitation == nil && model.tab == .chats)
+        #expect(inbox.takeStickers().map(\.name) == [picture.lastPathComponent, archive.lastPathComponent])
+        await model.open(invitation, inbox: inbox)?.value
+        #expect(model.takePendingInvitation() == .code("STADE2-ABC") && model.tab == .add)
+        #expect(inbox.takeStickers().isEmpty && inbox.takeInvitation() == nil)
+        #expect(![picture, archive, invitation].contains { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    @Test func onlyFilesTheAppCanUseAreOffered() throws {
+        let types = try #require(Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
+        #expect(types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] } == ["dev.stade.invitation"])
     }
 }

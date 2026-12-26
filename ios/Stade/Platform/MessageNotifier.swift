@@ -5,13 +5,19 @@ import StadeUI
 import SwiftUI
 import UserNotifications
 
+struct ChatShortcut: Equatable {
+    let key: String
+    let title: String
+}
+
 @MainActor
 protocol NotificationPresenting {
     func requestAccess() async
     func show(_ notification: LocalNotification)
     func remove(_ identifiers: [String])
     func removeAll()
-    func setShortcuts(_ chats: [NotificationChat])
+    func currentShortcuts() -> [ChatShortcut]
+    func setShortcuts(_ shortcuts: [ChatShortcut])
 }
 
 @MainActor
@@ -23,7 +29,7 @@ final class MessageNotifier {
     var openRequest: String?
     @ObservationIgnored private let presenter: any NotificationPresenting
     @ObservationIgnored private var planner = NotificationPlanner()
-    @ObservationIgnored private var shortcuts = [NotificationChat]()
+    @ObservationIgnored private var showsPreviews = false
 
     init(_ presenter: any NotificationPresenting) { self.presenter = presenter }
 
@@ -32,16 +38,20 @@ final class MessageNotifier {
     }
 
     func update(_ chats: [NotificationChat], settings: PlatformSettings, openChat: String?, strings: AppStrings) {
-        if settings.notificationsHideContent || !settings.conversationShortcuts || !settings.notificationsEnabled { forgetShortcuts() }
-        let kept = shortcuts.filter { shortcut in chats.contains { $0.key == shortcut.key } }
-        if kept.count != shortcuts.count { publish(kept) }
+        if showsPreviews && settings.notificationsHideContent { presenter.removeAll() }
+        showsPreviews = !settings.notificationsHideContent
+        let allowsShortcuts = showsPreviews && settings.conversationShortcuts && settings.notificationsEnabled
+        let keys = Set(chats.map(\.key))
+        presenter.setShortcuts(allowsShortcuts ? presenter.currentShortcuts().filter { keys.contains($0.key) } : [])
         for action in planner.plan(chats, settings: settings, openChat: openChat, strings: strings) {
             switch action {
             case .remove(let identifiers): presenter.remove(identifiers)
             case .show(let notification):
                 presenter.show(notification)
-                if settings.conversationShortcuts, let chat = notification.chat {
-                    publish(Array(([chat] + shortcuts.filter { $0.key != chat.key }).prefix(Self.shortcutLimit)))
+                if allowsShortcuts, let chat = notification.chat {
+                    let others = presenter.currentShortcuts().filter { $0.key != chat.key }
+                    let latest = ChatShortcut(key: chat.key, title: chat.title)
+                    presenter.setShortcuts(Array(([latest] + others).prefix(Self.shortcutLimit)))
                 }
             }
         }
@@ -56,7 +66,6 @@ final class MessageNotifier {
         planner.reset()
         openRequest = nil
         presenter.removeAll()
-        shortcuts = []
         presenter.setShortcuts([])
     }
 
@@ -64,31 +73,15 @@ final class MessageNotifier {
         defer { openRequest = nil }
         return openRequest
     }
-
-    private func forgetShortcuts() { if !shortcuts.isEmpty { publish([]) } else { presenter.setShortcuts([]) } }
-
-    private func publish(_ chats: [NotificationChat]) {
-        shortcuts = chats
-        presenter.setShortcuts(chats)
-    }
 }
 
 extension AppModel {
-    func notificationChats(archived: Set<String> = []) -> [NotificationChat] {
-        let muted = snapshot.settings.platform.mutedChats
-        return snapshot.chats.map {
+    func notificationChats(mutes: some ChatMuteReading, archived: Set<String> = []) -> [NotificationChat] {
+        snapshot.chats.map {
             var chat = NotificationChat(key: ChatKey.contact($0.id), title: $0.nickname, unread: $0.unread, preview: $0.preview)
-            chat.isMuted = muted.contains(chat.key)
+            chat.isMuted = mutes.isMuted(chat.key)
             chat.isArchived = archived.contains(chat.key)
             return chat
-        }
-    }
-
-    func setMuted(_ isMuted: Bool, _ key: String) async {
-        await perform {
-            try await $0.update {
-                if isMuted { $0.platform.mutedChats.insert(key) } else { $0.platform.mutedChats.remove(key) }
-            }
         }
     }
 }
@@ -128,15 +121,22 @@ final class SystemNotifications: NotificationPresenting {
         center.removeAllDeliveredNotifications()
     }
 
-    func setShortcuts(_ chats: [NotificationChat]) {
-        let items = chats.map {
+    func currentShortcuts() -> [ChatShortcut] {
+        (UIApplication.shared.shortcutItems ?? []).compactMap { item in
+            guard item.type == Self.shortcutType, let key = item.userInfo?[Self.keyName] as? String else { return nil }
+            return ChatShortcut(key: key, title: item.localizedTitle)
+        }
+    }
+
+    func setShortcuts(_ shortcuts: [ChatShortcut]) {
+        guard shortcuts != currentShortcuts() else { return }
+        UIApplication.shared.shortcutItems = shortcuts.map {
             UIApplicationShortcutItem(
                 type: Self.shortcutType, localizedTitle: $0.title, localizedSubtitle: nil,
                 icon: UIApplicationShortcutIcon(systemImageName: "person.crop.circle.fill"),
                 userInfo: [Self.keyName: $0.key as NSString]
             )
         }
-        if UIApplication.shared.shortcutItems ?? [] != items { UIApplication.shared.shortcutItems = items }
     }
 }
 
