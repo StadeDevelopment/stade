@@ -4,7 +4,7 @@ public struct IdentitySummary: Equatable, Sendable {
     public let stadeID: String
     public let nickname: String
     public let fingerprint: String
-    public let signingKey: Data
+    public var signingKey = Data()
 }
 
 public struct SessionSettings: Codable, Equatable, Sendable {
@@ -63,7 +63,7 @@ public struct ChatSummary: Equatable, Hashable, Identifiable, Sendable {
     public let unread: Int
     public let preview: MessagePreview?
     public let lastActivity: Int64
-    public let signingKey: Data
+    public var signingKey = Data()
 }
 
 public struct MessagePreview: Equatable, Hashable, Sendable {
@@ -81,7 +81,7 @@ public struct ContactDetail: Equatable, Sendable {
     public let addressCount: Int
     public let localAddress: LocalAddress?
     public let safetyNumber: String
-    public let signingKey: Data
+    public var signingKey = Data()
 }
 
 public struct SessionSnapshot: Equatable, Sendable {

@@ -13,7 +13,7 @@ struct TopBar<Title: View, Actions: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             if let onBack {
-                Button(action: onBack) { Image(systemName: "arrow.backward").icon(24, weight: .semibold).frame(width: 48, height: 48) }
+                Button(action: onBack) { Icon(.arrowBack, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
                     .accessibilityLabel(model.strings(.back))
                     .accessibilityIdentifier("back")
             }
@@ -50,15 +50,14 @@ struct BarTitle: View {
 
 struct PillButton: View {
     @Environment(\.stadePalette) private var palette
-    let symbol: String
+    let icon: StadeIcon
     let label: String
     let identifier: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .icon(20)
+            Icon(icon, size: 20)
                 .foregroundStyle(palette.onBackground.color)
                 .frame(width: 40, height: 40)
                 .background(palette.surfaceContainerHigh.color, in: Circle())
@@ -133,7 +132,7 @@ struct HomeActionBar: View {
                     .fill(palette.onBackground.color.opacity(0.10))
                     .overlay { shape.stroke(palette.onBackground.color.opacity(0.14), lineWidth: 1) }
                     .frame(width: width)
-                    .offset(x: CGFloat(index) * width)
+                    .padding(.leading, CGFloat(index) * width)
             }
             .transition(.opacity)
             .accessibilityHidden(true)
@@ -144,7 +143,7 @@ struct HomeActionBar: View {
         let isSelected = model.tab == destination
         return Button { withAnimation(.easeInOut(duration: 0.26)) { model.tab = destination } } label: {
             VStack(spacing: 3) {
-                Image(systemName: destination.symbol).icon(21)
+                Icon(destination.icon, size: 21)
                 Text(model.strings(destination.title)).typography(.labelSmall).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(isSelected ? palette.onBackground.color : palette.onSurfaceVariant.color)
@@ -158,8 +157,8 @@ struct HomeActionBar: View {
     }
 
     private var create: some View {
-        CreateButton(size: 46, icon: 25, isSelected: model.tab == .add) { _ in
-            withAnimation(.easeInOut(duration: 0.26)) { model.tab = .add }
+        CreateButton(size: 46, icon: 25, isSelected: model.tab == .add) { creation in
+            withAnimation(.easeInOut(duration: 0.26)) { model.create(creation) }
         }
     }
 }
@@ -175,12 +174,11 @@ struct CreateButton: View {
     var body: some View {
         Menu {
             ForEach(HomeCreation.available, id: \.self) { creation in
-                Button { onChoose(creation) } label: { Label(model.strings(creation.title), systemImage: creation.symbol) }
+                Button { onChoose(creation) } label: { Label { Text(model.strings(creation.title)) } icon: { Icon(creation.icon, size: 24) } }
                     .accessibilityIdentifier(creation.identifier)
             }
         } label: {
-            Image(systemName: "plus")
-                .icon(icon)
+            Icon(.add, size: icon)
                 .foregroundStyle(isSelected ? palette.onPrimary.color : palette.onPrimaryContainer.color)
                 .frame(width: size, height: size)
                 .background(isSelected ? palette.primary.color : palette.primaryContainer.color, in: Circle())
@@ -202,8 +200,7 @@ struct SettingsGear: View {
 
     var body: some View {
         Button(action: open) {
-            Image(systemName: "gearshape.fill")
-                .icon(20)
+            Icon(.settings, size: 20)
                 .rotationEffect(.degrees(turns * 360))
                 .foregroundStyle(isPill ? palette.onBackground.color : palette.onSurfaceVariant.color)
                 .frame(width: isPill ? 40 : 38, height: isPill ? 40 : 38)

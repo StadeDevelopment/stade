@@ -65,7 +65,7 @@ struct BackupDialog: View {
                 onEdit: { error = nil }, onSubmit: export
             ) { EmptyView() }
         case .saved:
-            MessageDialog(symbol: "checkmark.circle", title: model.strings(.backupTitle)) {
+            MessageDialog(icon: .checkCircle, title: model.strings(.backupTitle)) {
                 Text(model.strings(.backupSaved))
             } actions: {
                 Button(model.strings(.close), action: close).buttonStyle(.action(.text)).accessibilityIdentifier("backupDone")
@@ -74,11 +74,11 @@ struct BackupDialog: View {
     }
 
     private var details: some View {
-        MessageDialog(symbol: "square.and.arrow.down.fill", title: model.strings(.backupDetailTitle)) {
+        MessageDialog(icon: .save, title: model.strings(.backupDetailTitle)) {
             VStack(alignment: .leading, spacing: 10) {
-                item("person.fill", .backupDetailIdentity)
-                item("text.bubble.fill", .backupDetailChats)
-                item("lock.fill", .backupDetailPin)
+                item(.person, .backupDetailIdentity)
+                item(.chat, .backupDetailChats)
+                item(.lock, .backupDetailPin)
                 Text(model.strings(.backupContents)).typography(.bodySmall)
                 Text(model.strings(.backupDetailWarning)).typography(.bodySmall)
             }
@@ -88,9 +88,9 @@ struct BackupDialog: View {
         }
     }
 
-    private func item(_ symbol: String, _ text: TextKey) -> some View {
+    private func item(_ icon: StadeIcon, _ text: TextKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).icon(18).accessibilityHidden(true)
+            Icon(icon, size: 18).accessibilityHidden(true)
             Text(model.strings(text)).foregroundStyle(palette.onBackground.color)
         }
     }

@@ -16,8 +16,8 @@ struct LayoutTests {
             let row = height(of: StadeIDRow(title: "Stade ID", stadeID: "STADE-WWWW-WWWW-WWWW") {}, size, width: width)
             #expect(row <= height(of: StadeIDRow(title: "Stade ID", stadeID: "S") {}, size, width: width))
         }
-        let wrapping = RowButton(title: "Stade ID", subtitle: "STADE-WWWW-WWWW-WWWW", systemImage: "number") {} trailing: { EmptyView() }
-        let single = RowButton(title: "Stade ID", subtitle: "S", systemImage: "number") {} trailing: { EmptyView() }
+        let wrapping = RowButton(title: "Stade ID", subtitle: "STADE-WWWW-WWWW-WWWW", icon: .badge) {} trailing: { EmptyView() }
+        let single = RowButton(title: "Stade ID", subtitle: "S", icon: .badge) {} trailing: { EmptyView() }
         #expect(height(of: wrapping, .accessibility5, width: 288) > height(of: single, .accessibility5, width: 288))
     }
 }

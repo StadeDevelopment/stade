@@ -123,7 +123,7 @@ struct AddContactScreen: View {
         .disabled(!isShareable)
         .padding(.top, 12)
         .accessibilityIdentifier("shareInvite")
-        Button(action: copy) { Label(model.strings(.copyInvite, invitation.count), systemImage: "doc.on.doc.fill") }
+        Button(action: copy) { Label { Text(model.strings(.copyInvite, "\(invitation.count)")) } icon: { Icon(.contentCopy, size: 18) } }
             .buttonStyle(.action(.tonal, radius: 16, fills: true))
             .disabled(!isShareable)
             .padding(.vertical, 8)
@@ -168,13 +168,13 @@ struct AddContactScreen: View {
             .tint(palette.primary.color)
             .padding(.top, 8)
         }
-        Text(model.strings(.inviteCharacters, code.count { $0.isASCII && ($0.isLetter || $0.isNumber) }))
+        Text(model.strings(.inviteCharacters, "\(code.count { $0.isASCII && ($0.isLetter || $0.isNumber) })"))
             .typography(.bodySmall)
             .foregroundStyle(palette.onSurfaceVariant.color)
             .padding(.horizontal, 16)
             .padding(.top, 4)
         quiet(.inviteImportHint, .labelSmall).padding(.top, 4)
-        Button { importsFile = true } label: { Label(model.strings(.importInviteFile), systemImage: "folder.fill") }
+        Button { importsFile = true } label: { Label { Text(model.strings(.importInviteFile)) } icon: { Icon(.description, size: 18) } }
             .buttonStyle(.action(.tonal, radius: 16, fills: true))
             .padding(.vertical, 8)
             .accessibilityIdentifier("importInvite")
@@ -211,7 +211,7 @@ struct AddContactScreen: View {
                 return
             }
             model.copy(invitation)
-            notice = Notice(text: model.strings(.inviteCopied, invitation.count))
+            notice = Notice(text: model.strings(.inviteCopied, "\(invitation.count)"))
         }
     }
 

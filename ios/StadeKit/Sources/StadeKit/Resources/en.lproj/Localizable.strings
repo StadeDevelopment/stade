@@ -20,7 +20,6 @@
 "autoLockSeconds" = "%d seconds";
 "autoLockSubtitle" = "After going to background: %@";
 "back" = "Back";
-"backspace" = "Delete";
 "backupAction" = "Export";
 "backupBody" = "Choose a passphrase for the backup file. It is separate from your PIN, and without it nobody can open the file, not even you.";
 "backupContents" = "The backup holds your identity, contacts and messages. Vanishing messages and the duress PIN are left out. It opens only in Stade for iPhone.";
@@ -72,12 +71,13 @@
 "connectUnreachable" = "No answer from this address. Check that both devices are on the same Wi-Fi and Stade is open there.";
 "connectVersion" = "The two Stade versions cannot talk to each other";
 "connected" = "Connected";
-"contactInfo" = "Contact info";
 "contactName" = "Name for this contact";
 "conversationEmpty" = "No messages yet";
-"copyInvite" = "Copy invite code (%d characters)";
+"copyInvite" = "Copy invite code (%@ characters)";
 "copyMessage" = "Copy message";
 "createAction" = "New";
+"createGroup" = "Create Group";
+"createStadium" = "Create Stadium";
 "currentPinSubtitle" = "Enter your current PIN to continue.";
 "currentPinTitle" = "Enter current PIN";
 "currentPinWrong" = "Current PIN is incorrect";
@@ -109,9 +109,9 @@
 "inviteBadFile" = "This is not a valid Stade invite file";
 "inviteBadSignature" = "The invite signature is invalid. The code may have been changed or damaged.";
 "inviteBadVersion" = "This invite was made by an unsupported Stade version";
-"inviteCharacters" = "%d characters (a valid invite should be ~10500 characters)";
+"inviteCharacters" = "%@ characters (a valid invite should be ~10500 characters)";
 "inviteCodeTitle" = "Invite code";
-"inviteCopied" = "Invite code copied (%d characters) — send to the other party";
+"inviteCopied" = "Invite code copied (%@ characters) — send to the other party";
 "inviteDamaged" = "The invite code is damaged";
 "inviteDifferentKeys" = "This invite has different keys than the contact you already saved, so it was refused";
 "inviteImportHint" = "You can also open an invite file shared with you (e.g. from a chat app) to fill this in automatically";
@@ -129,6 +129,7 @@
 "inviteWindowClosedNow" = "Invite closed. Your existing contacts are not affected.";
 "inviteWindowOpen" = "Invite open: %1$d h %2$d min left. Anyone who has your code or address can add you until then.";
 "inviteWindowOpenFailed" = "Could not open your invite. Nothing was copied or shared. Try again.";
+"joinStadium" = "Join Stadium";
 "languageSection" = "Language";
 "loading" = "Loading";
 "localHint" = "While Stade is open, devices on the same Wi-Fi can connect to this address. Others on the network can see that an app is listening there. The connection is encrypted and only people you added or invited are let in.";
@@ -199,7 +200,6 @@
 "resetAndWipe" = "Reset and wipe";
 "resetBody" = "PIN cannot be recovered from this device. Continuing will permanently erase all local data and reset the app.";
 "resetTitle" = "Reset PIN";
-"restoreAction" = "Restore";
 "restoreBody" = "Enter the passphrase you chose when you exported the backup. Then choose a new PIN for this iPhone.";
 "restoreNote" = "Do not keep using the same account on the old iPhone. A contact can write to you here after they connect to you, or while their invites are open.";
 "restoreTitle" = "Restore from a backup";
@@ -234,6 +234,7 @@
 "storageFailedBody" = "Stade could not open its private folder. Restart the iPhone and try again.";
 "storageFailedTitle" = "Storage is not available";
 "tabChats" = "Chats";
+"tabRadar" = "Radar";
 "themeDark" = "Dark";
 "themeLight" = "Light";
 "themeSubtitle" = "Pick how Stade looks. Light and dark are yours to choose, whatever the system does.";

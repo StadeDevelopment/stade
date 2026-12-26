@@ -9,7 +9,7 @@ struct PhotoView: View {
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
     @State private var failed = false
-    let message: ChatMessage
+    let content: MessageBody
     let maximumEdge: Int
 
     var body: some View {
@@ -17,12 +17,12 @@ struct PhotoView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
-                Label(model.strings(failed ? .photoUnreadable : .messagePhoto), systemImage: "photo")
+                Label { Text(model.strings(failed ? .photoUnreadable : .messagePhoto)) } icon: { Icon(.image, size: 24) }
                     .frame(minWidth: 160, minHeight: 120)
             }
         }
-        .task(id: message.id) {
-            let content = message.content, edge = maximumEdge
+        .task(id: content) {
+            let content = content, edge = maximumEdge
             image = await Task.detached {
                 content.imageData.flatMap { MessageImage.decoded($0, maximumEdge: edge) }.map { UIImage(cgImage: $0) }
             }.value
@@ -33,33 +33,92 @@ struct PhotoView: View {
 
 struct PhotoScreen: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.stadePalette) private var palette
-    @State private var scale = 1.0
-    @GestureState private var pinch = 1.0
-    let message: ChatMessage
+    let content: MessageBody
 
     var body: some View {
-        NavigationStack {
-            PhotoView(message: message, maximumEdge: PhotoView.fullEdge)
-                .scaleEffect(min(max(scale * pinch, 1), 5))
-                .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-                    .onEnded { scale = min(max(scale * $0.magnification, 1), 5) })
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.background.color)
+        PhotoViewer(label: model.strings.body(of: content), caption: content.caption) {
+            PhotoView(content: content, maximumEdge: PhotoView.fullEdge)
+        } actions: { EmptyView() }
+    }
+}
+
+struct PhotoViewer<Picture: View, Actions: View>: View {
+    private static var maximumScale: CGFloat { 5 }
+    private static var doubleTapScale: CGFloat { 2.5 }
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1
+    @State private var offset = CGSize.zero
+    @GestureState private var pinch: CGFloat = 1
+    @GestureState private var drag = CGSize.zero
+    let label: String
+    var caption = ""
+    @ViewBuilder let picture: Picture
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        GeometryReader { area in
+            picture
+                .foregroundStyle(.white)
+                .scaleEffect(limited(scale * pinch))
+                .offset(bounded(CGSize(width: offset.width + drag.width, height: offset.height + drag.height), in: area.size))
+                .frame(width: area.size.width, height: area.size.height)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { toggleZoom() } }
+                .onTapGesture { if scale <= 1.01 { dismiss() } }
+                .gesture(
+                    DragGesture()
+                        .updating($drag) { value, state, _ in if scale > 1 { state = value.translation } }
+                        .onEnded { value in
+                            guard scale > 1 else { return }
+                            offset = bounded(
+                                CGSize(width: offset.width + value.translation.width, height: offset.height + value.translation.height), in: area.size
+                            )
+                        }
+                )
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .updating($pinch) { value, state, _ in state = value.magnification }
+                        .onEnded { value in
+                            scale = limited(scale * value.magnification)
+                            offset = bounded(offset, in: area.size)
+                        }
+                )
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(model.strings.body(of: message.content))
+                .accessibilityLabel(label)
                 .accessibilityAddTraits(.isImage)
                 .accessibilityIdentifier("photo")
-                .safeAreaInset(edge: .bottom) {
-                    if !message.content.caption.isEmpty { Text(message.content.caption).padding(16).accessibilityHidden(true) }
-                }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(model.strings(.close)) { dismiss() }.accessibilityIdentifier("closePhoto")
-                    }
-                }
         }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 4) {
+                actions
+                Button { dismiss() } label: { Icon(.close, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                    .buttonStyle(StadePressStyle())
+                    .accessibilityLabel(model.strings(.close))
+                    .accessibilityIdentifier("closePhoto")
+            }
+            .foregroundStyle(.white)
+            .padding(8)
+        }
+        .overlay(alignment: .bottom) {
+            if !caption.isEmpty { Text(caption).typography(.bodyMedium).foregroundStyle(.white).padding(16).accessibilityHidden(true) }
+        }
+        .background(.black.opacity(0.94), ignoresSafeAreaEdges: .all)
+        .presentationBackground(.clear)
+        .accessibilityAction(.escape) { dismiss() }
+    }
+
+    private func limited(_ scale: CGFloat) -> CGFloat { min(max(scale, 1), Self.maximumScale) }
+
+    private func bounded(_ offset: CGSize, in area: CGSize) -> CGSize {
+        let width = area.width * (scale - 1) / 2, height = area.height * (scale - 1) / 2
+        return CGSize(width: min(max(offset.width, -width), width), height: min(max(offset.height, -height), height))
+    }
+
+    private func toggleZoom() {
+        offset = .zero
+        scale = scale > 1.01 ? 1 : Self.doubleTapScale
     }
 }
 
@@ -91,8 +150,7 @@ struct PhotoDraft: View {
 
     private var remove: some View {
         Button(action: onRemove) {
-            Image(systemName: "xmark")
-                .icon(14, weight: .bold)
+            Icon(.close, size: 14)
                 .foregroundStyle(palette.onErrorContainer.color)
                 .frame(width: 20, height: 20)
                 .background(palette.errorContainer.color, in: Circle())

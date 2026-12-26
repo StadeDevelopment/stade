@@ -52,7 +52,7 @@ struct ContactScreen: View {
                 Button {
                     name = detail.nickname
                     renames = true
-                } label: { Image(systemName: "pencil").icon(17).opacity(0.7).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                } label: { Icon(.edit, size: 17).opacity(0.7).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(StadePressStyle())
                     .accessibilityLabel(model.strings(.rename))
                     .accessibilityIdentifier("rename")
@@ -132,12 +132,12 @@ struct ContactScreen: View {
             Row(
                 title: model.strings(detail.isConnected ? .connected : detail.hasSession ? .sessionReady : .waitingForFirstConnection),
                 subtitle: detail.addressCount == 0 ? model.strings(.addressesNone) : model.strings.plural(.addresses, detail.addressCount),
-                systemImage: "antenna.radiowaves.left.and.right", position: canConnect(detail) ? .middle : .bottom
+                icon: .wifiTethering, position: canConnect(detail) ? .middle : .bottom
             )
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("connectionState")
             if canConnect(detail) {
-                RowButton(title: model.strings(.connectAction), systemImage: "wifi", position: .bottom, identifier: "connectContact") {
+                RowButton(title: model.strings(.connectAction), icon: .wifiTethering, position: .bottom, identifier: "connectContact") {
                     connects = true
                 } trailing: { Chevron() }
             }
@@ -186,9 +186,9 @@ struct StadeIDRow: View {
 
     var body: some View {
         RowButton(
-            title: title, subtitle: stadeID, systemImage: "number", position: .top, identifier: "contactStadeID", action: action
+            title: title, subtitle: stadeID, icon: .badge, position: .top, identifier: "contactStadeID", action: action
         ) {
-            Image(systemName: "doc.on.doc").icon(18).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+            Icon(.contentCopy, size: 18).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.25)

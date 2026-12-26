@@ -87,7 +87,9 @@ final class AppModel {
     private(set) var pendingInvitation: PendingInvitation?
     var showsFailure = false
     var tab = HomeDestination.chats
-    var path = [Route]()
+    var path = [Route]() {
+        didSet { if path.last?.conversation != oldValue.last?.conversation { events.send(.opened(path.last?.conversation)) } }
+    }
 
     var language: StadeLanguage {
         didSet {
@@ -96,8 +98,9 @@ final class AppModel {
         }
     }
     var theme: AppTheme { didSet { preferences.theme = theme } }
-    private(set) var strings: Localizer
+    private(set) var strings: StadeTexts
 
+    @ObservationIgnored let events = EventHub<AppEvent>()
     @ObservationIgnored let shield: PrivacyShield
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let biometrics: any BiometricVault
@@ -150,19 +153,25 @@ final class AppModel {
     var isUnlocked: Bool { stage == .unlocked }
 
     var chatPath: [String] {
-        get { path.compactMap { if case .chat(let id) = $0 { id } else { nil } } }
-        set { path = newValue.map(Route.chat) }
+        get { path.compactMap { if case .chat(let id, _) = $0 { id } else { nil } } }
+        set { path = newValue.map { .chat($0) } }
     }
 
     func open(_ route: Route) {
-        guard isUnlocked, path.last != route else { return }
+        guard isUnlocked, route.hasScreen, path.last != route else { return }
         path.append(route)
     }
 
     func show(_ route: Route?) {
-        guard isUnlocked else { return }
+        guard isUnlocked, route?.hasScreen != false else { return }
         tab = .chats
         path = route.map { [$0] } ?? []
+    }
+
+    func create(_ creation: HomeCreation) {
+        guard isUnlocked else { return }
+        guard let route = creation.route else { return tab = .add }
+        open(route)
     }
 
     func back() { if !path.isEmpty { path.removeLast() } }
@@ -524,6 +533,7 @@ final class AppModel {
         clearVisibleData()
         _ = biometrics.clear()
         let succeeded = await session.wipe()
+        events.send(.wiped)
         await open()
         if !succeeded, reportingFailure { showsFailure = true }
     }
@@ -545,6 +555,7 @@ final class AppModel {
         lockoutUntil = nil
         biometricsEnabled = biometrics.holdsSecret()
         stage = .unlocked
+        events.send(.unlocked)
         watchForIdle()
         startLocalNetwork()
         await startOnion()
@@ -639,6 +650,7 @@ final class AppModel {
             for await _ in session.changes {
                 await self?.refresh()
                 self?.revision += 1
+                self?.events.send(.changed)
             }
         }
     }
@@ -685,7 +697,10 @@ final class AppModel {
         guard let session else { return }
         let task = UIApplication.shared.beginBackgroundTask()
         let wasUnlocked = stage == .unlocked
-        if wasUnlocked { stage = .locked }
+        if wasUnlocked {
+            stage = .locked
+            events.send(.locked)
+        }
         locking = Task {
             await session.lock()
             UIApplication.shared.endBackgroundTask(task)

@@ -13,6 +13,9 @@ android = ios.parent / "composeApp/src/androidMain/composeResources/files/licens
 registry = sorted((Path.home() / ".cargo/registry/src").glob("*/"))
 target = ios / "StadeKit/Sources/StadeKit/Resources/Licenses"
 library = "lib/*/libstade_core_ffi.so"
+artwork = {
+    f"androidx.compose.material:material-icons-{part}:1.7.5": f"Material Icons ({part})" for part in ("core", "extended")
+}
 local = {"stade-core", "stade-core-ffi", "stade-keychain-add"}
 
 tree = (sdk / "CARGO_DEPENDENCIES.txt").read_text()
@@ -28,13 +31,17 @@ for entry in known:
     is_crate = re.fullmatch(r"\S+@\S+", entry["coordinate"])
     if is_crate and entry["coordinate"] not in crates:
         continue
-    if library not in entry["distributed_in"] and entry["name"] != "Stade":
+    drawn = artwork.get(entry["coordinate"])
+    if library not in entry["distributed_in"] and entry["name"] != "Stade" and not drawn:
         continue
     kept = {key: entry[key] for key in ("name", "coordinate", "license", "texts", "attribution", "source") if key in entry}
     for digest in kept["texts"]:
         texts[digest] = (android / "texts" / f"{digest}.txt").read_bytes()
     if entry["name"] == "Stade":
         kept["coordinate"] = "stade-ios"
+    if drawn:
+        kept["name"] = drawn
+        kept["source"] = "https://github.com/google/material-design-icons"
     entries.append(kept)
 
 for coordinate in sorted(crates - {entry["coordinate"] for entry in entries}):
