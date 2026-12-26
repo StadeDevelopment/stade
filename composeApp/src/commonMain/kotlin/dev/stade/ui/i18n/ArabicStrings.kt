@@ -764,7 +764,12 @@ object ArabicStrings : AppStrings() {
     override val radarUnsupportedTitle = "Radar غير متاح"
     override val radarUnsupportedBody = "لا يحتوي هذا الجهاز على راديو بلوتوث منخفض الطاقة."
     override fun radarConnectingTo(name: String) = "جارٍ الاتصال بـ $name…"
-    override val radarExchangeFailed = "تعذّرت قراءة ذلك الجهاز. اقترب أكثر وأعد المحاولة."
+    override val radarExchangeFailed = "لم يردّ ذلك الجهاز. اطلب من الشخص الآخر الموافقة، أو اقترب أكثر وأعد المحاولة."
+    override val radarWaitingApproval = "بانتظار موافقة الشخص الآخر…"
+    override val radarShareTitle = "هل تريد مشاركة بيانات الاتصال الخاصة بك؟"
+    override val radarShareBody = "يريد شخص قريب إضافتك. سيحصل على اسمك المستعار ومعرّف Stade وعناوين الاتصال، وستُقبل الاتصالات الجديدة لمدة 10 دقائق."
+    override val radarShareAnonymousNote = "أنت مخفي على Radar الآن. المشاركة تكشف له هويتك."
+    override val radarShareAction = "مشاركة"
     override val radarUnknownPeer = "مستخدم Stade"
     override val radarConfirmTitle = "إضافة جهة الاتصال هذه؟"
     override fun radarConfirmBody(name: String) =

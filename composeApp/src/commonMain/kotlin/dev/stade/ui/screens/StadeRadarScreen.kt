@@ -101,8 +101,13 @@ import dev.stade.radar.RadarStatus
 import dev.stade.radar.getRadarAnonymous
 import dev.stade.radar.getRadarIntroSuppressed
 import dev.stade.radar.getRadarInvisible
-import dev.stade.radar.radarFingerprint
+import dev.stade.radar.RADAR_CONSENT_TIMEOUT_MS
+import dev.stade.radar.RADAR_FP_ROTATION_MS
+import dev.stade.radar.RadarInviteGate
+import dev.stade.radar.radarFingerprintSlot
+import dev.stade.radar.radarFingerprintsOf
 import dev.stade.radar.rememberRadarSession
+import dev.stade.radar.rotatingRadarFingerprint
 import dev.stade.radar.setRadarAnonymous
 import dev.stade.radar.setRadarIntroSuppressed
 import dev.stade.radar.setRadarInvisible
@@ -128,6 +133,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.datetime.Clock
 
 private data class RadarCandidate(
     val peer: RadarPeer,
@@ -185,34 +191,49 @@ fun StadeRadarScreen(
     val contactsInitial = container.rememberSessionRead(owner.id) { this.contacts.contacts(owner.id) } ?: return
     val contacts by remember(owner.id) { container.contacts.observeContacts(owner.id) }
         .collectAsState(initial = contactsInitial.value)
-    val ownFingerprint = remember(owner.publicSigningKey) {
-        radarFingerprint(container.crypto::hash, owner.publicSigningKey)
+    var fingerprintSlot by remember { mutableStateOf(radarFingerprintSlot(Clock.System.now().toEpochMilliseconds())) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            fingerprintSlot = radarFingerprintSlot(now)
+            delay(RADAR_FP_ROTATION_MS - now % RADAR_FP_ROTATION_MS)
+        }
+    }
+    val ownFingerprint = remember(owner.publicSigningKey, fingerprintSlot) {
+        rotatingRadarFingerprint(container.crypto::hash, owner.publicSigningKey, fingerprintSlot)
+    }
+    val ownFingerprints = remember(owner.publicSigningKey, fingerprintSlot) {
+        radarFingerprintsOf(container.crypto::hash, owner.publicSigningKey, fingerprintSlot)
     }
     val ownPalette = remember(owner.publicSigningKey) { avatarPaletteIndex(owner.publicSigningKey) }
-    val knownFingerprints = remember(contacts) {
+    val knownFingerprints = remember(contacts, fingerprintSlot) {
         contacts.filter { it.kind == 0 }
-            .map { radarFingerprint(container.crypto::hash, it.publicSigningKey) }
+            .flatMap { radarFingerprintsOf(container.crypto::hash, it.publicSigningKey, fingerprintSlot) }
             .toSet()
     }
 
     val foreground by container.isAppInForeground.collectAsState()
     val radarBroadcasting = !invisible && !showIntro
     LaunchedEffect(radarBroadcasting) { container.radarExchange.broadcastingChanged(radarBroadcasting) }
+    val inviteGate = remember { RadarInviteGate() }
+    val inviteRequest by inviteGate.pending.collectAsState()
+    LaunchedEffect(inviteRequest) {
+        val asked = inviteRequest ?: return@LaunchedEffect
+        delay(RADAR_CONSENT_TIMEOUT_MS)
+        inviteGate.refuse(asked)
+    }
     val session = rememberRadarSession(
         nickname = if (anonymous) "" else owner.nickname,
         fingerprint = if (anonymous) "" else ownFingerprint,
         paletteIndex = if (anonymous) -1 else ownPalette,
         active = foreground,
         broadcasting = radarBroadcasting,
-        inviteProvider = {
-            container.radarExchange.noteInviteServed()
-            inviteBytes
-        }
+        inviteGate = inviteGate
     )
 
     val peers = session.peers.filter {
         if (it.fingerprint.isEmpty()) true
-        else it.fingerprint != ownFingerprint && it.fingerprint !in knownFingerprints
+        else it.fingerprint !in ownFingerprints && it.fingerprint !in knownFingerprints
     }
 
     var connectingTo by remember { mutableStateOf<RadarPeer?>(null) }
@@ -361,7 +382,10 @@ fun StadeRadarScreen(
                         progress = { progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(strings.radarScanning, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (progress > 0f) strings.radarScanning else strings.radarWaitingApproval,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             },
             confirmButton = {},
@@ -413,6 +437,27 @@ fun StadeRadarScreen(
             },
             dismissButton = {
                 TextButton(onClick = { candidate = null }) { Text(strings.notNowAction) }
+            }
+        )
+    }
+
+    inviteRequest?.let { asked ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(strings.radarShareTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(strings.radarShareBody)
+                    if (anonymous) Text(strings.radarShareAnonymousNote)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (inviteGate.approve(asked, inviteBytes)) container.radarExchange.noteInviteServed()
+                }) { Text(strings.radarShareAction) }
+            },
+            dismissButton = {
+                TextButton(onClick = { inviteGate.refuse(asked) }) { Text(strings.notNowAction) }
             }
         )
     }

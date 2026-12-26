@@ -764,7 +764,12 @@ object KoreanStrings : AppStrings() {
     override val radarUnsupportedTitle = "Radar를 사용할 수 없습니다"
     override val radarUnsupportedBody = "이 기기에는 저전력 블루투스(BLE) 기능이 없습니다."
     override fun radarConnectingTo(name: String) = "$name 님에게 연결하는 중…"
-    override val radarExchangeFailed = "해당 기기를 읽지 못했습니다. 더 가까이에서 다시 시도하세요."
+    override val radarExchangeFailed = "해당 기기에서 응답이 없습니다. 상대방에게 승인을 요청하거나 더 가까이에서 다시 시도하세요."
+    override val radarWaitingApproval = "상대방의 승인을 기다리는 중…"
+    override val radarShareTitle = "연락처 정보를 공유할까요?"
+    override val radarShareBody = "근처의 누군가가 회원님을 추가하려고 합니다. 상대방은 닉네임, Stade ID, 연결 주소를 받게 되며 10분 동안 새 연결이 허용됩니다."
+    override val radarShareAnonymousNote = "지금 Radar에서 숨겨진 상태입니다. 공유하면 상대방이 회원님을 알 수 있습니다."
+    override val radarShareAction = "공유"
     override val radarUnknownPeer = "Stade 사용자"
     override val radarConfirmTitle = "이 연락처를 추가할까요?"
     override fun radarConfirmBody(name: String) =

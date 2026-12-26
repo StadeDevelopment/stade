@@ -712,6 +712,11 @@ abstract class AppStrings {
     abstract val radarUnsupportedBody: String
     abstract fun radarConnectingTo(name: String): String
     abstract val radarExchangeFailed: String
+    abstract val radarWaitingApproval: String
+    abstract val radarShareTitle: String
+    abstract val radarShareBody: String
+    abstract val radarShareAnonymousNote: String
+    abstract val radarShareAction: String
     abstract val radarUnknownPeer: String
     abstract val radarConfirmTitle: String
     abstract fun radarConfirmBody(name: String): String

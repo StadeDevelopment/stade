@@ -764,7 +764,12 @@ object PersianStrings : AppStrings() {
     override val radarUnsupportedTitle = "Radar در دسترس نیست"
     override val radarUnsupportedBody = "این دستگاه رادیوی بلوتوث کم‌مصرف ندارد."
     override fun radarConnectingTo(name: String) = "در حال اتصال به $name…"
-    override val radarExchangeFailed = "آن دستگاه خوانده نشد. نزدیک‌تر شوید و دوباره تلاش کنید."
+    override val radarExchangeFailed = "آن دستگاه پاسخی نداد. از طرف مقابل بخواهید تأیید کند، یا نزدیک‌تر شوید و دوباره تلاش کنید."
+    override val radarWaitingApproval = "در انتظار تأیید طرف مقابل…"
+    override val radarShareTitle = "اطلاعات تماس شما به اشتراک گذاشته شود؟"
+    override val radarShareBody = "فردی در نزدیکی می‌خواهد شما را اضافه کند. نام مستعار، شناسهٔ Stade و نشانی‌های اتصال شما را دریافت می‌کند و تا ۱۰ دقیقه اتصال‌های جدید پذیرفته می‌شود."
+    override val radarShareAnonymousNote = "اکنون در Radar پنهان هستید. با اشتراک‌گذاری، هویت شما را می‌بیند."
+    override val radarShareAction = "اشتراک‌گذاری"
     override val radarUnknownPeer = "کاربر Stade"
     override val radarConfirmTitle = "این مخاطب اضافه شود؟"
     override fun radarConfirmBody(name: String) =

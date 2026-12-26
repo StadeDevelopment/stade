@@ -783,7 +783,12 @@ object EnglishStrings : AppStrings() {
     override val radarUnsupportedTitle = "Radar is not available"
     override val radarUnsupportedBody = "This device has no Bluetooth Low Energy radio."
     override fun radarConnectingTo(name: String) = "Connecting to $name…"
-    override val radarExchangeFailed = "Could not read that device. Move closer and try again."
+    override val radarExchangeFailed = "No answer from that device. Ask the other person to approve, or move closer and try again."
+    override val radarWaitingApproval = "Waiting for the other person to approve…"
+    override val radarShareTitle = "Share your contact details?"
+    override val radarShareBody = "Someone nearby wants to add you. They will receive your nickname, Stade ID and connection addresses, and new connections are accepted for 10 minutes."
+    override val radarShareAnonymousNote = "You are hidden on Radar right now. Sharing shows them who you are."
+    override val radarShareAction = "Share"
     override val radarUnknownPeer = "Stade user"
     override val radarConfirmTitle = "Add this contact?"
     override fun radarConfirmBody(name: String) =

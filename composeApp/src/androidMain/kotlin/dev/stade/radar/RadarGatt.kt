@@ -104,7 +104,7 @@ internal object RadarProtocol {
 internal class RadarGattServer(
     private val context: Context,
     private val manager: BluetoothManager,
-    private val inviteProvider: () -> ByteArray
+    private val inviteGate: RadarInviteGate
 ) {
     private val lock = Any()
     private val snapshots = HashMap<String, ByteArray>()
@@ -116,6 +116,7 @@ internal class RadarGattServer(
     private val callback = object : BluetoothGattServerCallback() {
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                inviteGate.disconnected(device.address)
                 synchronized(lock) {
                     snapshots.remove(device.address)
                     requests.remove(device.address)
@@ -132,12 +133,24 @@ internal class RadarGattServer(
             val srv = server ?: return
             when (characteristic.uuid) {
                 RadarProtocol.CHAR_INFO_UUID -> {
-                    val invite = runCatching { inviteProvider() }.getOrNull() ?: ByteArray(0)
-                    synchronized(lock) {
-                        snapshots[device.address] = invite
-                        requests.remove(device.address)
+                    val granted = synchronized(lock) { snapshots[device.address] }
+                    if (granted != null) {
+                        respond(srv, device, requestId, offset, inviteHeader(granted))
+                        return
                     }
-                    respond(srv, device, requestId, offset, byteArrayOf(RadarProtocol.VERSION) + RadarProtocol.u32(invite.size))
+                    inviteGate.request(device.address) { invite ->
+                        runCatching {
+                            if (invite == null || server !== srv) {
+                                srv.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null)
+                            } else {
+                                synchronized(lock) {
+                                    snapshots[device.address] = invite
+                                    requests.remove(device.address)
+                                }
+                                respond(srv, device, requestId, offset, inviteHeader(invite))
+                            }
+                        }
+                    }
                 }
                 RadarProtocol.CHAR_DATA_UUID -> {
                     var invite: ByteArray? = null
@@ -187,6 +200,9 @@ internal class RadarGattServer(
             }
         }
     }
+
+    private fun inviteHeader(invite: ByteArray): ByteArray =
+        byteArrayOf(RadarProtocol.VERSION) + RadarProtocol.u32(invite.size)
 
     private fun respond(
         srv: BluetoothGattServer,
@@ -238,6 +254,7 @@ internal class RadarGattServer(
     }
 
     fun stop() {
+        inviteGate.close()
         val srv = server ?: return
         server = null
         synchronized(lock) {

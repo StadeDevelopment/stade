@@ -781,7 +781,12 @@ object TurkishStrings : AppStrings() {
     override val radarUnsupportedTitle = "Radar kullanılamıyor"
     override val radarUnsupportedBody = "Bu cihazda Bluetooth Low Energy radyosu yok."
     override fun radarConnectingTo(name: String) = "$name kişisine bağlanılıyor…"
-    override val radarExchangeFailed = "Cihaz okunamadı. Yaklaşıp tekrar dene."
+    override val radarExchangeFailed = "Cihazdan yanıt gelmedi. Karşıdaki kişiden onay vermesini iste ya da yaklaşıp tekrar dene."
+    override val radarWaitingApproval = "Karşıdaki kişinin onayı bekleniyor…"
+    override val radarShareTitle = "İletişim bilgilerin paylaşılsın mı?"
+    override val radarShareBody = "Yakındaki biri seni eklemek istiyor. Takma adını, Stade ID'ni ve bağlantı adreslerini alır; 10 dakika boyunca yeni bağlantılar kabul edilir."
+    override val radarShareAnonymousNote = "Şu anda Radar'da gizlisin. Paylaşırsan kim olduğunu görür."
+    override val radarShareAction = "Paylaş"
     override val radarUnknownPeer = "Stade kullanıcısı"
     override val radarConfirmTitle = "Bu kişi eklensin mi?"
     override fun radarConfirmBody(name: String) =

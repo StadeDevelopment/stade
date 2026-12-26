@@ -27,8 +27,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import dev.stade.backgroundFailures
@@ -49,7 +47,7 @@ private const val BROADCAST_RESTART_DELAY_MS = 600L
 @SuppressLint("MissingPermission")
 internal class AndroidRadarSession(
     private val context: Context,
-    private val inviteProvider: () -> ByteArray
+    private val inviteGate: RadarInviteGate
 ) : RadarSession {
 
     private val statusState = mutableStateOf(RadarStatus.PermissionRequired)
@@ -139,9 +137,12 @@ internal class AndroidRadarSession(
         broadcasting = broadcast
         if (!attached || statusState.value != RadarStatus.Scanning) return
         restartJob?.cancel()
-        stopBroadcast()
         advertiseBlocked = false
-        if (!broadcasting) return
+        if (!broadcasting) {
+            stopBroadcast()
+            return
+        }
+        stopAdvertising()
         restartJob = scope.launch {
             delay(BROADCAST_RESTART_DELAY_MS)
             if (attached && broadcasting && statusState.value == RadarStatus.Scanning) startBroadcast()
@@ -235,7 +236,7 @@ internal class AndroidRadarSession(
         if (gattServer == null) {
             val m = manager
             if (m != null) {
-                val srv = RadarGattServer(context, m, inviteProvider)
+                val srv = RadarGattServer(context, m, inviteGate)
                 gattServer = if (srv.start()) srv else null
             }
         }
@@ -270,13 +271,17 @@ internal class AndroidRadarSession(
     }
 
     private fun stopBroadcast() {
+        stopAdvertising()
+        gattServer?.stop()
+        gattServer = null
+    }
+
+    private fun stopAdvertising() {
         if (advertiseRequested) {
             runCatching { adapter?.bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback) }
             advertiseRequested = false
         }
         discoverableState.value = false
-        gattServer?.stop()
-        gattServer = null
     }
 
     private fun resumeBroadcast() {
@@ -370,12 +375,11 @@ actual fun rememberRadarSession(
     paletteIndex: Int,
     active: Boolean,
     broadcasting: Boolean,
-    inviteProvider: () -> ByteArray
+    inviteGate: RadarInviteGate
 ): RadarSession {
     val context = LocalContext.current
-    val currentProvider by rememberUpdatedState(inviteProvider)
-    val session = remember(context) {
-        AndroidRadarSession(context.applicationContext) { currentProvider() }
+    val session = remember(context, inviteGate) {
+        AndroidRadarSession(context.applicationContext, inviteGate)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(

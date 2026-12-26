@@ -20,5 +20,5 @@ actual fun rememberRadarSession(
     paletteIndex: Int,
     active: Boolean,
     broadcasting: Boolean,
-    inviteProvider: () -> ByteArray
+    inviteGate: RadarInviteGate
 ): RadarSession = remember { UnsupportedRadarSession }
