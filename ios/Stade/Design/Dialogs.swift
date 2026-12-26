@@ -63,7 +63,7 @@ struct DialogCard<Content: View>: View {
 
 struct MessageDialog<Content: View, Actions: View>: View {
     @Environment(\.stadePalette) private var palette
-    var symbol: String?
+    var icon: StadeIcon?
     var isDestructive = false
     let title: String
     @ViewBuilder var content: Content
@@ -71,16 +71,15 @@ struct MessageDialog<Content: View, Actions: View>: View {
 
     var body: some View {
         DialogCard {
-            if let symbol {
-                Image(systemName: symbol)
-                    .icon(24)
+            if let icon {
+                Icon(icon, size: 24)
                     .foregroundStyle(isDestructive ? palette.error.color : palette.onSurfaceVariant.color)
                     .accessibilityHidden(true)
             }
             Text(title)
                 .typography(.headlineSmall)
-                .multilineTextAlignment(symbol == nil ? .leading : .center)
-                .frame(maxWidth: .infinity, alignment: symbol == nil ? .leading : .center)
+                .multilineTextAlignment(icon == nil ? .leading : .center)
+                .frame(maxWidth: .infinity, alignment: icon == nil ? .leading : .center)
                 .accessibilityAddTraits(.isHeader)
             content
                 .typography(.bodyMedium)
@@ -103,11 +102,11 @@ extension View {
     }
 
     func confirmation(
-        _ title: String, message: String, symbol: String, isPresented: Binding<Bool>,
+        _ title: String, message: String, icon: StadeIcon, isPresented: Binding<Bool>,
         confirm: String, cancel: String, action: @escaping () -> Void
     ) -> some View {
         dialog(isPresented: isPresented) {
-            MessageDialog(symbol: symbol, isDestructive: true, title: title) { Text(message) } actions: {
+            MessageDialog(icon: icon, isDestructive: true, title: title) { Text(message) } actions: {
                 Button(cancel) { isPresented.wrappedValue = false }.buttonStyle(.action(.text)).accessibilityIdentifier("dialogCancel")
                 Button(confirm) {
                     isPresented.wrappedValue = false
@@ -121,7 +120,7 @@ extension View {
 
     func information(_ title: String, message: String, isPresented: Binding<Bool>, close: String) -> some View {
         dialog(isPresented: isPresented) {
-            MessageDialog(symbol: "info.circle", title: title) { Text(message) } actions: {
+            MessageDialog(icon: .info, title: title) { Text(message) } actions: {
                 Button(close) { isPresented.wrappedValue = false }.buttonStyle(.action(.text)).accessibilityIdentifier("dialogClose")
             }
         }

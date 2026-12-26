@@ -74,7 +74,7 @@ private struct ModalCard<Content: View>: View {
     var body: some View {
         content
             .overlay(alignment: .topTrailing) {
-                Button(action: close) { Image(systemName: "xmark").icon(24).frame(width: 48, height: 48).contentShape(Rectangle()) }
+                Button(action: close) { Icon(.close, size: 24).frame(width: 48, height: 48).contentShape(Rectangle()) }
                     .buttonStyle(StadePressStyle())
                     .foregroundStyle(palette.onSurfaceVariant.color)
                     .padding(8)
@@ -119,11 +119,11 @@ private struct ContactPanel: View {
                                 model.show(.chat(chat.id))
                                 model.open(.profile(chat.id))
                             } label: {
-                                Label(model.strings(.viewProfile), systemImage: "person.fill")
+                                Label { Text(model.strings(.viewProfile)) } icon: { Icon(.person, size: 18) }
                             }
                             Divider()
                             Button(role: .destructive) { deleting = chat } label: {
-                                Label(model.strings(.deleteContact), systemImage: "trash.fill")
+                                Label { Text(model.strings(.deleteContact)) } icon: { Icon(.delete, size: 18) }
                             }
                         }
                     }
@@ -146,14 +146,14 @@ private struct ContactPanel: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").icon(20).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+            Icon(.search, size: 20).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
             TextField(model.strings(.search), text: $query)
                 .typography(.bodyMedium)
                 .autocorrectionDisabled()
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("searchField")
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark").icon(18).frame(width: 44, height: 44) }
+                Button { query = "" } label: { Icon(.close, size: 18).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(StadePressStyle())
                     .accessibilityLabel(model.strings(.closeSearch))
             }
@@ -166,13 +166,13 @@ private struct ContactPanel: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: "person.badge.plus").icon(52, weight: .regular).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+            Icon(.personAdd, size: 52).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
             Text(model.strings(.noChatsTitle)).typography(.titleMedium).accessibilityIdentifier("noContacts")
             Text(model.strings(.noChatsBody)).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
             Button {
                 model.path = []
                 model.tab = .add
-            } label: { Label(model.strings(.addContact), systemImage: "person.fill.badge.plus") }
+            } label: { Label { Text(model.strings(.addContact)) } icon: { Icon(.personAdd, size: 18) } }
                 .buttonStyle(.action(.tonal))
                 .padding(.top, 4)
                 .accessibilityIdentifier("addFirstContact")

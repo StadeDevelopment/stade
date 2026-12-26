@@ -15,24 +15,43 @@ enum AvatarTone {
 }
 
 struct Avatar: View {
+    @State private var photo: UIImage?
     let name: String
     let key: Data
     let size: CGFloat
+    var picture: Data?
+    var icon: StadeIcon?
+    var tone: Int?
 
     var body: some View {
-        let pair = AvatarTone.pairs[AvatarTone.index(name: name, key: key)]
+        let pair = AvatarTone.pairs[tone.map { abs($0 % AvatarTone.pairs.count) } ?? AvatarTone.index(name: name, key: key)]
         Circle()
             .fill(LinearGradient(
                 colors: [TonePair(pair.0, pair.0).color, TonePair(pair.1, pair.1).color],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
-            .overlay {
-                Text(name.first { $0.isLetter || $0.isNumber }.map { $0.uppercased() } ?? "?")
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            .overlay { if let photo { Image(uiImage: photo).resizable().scaledToFill() } else { mark } }
+            .clipShape(Circle())
             .frame(width: size, height: size)
+            .task(id: picture) { await decode() }
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var mark: some View {
+        if let icon {
+            Icon(icon, size: size * 0.55).foregroundStyle(.white)
+        } else {
+            Text(name.first { $0.isLetter || $0.isNumber }.map { $0.uppercased() } ?? "?")
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+    }
+
+    private func decode() async {
+        guard let picture else { return photo = nil }
+        let edge = Int(size * 3)
+        let decoded = await Task.detached { MessageImage.decoded(picture, maximumEdge: edge).map { UIImage(cgImage: $0) } }.value
+        if !Task.isCancelled { photo = decoded }
     }
 }
 
@@ -73,6 +92,6 @@ struct VerifiedMark: View {
     let size: CGFloat
 
     var body: some View {
-        Image(systemName: "checkmark.seal.fill").icon(size).foregroundStyle(palette.primary.color).accessibilityHidden(true)
+        Icon(.verified, size: size).foregroundStyle(palette.primary.color).accessibilityHidden(true)
     }
 }

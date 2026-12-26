@@ -73,7 +73,7 @@ struct ResetButton: View {
             .buttonStyle(.action(.text))
             .accessibilityIdentifier("reset")
             .confirmation(
-                model.strings(.resetTitle), message: model.strings(.resetBody), symbol: "exclamationmark.triangle",
+                model.strings(.resetTitle), message: model.strings(.resetBody), icon: .reportProblem,
                 isPresented: $confirms, confirm: model.strings(.resetAndWipe), cancel: model.strings(.cancel)
             ) { Task { await model.wipe() } }
     }
@@ -99,6 +99,7 @@ struct PhoneLayout: View {
                 switch model.tab {
                 case .chats: ContactsScreen()
                 case .add: AddContactScreen()
+                case .radar: EmptyView()
                 }
                 VStack {
                     Spacer()
@@ -122,7 +123,7 @@ struct RouteScreen: View {
 
     var body: some View {
         switch route {
-        case .chat(let id): ConversationScreen(contactID: id, isPanel: isPanel)
+        case .chat(let id, let message): ConversationScreen(contactID: id, isPanel: isPanel, target: message)
         case .profile(let id): ContactScreen(contactID: id)
         case .settings: SettingsScreen()
         case .theme: ThemeScreen()
@@ -134,6 +135,7 @@ struct RouteScreen: View {
         case .biometrics: BiometricScreen()
         case .about: AboutScreen()
         case .licenses: LicensesScreen()
+        case .group, .stadium, .groupMembers, .stadiumInfo, .manageStadium, .createGroup, .createStadium, .joinStadium, .radar: EmptyView()
         }
     }
 }

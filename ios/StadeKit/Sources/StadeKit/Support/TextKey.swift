@@ -18,7 +18,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case autoLockSeconds
     case autoLockSubtitle
     case back
-    case backspace
     case backupAction
     case backupBody
     case backupContents
@@ -70,7 +69,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case connectUnreachable
     case connectVersion
     case connected
-    case contactInfo
     case contactName
     case conversationEmpty
     case copyInvite
@@ -197,7 +195,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case resetAndWipe
     case resetBody
     case resetTitle
-    case restoreAction
     case restoreBody
     case restoreNote
     case restoreTitle
@@ -280,4 +277,8 @@ public enum TextKey: String, CaseIterable, Sendable {
     case yesterday
     case you
     case youReacted
+    case tabRadar
+    case createGroup
+    case createStadium
+    case joinStadium
 }

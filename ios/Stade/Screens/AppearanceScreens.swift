@@ -29,8 +29,7 @@ struct ThemeScreen: View {
                     .overlay { shape.strokeBorder(isSelected ? palette.primary.color : palette.outlineVariant.color, lineWidth: isSelected ? 2 : 1) }
                     .overlay(alignment: .topTrailing) {
                         if isSelected {
-                            Image(systemName: "checkmark")
-                                .icon(13, weight: .bold)
+                            Icon(.check, size: 13)
                                 .foregroundStyle(palette.onPrimary.color)
                                 .frame(width: 20, height: 20)
                                 .background(palette.primary.color, in: Circle())
@@ -102,7 +101,7 @@ struct LanguageScreen: View {
                     title: language.displayName, position: .at(index, of: StadeLanguage.allCases.count), identifier: "language." + language.rawValue
                 ) { model.language = language } trailing: {
                     if model.language == language {
-                        Image(systemName: "checkmark").icon(20, weight: .semibold).foregroundStyle(palette.primary.color).accessibilityHidden(true)
+                        Icon(.check, size: 20).foregroundStyle(palette.primary.color).accessibilityHidden(true)
                     }
                 }
                 .accessibilityAddTraits(model.language == language ? .isSelected : [])

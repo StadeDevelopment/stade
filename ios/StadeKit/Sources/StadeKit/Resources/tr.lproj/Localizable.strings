@@ -20,7 +20,6 @@
 "autoLockSeconds" = "%d saniye";
 "autoLockSubtitle" = "Arka plana geçildikten sonra: %@";
 "back" = "Geri";
-"backspace" = "Sil";
 "backupAction" = "Dışa aktar";
 "backupBody" = "Yedek dosyası için bir parola seç. Bu parola PIN'inden ayrıdır ve o olmadan dosyayı kimse açamaz, sen bile.";
 "backupContents" = "Yedekte kimliğin, kişilerin ve mesajların bulunur. Süreli mesajlar ve tehlike PIN'i eklenmez. Yalnızca iPhone için Stade'de açılır.";
@@ -72,12 +71,13 @@
 "connectUnreachable" = "Bu adresten yanıt yok. İki cihazın da aynı Wi-Fi'da ve orada Stade'in açık olduğunu kontrol et.";
 "connectVersion" = "İki Stade sürümü birbiriyle konuşamıyor";
 "connected" = "Bağlı";
-"contactInfo" = "Kişi bilgisi";
 "contactName" = "Bu kişi için isim";
 "conversationEmpty" = "Henüz mesaj yok";
-"copyInvite" = "Davet kodunu kopyala (%d karakter)";
+"copyInvite" = "Davet kodunu kopyala (%@ karakter)";
 "copyMessage" = "Mesajı kopyala";
 "createAction" = "Yeni";
+"createGroup" = "Grup Oluştur";
+"createStadium" = "Stadium Oluştur";
 "currentPinSubtitle" = "Devam etmek için mevcut şifreni gir.";
 "currentPinTitle" = "Mevcut şifreyi gir";
 "currentPinWrong" = "Mevcut şifre hatalı";
@@ -109,9 +109,9 @@
 "inviteBadFile" = "Bu geçerli bir Stade davet dosyası değil";
 "inviteBadSignature" = "Davetin imzası geçersiz. Kod değiştirilmiş veya bozulmuş olabilir.";
 "inviteBadVersion" = "Bu davet desteklenmeyen bir Stade sürümüyle yapılmış";
-"inviteCharacters" = "%d karakter (sağlam bir davet ~10500 karakter olmalı)";
+"inviteCharacters" = "%@ karakter (sağlam bir davet ~10500 karakter olmalı)";
 "inviteCodeTitle" = "Davet kodu";
-"inviteCopied" = "Davet kodu kopyalandı (%d karakter) — karşı tarafa gönder";
+"inviteCopied" = "Davet kodu kopyalandı (%@ karakter) — karşı tarafa gönder";
 "inviteDamaged" = "Davet kodu bozuk";
 "inviteDifferentKeys" = "Bu davetin anahtarları kayıtlı kişininkilerden farklı, bu yüzden reddedildi";
 "inviteImportHint" = "Sana paylaşılan bir davet dosyasını da (örneğin bir mesajlaşma uygulamasından) açarak bu alanı otomatik doldurabilirsin";
@@ -129,6 +129,7 @@
 "inviteWindowClosedNow" = "Davetin kapatıldı. Mevcut kişilerin etkilenmez.";
 "inviteWindowOpen" = "Davetin açık: %1$d sa %2$d dk kaldı. Bu süre içinde kodun veya adresin olan herkes seni ekleyebilir.";
 "inviteWindowOpenFailed" = "Davetin açılamadı. Hiçbir şey kopyalanmadı veya paylaşılmadı. Tekrar dene.";
+"joinStadium" = "Stadium'a Katıl";
 "languageSection" = "Dil";
 "loading" = "Yükleniyor";
 "localHint" = "Stade açıkken aynı Wi-Fi'daki cihazlar bu adrese bağlanabilir. Ağdaki diğer cihazlar burada dinleyen bir uygulama olduğunu görebilir. Bağlantı şifrelidir ve yalnızca eklediğin veya davet ettiğin kişiler içeri alınır.";
@@ -199,7 +200,6 @@
 "resetAndWipe" = "Sıfırla ve sil";
 "resetBody" = "Şifre cihazından kurtarılamaz. Devam edersen tüm yerel veriler kalıcı olarak silinir ve uygulama sıfırlanır.";
 "resetTitle" = "Şifreyi sıfırla";
-"restoreAction" = "Geri yükle";
 "restoreBody" = "Yedeği dışa aktarırken belirlediğin parolayı gir. Ardından bu iPhone için yeni bir PIN belirle.";
 "restoreNote" = "Aynı hesabı eski iPhone'da kullanmaya devam etme. Kişilerin sana bağlandığında veya davetleri açıkken burada yazışabilirsiniz.";
 "restoreTitle" = "Yedekten geri yükle";
@@ -234,6 +234,7 @@
 "storageFailedBody" = "Stade özel klasörünü açamadı. iPhone'u yeniden başlatıp tekrar dene.";
 "storageFailedTitle" = "Depolama kullanılamıyor";
 "tabChats" = "Sohbetler";
+"tabRadar" = "Radar";
 "themeDark" = "Koyu";
 "themeLight" = "Açık";
 "themeSubtitle" = "Stade'in görünümünü seç. Sistem ne yaparsa yapsın, açık ve koyu senin kararın.";

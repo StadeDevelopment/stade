@@ -63,7 +63,7 @@ struct Keypad: View {
                 corner
                 digit("0")
                 Button { if !pin.isEmpty { pin.removeLast() } } label: {
-                    key(palette.surfaceContainerHigh.color) { Image(systemName: "delete.left.fill").icon(24) }
+                    key(palette.surfaceContainerHigh.color) { Icon(.backspace, size: 24) }
                 }
                 .buttonStyle(StadePressStyle())
                 .disabled(isDisabled)
@@ -78,7 +78,7 @@ struct Keypad: View {
     @ViewBuilder private var corner: some View {
         if offersSubmit, !isDisabled, PinPolicy.accepts(pin) {
             Button(action: onSubmit) {
-                key(palette.primary.color) { Image(systemName: "checkmark").icon(24, weight: .semibold).foregroundStyle(palette.onPrimary.color) }
+                key(palette.primary.color) { Icon(.check, size: 24).foregroundStyle(palette.onPrimary.color) }
             }
             .buttonStyle(StadePressStyle())
             .accessibilityLabel(model.strings(.confirm))

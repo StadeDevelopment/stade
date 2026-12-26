@@ -40,7 +40,7 @@ struct ContactsScreen: View {
                 IdentityHeader()
                 Spacer(minLength: 8)
                 if !model.snapshot.chats.isEmpty {
-                    PillButton(symbol: "magnifyingglass", label: model.strings(.search), identifier: "search") {
+                    PillButton(icon: .search, label: model.strings(.search), identifier: "search") {
                         withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2)) { searching = true }
                         searchFocused = true
                     }
@@ -65,7 +65,7 @@ struct ContactsScreen: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("searchField")
             Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.2)) { closeSearch() } } label: {
-                Image(systemName: "xmark").icon(20).frame(width: 44, height: 44).contentShape(Rectangle())
+                Icon(.close, size: 20).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(StadePressStyle())
             .accessibilityLabel(model.strings(.closeSearch))
@@ -198,7 +198,7 @@ private struct ContactActions: ViewModifier {
             }
             .onChange(of: deleting) { _, chat in confirms = chat != nil }
             .confirmation(
-                model.strings(.deleteContactTitle, deleting?.nickname ?? ""), message: model.strings(.deleteContactBody), symbol: "trash.fill",
+                model.strings(.deleteContactTitle, deleting?.nickname ?? ""), message: model.strings(.deleteContactBody), icon: .delete,
                 isPresented: $confirms, confirm: model.strings(.delete), cancel: model.strings(.cancel)
             ) {
                 guard let chat = deleting else { return }
@@ -215,7 +215,7 @@ private struct ContactActions: ViewModifier {
                 Button {
                     selected = nil
                     model.open(.profile(chat.id))
-                } label: { Label(model.strings(.viewProfile), systemImage: "person.fill") }
+                } label: { Label { Text(model.strings(.viewProfile)) } icon: { Icon(.person, size: 18) } }
                     .buttonStyle(.action(.tonal, fills: true))
                     .accessibilityIdentifier("viewProfile")
                 Button {
@@ -224,7 +224,7 @@ private struct ContactActions: ViewModifier {
                         try? await Task.sleep(for: .seconds(0.35))
                         deleting = chat
                     }
-                } label: { Label(model.strings(.deleteContact), systemImage: "trash.fill") }
+                } label: { Label { Text(model.strings(.deleteContact)) } icon: { Icon(.delete, size: 18) } }
                     .buttonStyle(.action(.destructiveOutline, fills: true))
                     .accessibilityIdentifier("deleteChat")
             }
