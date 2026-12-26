@@ -81,7 +81,7 @@ struct PendingPicturesStrip: View {
                                 if let shown = UIImage(data: picture.data) {
                                     Image(uiImage: shown).resizable().scaledToFill()
                                 } else {
-                                    Image(systemName: "photo.badge.exclamationmark")
+                                    Icon(.brokenImage, size: 20)
                                 }
                             }
                             .frame(width: 72, height: 72)
@@ -91,8 +91,7 @@ struct PendingPicturesStrip: View {
                         .buttonStyle(StadePressStyle())
                         .accessibilityLabel(strings(.cropToolAction))
                         Button { onRemove(index) } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 10, weight: .bold))
+                            Icon(.close, size: 10)
                                 .foregroundStyle(palette.onErrorContainer.color)
                                 .frame(width: 20, height: 20)
                                 .background(palette.errorContainer.color, in: Circle())

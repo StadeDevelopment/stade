@@ -22,7 +22,7 @@ struct AnimatedPictureView: View {
             if let shown {
                 Image(decorative: shown, scale: 1).resizable().scaledToFit()
             } else if isLoaded {
-                Image(systemName: "photo.badge.exclamationmark").icon(28)
+                Icon(.brokenImage, size: 28)
             } else {
                 Color.clear
             }
@@ -66,7 +66,7 @@ struct StickerMessageContent: View {
             if let contents {
                 AnimatedPictureView(contents: contents)
             } else if isLoaded {
-                Image(systemName: "photo.badge.exclamationmark").font(.system(size: 24))
+                Icon(.brokenImage, size: 24)
             } else {
                 Color.clear
             }
@@ -75,8 +75,7 @@ struct StickerMessageContent: View {
         .frame(width: 120, height: 120)
         .overlay(alignment: .bottomTrailing) {
             if message.vanishes {
-                Image(systemName: "clock")
-                    .font(.system(size: 11))
+                Icon(.schedule, size: 11)
                     .foregroundStyle(palette.onSurfaceVariant.color)
                     .frame(width: 20, height: 20)
                     .background(palette.surfaceContainerHighest.color, in: Circle())

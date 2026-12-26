@@ -51,11 +51,11 @@ struct ChatSearchBar: View {
             Menu {
                 Picker(strings(.searchFilterAction), selection: $state.filter) {
                     ForEach(SearchFilter.allCases, id: \.self) { filter in
-                        Label(strings(Self.title(filter)), systemImage: Self.symbol(filter)).tag(filter)
+                        Label { Text(strings(Self.title(filter))) } icon: { Icon(Self.icon(filter), size: 20) }.tag(filter)
                     }
                 }
             } label: {
-                Image(systemName: Self.symbol(state.filter)).font(.system(size: 18)).frame(width: 44, height: 44)
+                Icon(Self.icon(state.filter), size: 22).frame(width: 44, height: 44)
                     .foregroundStyle(state.filter == .all ? palette.onSurfaceVariant.color : palette.primary.color)
             }
             .accessibilityLabel(strings(.searchFilterAction))
@@ -82,8 +82,8 @@ struct ChatSearchBar: View {
                 .fixedSize()
                 .accessibilityIdentifier("searchCount")
                 Group {
-                    ChatIconButton(symbol: "chevron.up", title: strings(.searchInChatPrevious)) { state.step(forward: false) }
-                    ChatIconButton(symbol: "chevron.down", title: strings(.searchInChatNext)) { state.step(forward: true) }
+                    ChatIconButton(icon: .keyboardArrowUp, title: strings(.searchInChatPrevious)) { state.step(forward: false) }
+                    ChatIconButton(icon: .keyboardArrowDown, title: strings(.searchInChatNext)) { state.step(forward: true) }
                 }
                 .disabled(state.hits.isEmpty)
             }
@@ -106,12 +106,12 @@ struct ChatSearchBar: View {
         }
     }
 
-    private static func symbol(_ filter: SearchFilter) -> String {
+    private static func icon(_ filter: SearchFilter) -> StadeIcon {
         switch filter {
-        case .all: "line.3.horizontal.decrease"
-        case .media: "photo"
-        case .voice: "mic"
-        case .stickers: "face.smiling"
+        case .all: .filterList
+        case .media: .image
+        case .voice: .mic
+        case .stickers: .emojiEmotions
         }
     }
 }

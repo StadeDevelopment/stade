@@ -46,7 +46,7 @@ struct MoneroPaymentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(strings(.moneroPaymentLabel), systemImage: "creditcard").typography(.titleSmall)
+            Label { Text(strings(.moneroPaymentLabel)) } icon: { Icon(.payments, size: 20) }.typography(.titleSmall)
             if let amount = payment.amount { Text(strings(.moneroAmountLabel, amount)).typography(.bodySmall) }
             Text(payment.address.prefix(18) + "…" + payment.address.suffix(6)).typography(.labelMedium).opacity(0.7)
                 .accessibilityLabel(payment.address)

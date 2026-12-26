@@ -59,17 +59,17 @@ struct PictureEditor: View {
 
     private var toolbar: some View {
         HStack {
-            ChatIconButton(symbol: "xmark", title: strings(.cancel), action: onCancel).disabled(isSaving)
+            ChatIconButton(icon: .close, title: strings(.cancel), action: onCancel).disabled(isSaving)
             Spacer()
             if !isCircular {
-                ChatIconButton(symbol: "crop", title: strings(.cropToolAction)) { mode = .crop }.opacity(mode == .crop ? 1 : 0.5)
-                ChatIconButton(symbol: "pencil", title: strings(.drawToolAction)) { mode = .draw }.opacity(mode == .draw ? 1 : 0.5)
+                ChatIconButton(icon: StadeIcon(symbol: "crop"), title: strings(.cropToolAction)) { mode = .crop }.opacity(mode == .crop ? 1 : 0.5)
+                ChatIconButton(icon: .edit, title: strings(.drawToolAction)) { mode = .draw }.opacity(mode == .draw ? 1 : 0.5)
                 Spacer()
             }
             if isSaving {
                 ProgressView().tint(.white).frame(width: 44, height: 44)
             } else {
-                ChatIconButton(symbol: "checkmark", title: strings(.saveEditsAction), action: save).accessibilityIdentifier("savePicture")
+                ChatIconButton(icon: .check, title: strings(.saveEditsAction), action: save).accessibilityIdentifier("savePicture")
             }
         }
         .padding(6)
@@ -88,7 +88,7 @@ struct PictureEditor: View {
                 .accessibilityLabel(String(format: "#%06X", swatch))
                 .accessibilityAddTraits(swatch == color ? .isSelected : [])
             }
-            ChatIconButton(symbol: "arrow.uturn.backward", title: strings(.undoAction)) { _ = strokes.popLast() }.disabled(strokes.isEmpty)
+            ChatIconButton(icon: StadeIcon(symbol: "arrow.uturn.backward"), title: strings(.undoAction)) { _ = strokes.popLast() }.disabled(strokes.isEmpty)
         }
         .padding(12)
     }

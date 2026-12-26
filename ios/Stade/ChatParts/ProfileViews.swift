@@ -25,23 +25,6 @@ extension ProfileStatus {
     }
 }
 
-struct ProfilePicture: View {
-    @State private var shown: CGImage?
-    let name: String
-    let key: Data
-    let picture: Data?
-    let size: CGFloat
-
-    var body: some View {
-        Avatar(name: name, key: key, size: size)
-            .overlay { if let shown { Image(decorative: shown, scale: 1).resizable().scaledToFill().clipShape(Circle()) } }
-            .task(id: picture) {
-                let picture = picture, edge = Int(size * 3)
-                shown = await Task.detached { picture.flatMap { MessageImage.decoded($0, maximumEdge: edge) } }.value
-            }
-    }
-}
-
 struct ProfileStatusPill: View {
     @Environment(\.stadePalette) private var palette
     @Environment(\.chatStrings) private var strings
@@ -124,7 +107,7 @@ struct MyProfilePanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(strings(.myProfileTitle)).typography(.titleMedium).frame(maxWidth: .infinity, alignment: .leading)
-                    ChatIconButton(symbol: "xmark", title: strings(.closeAction), action: onClose)
+                    ChatIconButton(icon: .close, title: strings(.closeAction), action: onClose)
                 }
                 HStack(spacing: 16) {
                     avatar
@@ -178,14 +161,14 @@ struct MyProfilePanel: View {
             }
         }
         .confirmation(
-            strings(.removeAvatarConfirmTitle), message: strings(.removeAvatarConfirmBody), symbol: "trash", isPresented: $confirmsRemoval,
+            strings(.removeAvatarConfirmTitle), message: strings(.removeAvatarConfirmBody), icon: .delete, isPresented: $confirmsRemoval,
             confirm: strings(.removeAvatarAction), cancel: strings(.cancel)
         ) { Task { await onAvatar(nil) } }
     }
 
     @ViewBuilder private var avatar: some View {
-        let label = ProfilePicture(name: nickname, key: signingKey, picture: preferences.avatar, size: 76).overlay(alignment: .bottomTrailing) {
-            Image(systemName: "camera.fill").font(.system(size: 12)).foregroundStyle(palette.onPrimary.color)
+        let label = Avatar(name: nickname, key: signingKey, size: 76, picture: preferences.avatar).overlay(alignment: .bottomTrailing) {
+            Icon(.photoCamera, size: 12).foregroundStyle(palette.onPrimary.color)
                 .frame(width: 26, height: 26).background(palette.primary.color, in: Circle())
         }
         Group {
@@ -193,8 +176,8 @@ struct MyProfilePanel: View {
                 Button { picksAvatar = true } label: { label }
             } else {
                 Menu {
-                    Button { picksAvatar = true } label: { Label(strings(.changeAvatarAction), systemImage: "camera") }
-                    Button(role: .destructive) { confirmsRemoval = true } label: { Label(strings(.removeAvatarAction), systemImage: "trash") }
+                    Button { picksAvatar = true } label: { Label { Text(strings(.changeAvatarAction)) } icon: { Icon(.photoCamera, size: 20) } }
+                    Button(role: .destructive) { confirmsRemoval = true } label: { Label { Text(strings(.removeAvatarAction)) } icon: { Icon(.delete, size: 20) } }
                 } label: { label }
             }
         }

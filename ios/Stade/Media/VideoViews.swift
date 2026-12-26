@@ -19,7 +19,7 @@ struct VideoMessageContent: View {
             } else {
                 Button { isExpanded = true } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "play.fill")
+                        Icon(.playArrow, size: 24)
                             .frame(width: 44, height: 44)
                             .background(.foreground.opacity(0.14), in: Circle())
                         VStack(alignment: .leading, spacing: 2) {
@@ -74,9 +74,9 @@ struct PendingVideoRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "video.fill").foregroundStyle(palette.primary.color)
+            Icon(.videocam, size: 22).foregroundStyle(palette.primary.color)
             Text(strings(.videoAttached)).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
-            ChatIconButton(symbol: "xmark", title: strings(.removeAttachment), action: onRemove)
+            ChatIconButton(icon: .close, title: strings(.removeAttachment), action: onRemove)
         }
         .foregroundStyle(palette.onSurfaceVariant.color)
         .padding(.leading, 12)

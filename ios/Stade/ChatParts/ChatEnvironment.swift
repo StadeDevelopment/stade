@@ -35,14 +35,14 @@ enum ChatClock {
 }
 
 struct ChatIconButton: View {
-    let symbol: String
+    let icon: StadeIcon
     let title: String
-    var size: CGFloat = 18
+    var size: CGFloat = 22
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size)).frame(width: 44, height: 44).contentShape(Rectangle())
+            Icon(icon, size: size).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(StadePressStyle())
         .accessibilityLabel(title)
