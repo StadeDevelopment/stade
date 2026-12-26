@@ -92,6 +92,8 @@ import kotlinx.serialization.json.Json
 private const val HANDSHAKE_STEP_MS = 45_000L
 private const val PING_INTERVAL_MS = 20_000L
 private const val WATCHDOG_TICK_MS = 10_000L
+private const val RECEIVE_ATTEMPTS = 4
+private const val RECEIVE_RETRY_MS = 200L
 private const val SILENCE_LIMIT_MS = 60_000L
 internal const val STALE_SESSION_MS = 40_000L
 
@@ -1002,11 +1004,15 @@ class SyncEngine(
 
         private suspend fun receiveRecord(record: SyncRecord) {
             liveness.authenticatedRecordReceived()
-            try {
-                handleRecord(record)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
+            repeat(RECEIVE_ATTEMPTS) { attempt ->
+                try {
+                    return handleRecord(record)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    if (retired) return
+                    if (attempt < RECEIVE_ATTEMPTS - 1) delay(RECEIVE_RETRY_MS shl attempt)
+                }
             }
         }
 

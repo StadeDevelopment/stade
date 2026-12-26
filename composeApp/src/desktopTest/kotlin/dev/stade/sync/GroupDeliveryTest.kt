@@ -257,4 +257,18 @@ class GroupDeliveryTest {
             assertTrue(member.groups.isMember(group.id, newcomer.identity.id))
         }
     }
+
+    @Test
+    fun `one failed read of a message is tried again on the same connection`() = runBlocking {
+        val author = lab.node("author")
+        val reader = lab.node("reader")
+        lab.befriend(reader, author)
+        val group = lab.group(author, reader)
+        settled(group.id, author, reader)
+        reader.driver.failAt("INSERT INTO GroupMessage")
+        assertTrue(author.groupChat.sendMessage(author.identity, group.id, "synthetic"))
+        assertTrue(lab.eventually { reader.driver.injected })
+        assertTrue(lab.eventually(5_000) { reader.texts(group.id) == listOf("synthetic") })
+        assertTrue(lab.eventually { author.outbox.pendingIds(reader.identity.id).isEmpty() })
+    }
 }
