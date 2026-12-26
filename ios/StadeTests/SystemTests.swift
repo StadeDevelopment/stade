@@ -193,8 +193,7 @@ struct SystemTests {
         let id = try #require(model.snapshot.chats.first?.id)
         let pending = AppModel.PendingInvitation.code(try code("Can", addresses: ["lan://192.168.1.9:47999"]))
         await model.session?.noteVersionMismatch(with: id, peerIsNewer: true)
-        await model.perform { _ in }
-        #expect(model.snapshot.versionMismatch != nil)
+        #expect(await soon { model.snapshot.versionMismatch != nil })
         for locale in AppLocale.allCases {
             model.language = locale
             func record(_ name: String, _ view: some View) async throws {

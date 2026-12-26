@@ -15,6 +15,15 @@ extension View {
             .environment(\.chatStrings, .cached(locale))
             .environment(\.locale, locale.locale)
             .environment(\.layoutDirection, locale.isRightToLeft ? .rightToLeft : .leftToRight)
+            .modifier(SentenceDirection(followsLayout: locale.isRightToLeft))
+    }
+}
+
+private struct SentenceDirection: ViewModifier {
+    let followsLayout: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.writingDirection(strategy: followsLayout ? .layoutBased : .default) } else { content }
     }
 }
 
