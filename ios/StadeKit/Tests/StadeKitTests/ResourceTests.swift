@@ -27,7 +27,7 @@ struct ResourceTests {
 
     @Test func licencesAreComplete() throws {
         let catalog = try StadeResources.licenses()
-        #expect(catalog.components.count == 100)
+        #expect(catalog.components.count == 102)
         #expect(catalog.components.prefix(2).map(\.name) == ["Stade", "Stade Core"])
         for component in catalog.components {
             #expect(!component.texts.isEmpty)
