@@ -76,10 +76,10 @@ class VanishManager(
     }
 
     fun adoptRemoteStartLocked(contactId: String, sessionId: String, startedAt: Long, durationMs: Long, now: Long) {
-        if (now >= startedAt + durationMs) return
-        if (durationMs > VanishDuration.ONE_DAY) return
+        if (durationMs !in 1..VanishDuration.ONE_DAY) return
+        if (startedAt <= now - durationMs) return
         if (sessionsForContact(contactId).any { it.sessionId == sessionId }) return
-        db.stadeDbQueries.insertVanishSession(sessionId, contactId, startedAt, durationMs)
+        db.stadeDbQueries.insertVanishSession(sessionId, contactId, minOf(startedAt, now), durationMs)
     }
 
     fun ensureSweepableSessionLocked(
@@ -89,15 +89,24 @@ class VanishManager(
         now: Long
     ): Boolean {
         if (now >= deadlineAtMs) return false
-        val duration = deadlineAtMs - now
-        if (duration > VanishDuration.ONE_DAY) return false
+        val duration = minOf(deadlineAtMs - now, VanishDuration.ONE_DAY)
         if (sessionsForContact(contactId).any { it.sessionId == sessionId }) return true
         db.stadeDbQueries.insertVanishSession(sessionId, contactId, now, duration)
         return true
     }
 
     private fun sweepExpiredLocked(contactId: String, now: Long) {
-        sessionsForContact(contactId).filter { now >= it.deadlineAtMs }.forEach { deleteSessionMessagesAndRow(it) }
+        sessionsForContact(contactId).forEach { session ->
+            when {
+                session.durationMs <= 0 || now >= session.deadlineAtMs -> deleteSessionMessagesAndRow(session)
+                session.deadlineAtMs - now > VanishDuration.ONE_DAY -> db.transaction {
+                    db.stadeDbQueries.deleteVanishSession(session.sessionId)
+                    db.stadeDbQueries.insertVanishSession(
+                        session.sessionId, contactId, now, minOf(session.durationMs, VanishDuration.ONE_DAY)
+                    )
+                }
+            }
+        }
     }
 
     suspend fun sweepIfExpired(contactId: String) {
