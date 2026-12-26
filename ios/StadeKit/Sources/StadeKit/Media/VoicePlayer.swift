@@ -5,16 +5,24 @@ import Foundation
 @Observable
 public final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
     public private(set) var playing: String?
+    public private(set) var isPaused = false
     public private(set) var progress = 0.0
 
     private var player: AVAudioPlayer?
     private var ticker: Task<Void, Never>?
     private var request = 0
 
+    public override init() { super.init() }
+
+    public func isPlaying(_ id: String) -> Bool { playing == id && !isPaused }
+
     public func toggle(_ note: VoiceNote, id: String) async throws {
-        let wasPlaying = playing == id
+        if playing == id, let player {
+            if isPaused { player.play() } else { player.pause() }
+            isPaused.toggle()
+            return
+        }
         stop()
-        guard !wasPlaying else { return }
         request += 1
         let current = request
         let audio = try await Task.detached(priority: .userInitiated) { WaveFile.encode(try note.samples()) }.value
@@ -44,6 +52,7 @@ public final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
         player = nil
         guard playing != nil else { return }
         playing = nil
+        isPaused = false
         progress = 0
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
