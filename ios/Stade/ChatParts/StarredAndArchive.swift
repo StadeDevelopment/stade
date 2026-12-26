@@ -67,8 +67,8 @@ struct StarredMessagesList: View {
         .background(selected.contains(entry.id) ? palette.primary.color.opacity(0.14) : .clear)
         .overlay(alignment: .bottom) { Divider().opacity(0.4) }
         .contentShape(Rectangle())
-        .onTapGesture { if selected.isEmpty { onOpen(entry) } else { selected.formSymmetricDifference([entry.id]) } }
         .onLongPressGesture { selected.formSymmetricDifference([entry.id]) }
+        .onTapGesture { if selected.isEmpty { onOpen(entry) } else { selected.formSymmetricDifference([entry.id]) } }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen(entry) }
