@@ -129,22 +129,45 @@ struct ConnectionNotice: View {
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
-        let isLocal = if case .ready = model.localNetwork { true } else { false }
+        if model.onionState != .online { notice }
+    }
+
+    private var notice: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.strings(isLocal ? .localTitle : .offlineTitle)).font(StadeFont.titleSmall)
-                Text(model.strings(isLocal ? .localNotice : .offlineNotice)).font(StadeFont.bodySmall)
+                Text(model.torStatus).font(StadeFont.titleSmall)
+                Text(model.strings(model.torHint)).font(StadeFont.bodySmall)
             }
             .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: isLocal ? "wifi" : "wifi.slash")
+            Image(systemName: "network.slash")
         }
         .foregroundStyle(palette.onSecondaryContainer.color)
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.secondaryContainer.color, in: RoundedRectangle(cornerRadius: StadeRadius.large))
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(isLocal ? "localNotice" : "offlineNotice")
+        .accessibilityIdentifier("torNotice")
+    }
+}
+
+extension AppModel {
+    var torStatus: String {
+        switch onionState {
+        case .off, .suspended: strings(.torOff)
+        case .starting(let percent): strings(.torStarting, percent.formatted(.percent.locale(language.locale)))
+        case .publishing: strings(.torPublishing)
+        case .online: strings(.torReady)
+        case .failed: strings(.torFailed)
+        }
+    }
+
+    var torHint: TextKey {
+        switch onionState {
+        case .failed(.clock): .torFailedClock
+        case .failed: .torFailedBody
+        default: .torStartingBody
+        }
     }
 }
 

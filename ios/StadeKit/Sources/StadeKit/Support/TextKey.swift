@@ -101,14 +101,13 @@ public enum TextKey: String, CaseIterable, Sendable {
     case inviteOpened
     case inviteOwn
     case inviteTooLong
+    case inviteTorAddress
     case inviteUpdated
     case inviteWindow
     case inviteWindowClosed
     case inviteWindowOpen
     case loading
     case localHint
-    case localNotice
-    case localTitle
     case localToggle
     case localToggleFailed
     case localToggleNoAddress
@@ -135,8 +134,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case nickname
     case noChatsBody
     case noChatsTitle
-    case offlineNotice
-    case offlineTitle
     case openSettings
     case openSourceLicenses
     case openSourceLicensesIntro
@@ -206,6 +203,14 @@ public enum TextKey: String, CaseIterable, Sendable {
     case themeLight
     case themeSystem
     case theyReacted
+    case torFailed
+    case torFailedBody
+    case torFailedClock
+    case torOff
+    case torPublishing
+    case torReady
+    case torStarting
+    case torStartingBody
     case tryAgain
     case unlock
     case unlockSubtitle

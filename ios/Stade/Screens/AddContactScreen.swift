@@ -39,7 +39,7 @@ struct AddContactScreen: View {
             }
             .navigationTitle(model.strings(.tabAdd))
         }
-        .task(id: model.localNetwork) { invitation = await model.makeInvitation() }
+        .task(id: model.ownAddresses) { invitation = await model.makeInvitation() }
         .onChange(of: model.pendingInvitation, initial: true) { takePending() }
         .fileImporter(isPresented: $importsFile, allowedContentTypes: [.stadeInvitation]) { result in
             if case .success(let url) = result { model.receive(url) }
@@ -79,13 +79,13 @@ struct AddContactScreen: View {
         .accessibilityIdentifier("shareInvite")
         VStack(alignment: .leading, spacing: 6) {
             if !invitation.isEmpty { Text(model.strings(.inviteLongNote, invitation.utf8.count)) }
-            Text(model.strings(model.localAddresses.isEmpty ? .inviteNoAddress : .inviteLocalAddress))
+            Text(model.strings(model.onionAddress != nil ? .inviteTorAddress : model.localAddresses.isEmpty ? .inviteNoAddress : .inviteLocalAddress))
                 .accessibilityIdentifier("inviteAddressNote")
         }
         .font(StadeFont.bodySmall)
         .quiet()
         .padding(12)
-        if case .ready = model.localNetwork {
+        if model.onionAddress != nil || !model.localAddresses.isEmpty {
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
                 let remaining = Int(Double(model.snapshot.settings.invitationsOpenUntil) / 1000 - timeline.date.timeIntervalSince1970)
                 ToggleRow(

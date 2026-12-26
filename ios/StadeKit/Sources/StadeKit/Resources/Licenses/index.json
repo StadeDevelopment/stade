@@ -1,5 +1,5 @@
 {
- "components": 97,
+ "components": 100,
  "entries": [
   {
    "attribution": "Copyright Stade Development",
@@ -448,6 +448,15 @@
    ]
   },
   {
+   "coordinate": "libevent@2.1.13-stable",
+   "license": "BSD-3-Clause",
+   "name": "libevent",
+   "source": "https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz",
+   "texts": [
+    "ff02effc9b331edcdac387d198691bfa3e575e7d244ad10cb826aa51ef085670"
+   ]
+  },
+  {
    "coordinate": "memchr@2.8.4",
    "license": "Unlicense OR MIT",
    "name": "memchr",
@@ -505,6 +514,15 @@
    "texts": [
     "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
     "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+   ]
+  },
+  {
+   "coordinate": "openssl@3.5.10",
+   "license": "Apache-2.0",
+   "name": "OpenSSL",
+   "source": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+   "texts": [
+    "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
    ]
   },
   {
@@ -828,6 +846,15 @@
    "texts": [
     "249fdb6694467dd615b259f7ddde07be3f8ae5a72cecebb0e24f6629af4215fe",
     "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+   ]
+  },
+  {
+   "coordinate": "tor@0.4.9.18",
+   "license": "BSD-3-Clause",
+   "name": "Tor",
+   "source": "https://dist.torproject.org/tor-0.4.9.18.tar.gz",
+   "texts": [
+    "5dc29ea302cc75db6db4a7c88d7b5d4638b4e0f5f1d2e6d21ce71f707470b766"
    ]
   },
   {

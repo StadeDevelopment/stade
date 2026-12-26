@@ -6,6 +6,8 @@ final class SessionStorage {
     let owner: LocalIdentity
 
     static let identityID = "owner"
+    static let onionID = "onion"
+    static let onionSeedLength = 32
     private static let settingsID = "settings"
     private static let processedRetention: Int64 = 30 * 24 * 60 * 60 * 1000
 

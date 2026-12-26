@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 ios = Path(__file__).resolve().parent.parent
-sdk = ios.parent.parent / "apple-shared" / "Vendor" / "StadeCoreSDK"
+shared = ios.parent.parent / "apple-shared-tor"
+sdk = shared / "Vendor" / "StadeCoreSDK"
 android = ios.parent / "composeApp/src/androidMain/composeResources/files/licenses"
 registry = sorted((Path.home() / ".cargo/registry/src").glob("*/"))
 target = ios / "StadeKit/Sources/StadeKit/Resources/Licenses"
@@ -55,6 +56,21 @@ for coordinate in sorted(crates - {entry["coordinate"] for entry in entries}):
         "license": expression,
         "texts": digests,
         "source": f"https://crates.io/crates/{name}/{version}",
+    })
+
+linked = {"tor": ("Tor", "BSD-3-Clause"), "openssl": ("OpenSSL", "Apache-2.0"), "libevent": ("libevent", "BSD-3-Clause")}
+for line in (shared / "Tor" / "SOURCES").read_text().splitlines():
+    name, version, source = line.split("|")[:3]
+    title, expression = linked[name]
+    contents = (shared / "Vendor" / "CTor" / "licenses" / f"{name}.txt").read_bytes()
+    digest = hashlib.sha256(contents).hexdigest()
+    texts[digest] = contents
+    entries.append({
+        "name": title,
+        "coordinate": f"{name}@{version}",
+        "license": expression,
+        "texts": [digest],
+        "source": source,
     })
 
 entries.sort(key=lambda entry: (entry["name"] not in ("Stade", "Stade Core"), entry["name"].lower(), entry["coordinate"]))

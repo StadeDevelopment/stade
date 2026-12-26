@@ -81,6 +81,8 @@ final class AppModel {
     private(set) var stage = Stage.loading
     private(set) var snapshot = SessionSnapshot()
     private(set) var localNetwork = LocalNetwork.off
+    private(set) var onionState = OnionState.off
+    private(set) var onionAddress: String?
     private(set) var revision = 0
     private(set) var busy = false
     private(set) var unlockMessage: UnlockMessage?
@@ -107,6 +109,7 @@ final class AppModel {
     @ObservationIgnored private let biometrics: any BiometricVault
     @ObservationIgnored private let deviceSecret: any DeviceSecretStore
     @ObservationIgnored private let network: any Transport
+    @ObservationIgnored private let onion: (any OnionNetwork)?
     @ObservationIgnored private let backups = BackupFiles()
     @ObservationIgnored private let directory: @Sendable () throws -> URL
     @ObservationIgnored private var session: StadeSession?
@@ -117,12 +120,15 @@ final class AppModel {
     @ObservationIgnored private var locking: Task<Void, Never>?
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var teardown: Task<Void, Never>?
+    @ObservationIgnored private var linking: Task<Void, Never>?
+    @ObservationIgnored private var onionChange: Task<Void, Never>?
 
     init(
         directory: @escaping @Sendable () throws -> URL = { try ProtectedDirectory.applicationSupport(named: "Stade").url },
         deviceSecret: (any DeviceSecretStore)? = nil,
         biometrics: (any BiometricVault)? = nil,
         network: any Transport = LocalTransport(),
+        onion: (any OnionNetwork)? = nil,
         defaults: UserDefaults = .standard,
         clock: LockClock = .system
     ) {
@@ -130,6 +136,7 @@ final class AppModel {
         self.deviceSecret = deviceSecret ?? KeychainDeviceSecretStore(namespace: Self.keychain)
         self.biometrics = biometrics ?? KeychainBiometricVault(namespace: Self.keychain, account: "data-key")
         self.network = network
+        self.onion = onion
         preferences = Preferences(defaults: defaults)
         language = preferences.language
         theme = preferences.theme
@@ -340,11 +347,17 @@ final class AppModel {
     func lockNow() { lock(suggestingBiometrics: false) }
 
     func enterBackground() {
-        if appLock.enterBackground() == .lock { lock(suggestingBiometrics: true) } else { stopLocalNetwork() }
+        if appLock.enterBackground() == .lock { lock(suggestingBiometrics: true) } else {
+            stopLocalNetwork()
+            suspendOnion()
+        }
     }
 
     func enterForeground() {
-        if appLock.enterForeground() == .lock { lock(suggestingBiometrics: true) } else { startLocalNetwork() }
+        if appLock.enterForeground() == .lock { lock(suggestingBiometrics: true) } else {
+            startLocalNetwork()
+            changeOnion { await $0.resume() }
+        }
     }
 
     func recordActivity() { appLock.recordActivity() }
@@ -387,8 +400,10 @@ final class AppModel {
         if case .ready(let addresses) = localNetwork { addresses } else { [] }
     }
 
+    var ownAddresses: [String] { localAddresses.map(\.text) + [onionAddress].compactMap { $0 } }
+
     func makeInvitation() async -> String {
-        let addresses = localAddresses.map(\.text)
+        let addresses = ownAddresses
         return await perform { try await $0.invitation(addresses: addresses) } ?? ""
     }
 
@@ -398,14 +413,15 @@ final class AppModel {
     }
 
     func connect(to address: String, contactID: String) async -> ConnectionOutcome {
-        guard let session, isUnlocked, case .ready(let own) = localNetwork else { return .failed }
+        guard let session, isUnlocked, case .ready = localNetwork else { return .failed }
+        let own = ownAddresses
         do {
             guard let expected = try await session.expectedPeer(contactID) else { return .failed }
             let connection = try await network.connect(to: address)
             let (connected, feed) = AsyncThrowingStream.makeStream(of: Void.self)
             Task {
                 do {
-                    try await session.serve(connection, outbound: true, expecting: expected, addresses: own.map(\.text)) { feed.yield() }
+                    try await session.serve(connection, outbound: true, expecting: expected, addresses: own) { feed.yield() }
                     feed.finish()
                 } catch {
                     feed.finish(throwing: error)
@@ -475,6 +491,7 @@ final class AppModel {
         appLock.lock()
         watcher?.cancel()
         stopLocalNetwork()
+        stopOnion(erasing: true)
         clearVisibleData()
         _ = biometrics.clear()
         let succeeded = await session.wipe()
@@ -501,6 +518,56 @@ final class AppModel {
         stage = .unlocked
         watchForIdle()
         startLocalNetwork()
+        await startOnion()
+    }
+
+    private func startOnion() async {
+        guard let session, let onion, isUnlocked, linking == nil else { return }
+        let address = try? await session.onionAddress().text
+        guard isUnlocked, linking == nil else { return }
+        onionAddress = address
+        let link = OnionLink(session: session, network: onion)
+        linking = Task { [weak self, onionChange] in
+            await onionChange?.value
+            guard !Task.isCancelled else { return }
+            await link.run { [weak self] state in await self?.show(state) }
+        }
+    }
+
+    private func show(_ state: OnionState) {
+        if linking != nil { onionState = state }
+    }
+
+    private func suspendOnion() {
+        changeOnion { [session] in
+            await $0.suspend()
+            await session?.disconnect()
+        }
+    }
+
+    private func stopOnion(erasing: Bool = false) {
+        let running = linking
+        linking = nil
+        running?.cancel()
+        onionState = .off
+        onionAddress = nil
+        guard running != nil || erasing else { return }
+        changeOnion(evenLocked: true) {
+            await $0.stop()
+            await running?.value
+            if erasing { await $0.erase() } else { await $0.stop() }
+        }
+    }
+
+    private func changeOnion(evenLocked: Bool = false, _ change: @escaping @Sendable (any OnionNetwork) async -> Void) {
+        guard let onion, evenLocked || linking != nil else { return }
+        let background = UIApplication.shared.beginBackgroundTask()
+        let previous = onionChange
+        onionChange = Task {
+            await previous?.value
+            await change(onion)
+            UIApplication.shared.endBackgroundTask(background)
+        }
     }
 
     private func startLocalNetwork() {
@@ -514,7 +581,8 @@ final class AppModel {
                 guard !Task.isCancelled else { return }
                 self?.localNetwork = .ready(addresses.compactMap(LocalAddress.init))
                 for await connection in incoming {
-                    Task { try? await session.serve(connection, outbound: false, addresses: addresses) }
+                    let own = self?.ownAddresses ?? []
+                    Task { try? await session.serve(connection, outbound: false, addresses: own) }
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -532,7 +600,7 @@ final class AppModel {
             await network.stop()
             await running.value
             await network.stop()
-            await session?.disconnect()
+            await session?.disconnect(localOnly: true)
         }
     }
 
@@ -583,6 +651,7 @@ final class AppModel {
         appLock.lock()
         watcher?.cancel()
         stopLocalNetwork()
+        stopOnion()
         clearVisibleData()
         guard let session else { return }
         let task = UIApplication.shared.beginBackgroundTask()

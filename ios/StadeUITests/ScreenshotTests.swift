@@ -69,7 +69,7 @@ final class ScreenshotTests: XCTestCase {
         driver.reveal(app.switches["localConnection"])
         app.switches["localConnection"].switches.firstMatch.tap()
         driver.tab(0)
-        XCTAssertTrue(driver.element("localNotice").waitForExistence(timeout: 10))
+        XCTAssertTrue(driver.chat("Bora").waitForExistence(timeout: 10))
         capture("tr-light-local-chats")
         driver.chat("Bora").tap()
         app.buttons["contactInfo"].tap()

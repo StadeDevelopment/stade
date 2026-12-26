@@ -10,6 +10,10 @@ extension SessionStorage {
         defer { identity.erase() }
         try writer.append(BackupItem(kind: .identity, contents: identity))
         try append(.settings, try settings)
+        if var seed = try records.get(.onion, id: Self.onionID) {
+            defer { seed.erase() }
+            try writer.append(BackupItem(kind: .onion, contents: seed))
+        }
         for var contact in try contacts() {
             contact.hasSession = false
             try append(.contact, contact)
@@ -37,6 +41,9 @@ extension SessionStorage {
                     settings.allowsLocalConnections = false
                     guard SessionSettings.autoLockOptions.contains(settings.autoLockSeconds) else { throw BackupFailure.damaged }
                     try storage.save(settings)
+                case .onion:
+                    guard item.contents.count == onionSeedLength else { throw BackupFailure.damaged }
+                    try records.put(.onion, id: onionID, item.contents)
                 case .contact:
                     var contact = try item.decoded(as: ContactRecord.self)
                     contact.hasSession = false

@@ -10,7 +10,7 @@ final class JourneyTests: XCTestCase {
     func testConversationJourney() throws {
         driver.startFresh("en")
         driver.createIdentity("Synthetic")
-        XCTAssertTrue(driver.element("offlineNotice").exists)
+        XCTAssertTrue(driver.element("torNotice").waitForExistence(timeout: 5))
         app.buttons["addFirstContact"].tap()
         XCTAssertTrue(driver.element("identityCode").waitForExistence(timeout: 5))
         XCTAssertNotNil(app.staticTexts["ownStadeID"].label.range(of: "^STADE(-[0-9A-Z]{4}){3}$", options: .regularExpression))
@@ -80,7 +80,6 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(message.label.contains("Hello from a synthetic test"), message.label)
         XCTAssertTrue(message.label.contains("Not sent"), message.label)
         XCTAssertFalse(message.label.contains("Delivered"))
-        XCTAssertTrue(driver.element("offlineNotice").exists)
     }
 
     private func replyAndReact() {
@@ -118,7 +117,6 @@ final class JourneyTests: XCTestCase {
         let state = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'On'")).firstMatch
         XCTAssertTrue(state.waitForExistence(timeout: 10))
         driver.tab(0)
-        XCTAssertTrue(driver.element("localNotice").waitForExistence(timeout: 5))
         driver.chat("Bora Work").tap()
         app.buttons["contactInfo"].tap()
         driver.reveal(app.buttons["connectContact"])

@@ -45,12 +45,18 @@ struct SettingsScreen: View {
                 Text(model.strings(.settingsAutoLockHint)).font(StadeFont.bodySmall).quiet().padding(12)
 
                 StadeSectionLabel(model.strings(.settingsConnection))
+                StadeRow(
+                    title: "Tor", subtitle: model.torStatus, systemImage: model.onionState == .online ? "network" : "network.slash",
+                    position: .top
+                )
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("tor")
                 ToggleRow(
                     title: model.strings(.localToggle), subtitle: localState, systemImage: "wifi",
                     isOn: Binding { model.snapshot.settings.allowsLocalConnections } set: { allowed in
                         Task { await model.allowLocalConnections(allowed) }
                     },
-                    identifier: "localConnection"
+                    position: .bottom, identifier: "localConnection"
                 )
                 Text(model.strings(.localHint)).font(StadeFont.bodySmall).quiet().padding(12)
 
@@ -65,7 +71,6 @@ struct SettingsScreen: View {
                 choice(.settingsLanguage, "globe", .bottom, selection: $model.language, StadeLanguage.allCases) { $0.displayName }
 
                 StadeSectionLabel(model.strings(.settingsAbout))
-                ConnectionNotice().padding(.bottom, 8)
                 StadeRow(
                     title: model.strings(.aboutPrivacy), subtitle: model.strings(.aboutPrivacyBody),
                     systemImage: "hand.raised.fill", position: .top

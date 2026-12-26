@@ -9,7 +9,7 @@ struct StadeApp: App {
 
     init() {
         UIView.appearance(whenContainedInInstancesOf: [UIDocumentPickerViewController.self]).tintColor = .systemBlue
-        let model = AppModel()
+        let model = AppModel(onion: OnionTransport(directory: .applicationSupportDirectory.appending(path: "Stade/tor", directoryHint: .isDirectory)))
         _model = State(initialValue: model)
         model.shield.start()
     }

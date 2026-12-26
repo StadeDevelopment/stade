@@ -172,12 +172,14 @@ public actor StadeSession {
         for link in closing { await link.connection.close() }
     }
 
-    public func disconnect() async {
-        let closing = links.values
-        links = [:]
+    public func disconnect(localOnly: Bool = false) async {
+        let closing = links.filter { !localOnly || AddressSharing.isLocal($0.value.connection.remoteAddress) }
+        for id in closing.keys { links[id] = nil }
         changeFeed.yield()
-        for link in closing { await link.connection.close() }
+        for link in closing.values { await link.connection.close() }
     }
+
+    func isConnected(to contactID: String) -> Bool { links[contactID] != nil }
 
     public func wipe() async -> Bool {
         let destroyed = vault.destroy()
@@ -360,6 +362,7 @@ public actor StadeSession {
             let negotiated = try await negotiator.negotiate(over: connection, outbound: outbound, expecting: expected)
             let contactID = negotiated.peer.stadeID
             guard opened === storage else { throw VaultFailure.locked }
+            if expected != nil, try storage.contact(contactID) == nil { throw ProtocolFailure.notAdmitted }
             try register(negotiated)
             let link = Link(connection: connection, outbound: outbound, wireProtocol: negotiated.peer.wireProtocol)
             let replaced = try claim(link, for: contactID, prefersOutbound: storage.owner.id < contactID)
