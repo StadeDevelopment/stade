@@ -170,11 +170,10 @@ struct RichMessageTests {
         let id = try await device.session.accept(peer.session.invitation(), alias: "").contactID
         let now = device.clock.now, day = VanishDuration.maximum
         for body in [
-            "STADE_VST_V1:a:9223372036854775807:1", "STADE_VST_V1:a:\(now):\(day + 1)", "STADE_VST_V1:a:\(now - day):\(day)",
+            "STADE_VST_V1:a:9223372036854775807:-1", "STADE_VST_V1:a:9223372036854775807:0", "STADE_VST_V1:a:\(now):\(day + 1)", "STADE_VST_V1:a:\(now - day):\(day)",
             "STADE_VST_V1:a:-9223372036854775808:-1", "STADE_VCL_V1:unknown", "STADE_RXN_V1:7:missingA👍", "STADE_RXN_V1:9:x",
-            "STADE_TYP_V1:1", "\u{2}GRP2:x", VanishMark(sessionID: "s", deadline: .max).wrap("a"),
-            VanishMark(sessionID: "s", deadline: .min).wrap("a"), VanishMark(sessionID: "s", deadline: now).wrap("a"),
-            VanishMark(sessionID: "s", deadline: now + day + 1).wrap("a")
+            "STADE_TYP_V1:1", "\u{2}GRP2:x", VanishMark(sessionID: "s", deadline: .min).wrap("a"),
+            VanishMark(sessionID: "s", deadline: now).wrap("a")
         ] {
             try await device.session.receiveForTest(body, from: id)
         }
@@ -186,6 +185,23 @@ struct RichMessageTests {
         #expect(conversation.vanishing?.id == "s")
         #expect(conversation.messages.map(\.content.kind) == [.text, .unsupported])
         #expect(conversation.messages[0].body == "shown" && conversation.messages[0].vanishes)
+    }
+
+    @Test(arguments: [60_000, 400 * VanishDuration.maximum, .max / 2, .max])
+    func aPeerClockThatRunsAheadCannotStretchASession(ahead: Int64) async throws {
+        let device = try await TestDevice("Alice"), peer = try await TestDevice("Bob")
+        defer { device.remove(); peer.remove() }
+        let id = try await device.session.accept(peer.session.invitation(), alias: "").contactID
+        let now = device.clock.now, hour = VanishDuration.options[1], day = VanishDuration.maximum
+        let start = ahead > .max - now ? Int64.max : now + ahead
+        try await device.session.receiveForTest("STADE_VST_V1:a:\(start):\(hour)", from: id)
+        #expect(try await device.session.conversation(with: id).vanishing?.deadline == now + hour)
+        try await device.session.receiveForTest("STADE_VCL_V1:a", from: id)
+        let deadline = start > .max - day ? Int64.max : start + day
+        try await device.session.receiveForTest(VanishMark(sessionID: "s", deadline: deadline).wrap("kept"), from: id)
+        let conversation = try await device.session.conversation(with: id)
+        #expect(conversation.vanishing?.deadline == now + day)
+        #expect(conversation.messages.map(\.body) == ["kept"])
     }
 
     @Test func deletingAContactEndsItsVanishingSession() async throws {

@@ -562,8 +562,9 @@ public actor StadeSession {
             message.peerReaction = adds ? emoji : nil
             try storage.save(message)
         case .vanishStart(let id, let startedAt, let duration):
-            let session = VanishSession(id: id, contactID: contactID, startedAt: startedAt, duration: duration)
-            guard now() < session.deadline, (1...VanishDuration.maximum).contains(duration), startedAt <= .max - duration,
+            let time = now()
+            let session = VanishSession(id: id, contactID: contactID, startedAt: min(startedAt, time), duration: duration)
+            guard (1...VanishDuration.maximum).contains(duration), startedAt > time - duration,
                   try !storage.vanishSessions(with: contactID).contains(where: { $0.id == id })
             else { return }
             try storage.save(session)
@@ -577,9 +578,10 @@ public actor StadeSession {
 
     private func adopt(_ mark: VanishMark, from contactID: String, in storage: SessionStorage) throws -> Bool {
         let time = now()
-        guard time < mark.deadline, mark.deadline &- time <= VanishDuration.maximum else { return false }
+        guard time < mark.deadline else { return false }
+        let duration = min(mark.deadline - time, VanishDuration.maximum)
         if try storage.vanishSessions(with: contactID).contains(where: { $0.id == mark.sessionID }) { return true }
-        try storage.save(VanishSession(id: mark.sessionID, contactID: contactID, startedAt: time, duration: mark.deadline &- time))
+        try storage.save(VanishSession(id: mark.sessionID, contactID: contactID, startedAt: time, duration: duration))
         return true
     }
 }
