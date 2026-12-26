@@ -38,7 +38,7 @@ enum HomeCreation: Hashable {
     case stadium
     case joinStadium
 
-    static let available: [HomeCreation] = [.contact]
+    static let available: [HomeCreation] = [.contact, .group, .stadium, .joinStadium]
 
     var title: TextKey {
         switch self {
@@ -98,7 +98,7 @@ enum Route: Hashable {
 
     var hasScreen: Bool {
         switch self {
-        case .group, .stadium, .radar: false
+        case .radar: false
         default: true
         }
     }

@@ -63,16 +63,18 @@ extension StadeSession {
         )
     }
 
-    public func groupMessages(_ id: String) throws -> [GroupMessage] {
+    public func groupMessages(_ id: String, newest limit: Int? = nil) throws -> [GroupMessage] {
         let storage = try stored()
         let names = try names(in: id, storage)
         let recipientCount = try storage.members(of: id).count { $0.id != storage.owner.id }
-        return try storage.groupMessages(in: id).filter { MessageBody($0.body).kind != .control && !$0.body.hasPrefix("\u{2}") }.map { message in
-            GroupMessage(
-                id: message.id, groupID: id, senderID: message.senderID,
-                senderName: names[message.senderID] ?? Self.shortName(message.senderID), isOutgoing: message.isOutgoing,
-                timestamp: message.timestamp, content: MessageBody(message.body), reactions: message.reactions,
-                deliveredCount: message.deliveredTo.count, recipientCount: max(recipientCount, message.deliveredTo.count)
+        let messages: [OpenMessage<GroupMessageRecord>] = try storage.openMessages(.groupMessage, in: id, newest: limit)
+        return messages.filter { $0.content.kind != .control && !$0.record.body.hasPrefix("\u{2}") }.map { message in
+            let record = message.record
+            return GroupMessage(
+                id: record.id, groupID: id, senderID: record.senderID,
+                senderName: names[record.senderID] ?? Self.shortName(record.senderID), isOutgoing: record.isOutgoing,
+                timestamp: record.timestamp, content: message.content, reactions: record.reactions,
+                deliveredCount: record.deliveredTo.count, recipientCount: max(recipientCount, record.deliveredTo.count)
             )
         }.sorted { $0.timestamp < $1.timestamp }
     }

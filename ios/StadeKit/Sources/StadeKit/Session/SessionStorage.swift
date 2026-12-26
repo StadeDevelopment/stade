@@ -4,6 +4,7 @@ import StadeCrypto
 final class SessionStorage {
     let records: RecordStore
     let owner: LocalIdentity
+    let openRoom = OpenRoom()
 
     static let identityID = "owner"
     static let onionID = "onion"
@@ -40,6 +41,7 @@ final class SessionStorage {
     }
 
     func erase() {
+        openRoom.close()
         owner.erase()
         records.erase()
     }

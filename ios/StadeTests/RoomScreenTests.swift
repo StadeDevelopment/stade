@@ -111,6 +111,104 @@ struct RoomScreenTests {
         await pair.wipe()
     }
 
+    private func picture() throws -> MessageImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return try MessageImage(preparing: UIGraphicsImageRenderer(size: CGSize(width: 480, height: 300), format: format).pngData { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 480, height: 300))
+            UIColor.white.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 180, y: 90, width: 120, height: 120))
+        })
+    }
+
+    @Test func aGroupConversationCarriesEverythingBothWays() async throws {
+        let pair = try await pair(47_730), owner = pair.owner, guest = pair.guest, members = [pair.guestID]
+        let id = try #require(await owner.perform { try await $0.createGroup(named: "Hafta sonu", inviting: members) })
+        #expect(await soon { guest.group(id) != nil && owner.group(id)?.memberCount == 2 })
+        try await record("group-empty", owner) { GroupScreen(groupID: id) }
+        let mine = owner.tools(for: .group(id)), theirs = guest.tools(for: .group(id))
+        for tools in [mine, theirs] { await tools.open() }
+        func messages(_ model: AppModel) async -> [GroupMessage] { await model.perform { try await $0.groupMessages(id) } ?? [] }
+
+        mine.draft = "Cumartesi yürüyüşe kim geliyor?"
+        await mine.send()
+        #expect(mine.draft.isEmpty)
+        #expect(await soon { await messages(guest).count == 1 })
+        let question = try #require(await messages(guest).first)
+        #expect(question.senderName == "Deniz" && !question.isOutgoing)
+        theirs.replyTarget = ReplyTarget(id: question.id, author: "Deniz", content: question.content)
+        theirs.draft = "Ben varım, dokuzda buluşalım"
+        await theirs.send()
+        #expect(theirs.replyTarget == nil)
+        #expect(await soon { await messages(owner).last?.content.replyTo == question.id })
+        theirs.pictures = [try picture()]
+        theirs.draft = "Rota burası"
+        await theirs.send()
+        #expect(await soon { await messages(owner).last?.content.caption == "Rota burası" })
+        await guest.perform { try await $0.react(with: "👍", toGroupMessage: question.id) }
+        #expect(await soon { await messages(owner).first?.reactions.map(\.emoji) == ["👍"] })
+        #expect(await soon { await messages(owner).first.map { $0.deliveredCount == 1 && $0.recipientCount == 1 } == true })
+        #expect(await soon { owner.group(id)?.unread == 2 })
+
+        await mine.pin([question.id])
+        await mine.star([question.id])
+        #expect(mine.pinned == [question.id] && mine.starred == [question.id])
+        #expect(await mine.find("yürüyüş", .all) == [question.id])
+        #expect(await mine.find("", .media).count == 1)
+        #expect(await mine.find("yok", .all).isEmpty)
+        for dark in [true, false] {
+            try await record("group" + (dark ? "-dark" : "-light"), owner, dark: dark) { GroupScreen(groupID: id) }
+        }
+        #expect(await soon { owner.group(id)?.unread == 0 })
+        await mine.setWallpaper(try picture().data)
+        #expect(mine.wallpaper != nil)
+        try await record("group-wallpaper", owner) { GroupScreen(groupID: id) }
+        mine.draft = "Yarım kalan"
+        await mine.leave()
+        #expect(await owner.perform { try await $0.draft(in: id) } == "Yarım kalan")
+        await mine.delete([question.id])
+        #expect(await messages(owner).count == 2)
+        #expect(await messages(guest).count == 3)
+        await pair.wipe()
+    }
+
+    @Test func onlyTheOwnerPostsInAStadium() async throws {
+        let pair = try await pair(47_740), owner = pair.owner, guest = pair.guest
+        let id = try #require(await owner.perform { try await $0.createStadium(named: "Haftalık bülten") })
+        let onion = try #require(await owner.perform { try await $0.onionAddress().text })
+        let code = try #require(await owner.perform { try await $0.stadiumInvitation(id, addresses: [onion]) })
+        let join = try #require(await guest.perform { try await $0.joinStadium(code) })
+        #expect(await guest.waitForStadium(join))
+        func posts(_ model: AppModel) async -> [StadiumMessage] { await model.perform { try await $0.stadiumMessages(id) } ?? [] }
+        let mine = owner.tools(for: .stadium(id)), theirs = guest.tools(for: .stadium(id))
+        for tools in [mine, theirs] { await tools.open() }
+        mine.draft = "Bu haftanın sentetik bülteni yayında."
+        await mine.send()
+        mine.pictures = [try picture()]
+        mine.draft = "Kapak"
+        await mine.send()
+        #expect(await soon { await posts(guest).count == 2 })
+        theirs.draft = "Synthetic"
+        await theirs.send()
+        #expect(theirs.draft == "Synthetic" && theirs.notice?.kind == .error)
+        #expect(await posts(guest).count == 2)
+        #expect(await posts(owner).count == 2)
+        for dark in [true, false] {
+            let theme = dark ? "-dark" : "-light"
+            try await record("stadium-owner" + theme, owner, dark: dark) { StadiumScreen(stadiumID: id) }
+            try await record("stadium-subscriber" + theme, guest, dark: dark) { StadiumScreen(stadiumID: id) }
+        }
+        #expect(await guest.perform { await $0.isLinked(to: pair.ownerID) } == true)
+        await guest.perform { await $0.disconnect() }
+        #expect(await soon { await guest.perform { await $0.isLinked(to: pair.ownerID) } == false })
+        try await record("stadium-lost", guest) { StadiumScreen(stadiumID: id) }
+        let first = try #require(await posts(owner).first?.id)
+        await mine.delete([first])
+        #expect(await posts(owner).count == 1)
+        await pair.wipe()
+    }
+
     @Test func theCreationScreensTakeTheirPlace() async throws {
         let tests = AppModelTests()
         let model = await tests.unlockedModel()

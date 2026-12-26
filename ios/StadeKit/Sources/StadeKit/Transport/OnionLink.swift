@@ -72,6 +72,12 @@ public actor OnionLink {
         }
     }
 
+    public func retry(_ contactID: String) async {
+        pauses[contactID] = nil
+        guard canDial, let waiting = try? await session.onionPeers() else { return }
+        waiting.filter { $0.expected.stadeID == contactID }.forEach(dial)
+    }
+
     private func dial(_ peer: OnionPeer) {
         let id = peer.expected.stadeID
         guard !Task.isCancelled, dials[id] == nil, pauses[id].map({ $0 <= .now }) ?? true else { return }

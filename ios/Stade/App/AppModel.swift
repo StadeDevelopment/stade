@@ -119,6 +119,7 @@ final class AppModel {
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var teardown: Task<Void, Never>?
     @ObservationIgnored private var linking: Task<Void, Never>?
+    @ObservationIgnored private(set) var onionLink: OnionLink?
     @ObservationIgnored private var onionChange: Task<Void, Never>?
 
     init(
@@ -571,6 +572,7 @@ final class AppModel {
         guard isUnlocked, linking == nil else { return }
         onionAddress = address
         let link = OnionLink(session: session, network: onion)
+        onionLink = link
         linking = Task { [weak self, onionChange] in
             await onionChange?.value
             guard !Task.isCancelled else { return }
@@ -592,6 +594,7 @@ final class AppModel {
     private func stopOnion(erasing: Bool = false) {
         let running = linking
         linking = nil
+        onionLink = nil
         running?.cancel()
         onionState = .off
         onionAddress = nil

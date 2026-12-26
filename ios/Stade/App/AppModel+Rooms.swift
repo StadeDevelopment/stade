@@ -53,6 +53,8 @@ extension AppModel {
         if await perform({ try await $0.deleteStadium(id) }) != nil { close(room: id) }
     }
 
+    func reconnect(to contactID: String) async { await onionLink?.retry(contactID) }
+
     func setMuted(_ room: RoomSummary, _ isMuted: Bool) async {
         await perform { session in
             switch room {

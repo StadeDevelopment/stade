@@ -20,9 +20,12 @@ extension StadeSession {
 
     public func subscribers(ofStadium id: String) throws -> Set<String> { Set(try stored().subscribers(of: id)) }
 
-    public func stadiumMessages(_ id: String) throws -> [StadiumMessage] {
-        try stored().stadiumMessages(in: id).map {
-            StadiumMessage(id: $0.id, stadiumID: id, isOutgoing: $0.isOutgoing, timestamp: $0.timestamp, content: MessageBody($0.body))
+    public func stadiumMessages(_ id: String, newest limit: Int? = nil) throws -> [StadiumMessage] {
+        let messages: [OpenMessage<StadiumMessageRecord>] = try stored().openMessages(.stadiumMessage, in: id, newest: limit)
+        return messages.map {
+            StadiumMessage(
+                id: $0.record.id, stadiumID: id, isOutgoing: $0.record.isOutgoing, timestamp: $0.record.timestamp, content: $0.content
+            )
         }.sorted { $0.timestamp < $1.timestamp }
     }
 
