@@ -30,7 +30,7 @@ struct GroupRemovalRecord: Codable, Equatable {
     let epoch: Int64
 }
 
-struct GroupMessageRecord: Codable, Equatable {
+struct GroupMessageRecord: Codable, Equatable, RoomMessageRecord {
     let id: String
     let groupID: String
     let senderID: String
@@ -58,7 +58,7 @@ struct StadiumMemberRecord: Codable, Equatable {
     let contactID: String
 }
 
-struct StadiumMessageRecord: Codable, Equatable {
+struct StadiumMessageRecord: Codable, Equatable, RoomMessageRecord {
     let id: String
     let stadiumID: String
     let body: String
@@ -208,7 +208,7 @@ extension SessionStorage {
             for parcel in try parcels(to: member.id) where parcel.messageID == id && parcel.isAutomatic { try discardUnsealed(parcel) }
         }
         if !message.isOutgoing, var group = try group(groupID) {
-            group.unread = min(group.unread, try groupMessages(in: groupID).count { !$0.isOutgoing })
+            group.unread = min(group.unread, try openMessages(.groupMessage, in: groupID).count { (message: OpenMessage<GroupMessageRecord>) in !message.record.isOutgoing })
             try save(group)
         }
     }

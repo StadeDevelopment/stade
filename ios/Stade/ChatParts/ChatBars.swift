@@ -43,6 +43,7 @@ struct MessageSelectionBar: View {
 
     private var ids: Set<String> { Set(chosen.map(\.id)) }
     private var single: Choice? { chosen.count == 1 ? chosen[0] : nil }
+    private var isStadium: Bool { tools.room.scope == .stadium }
     private var isStarred: Bool { ids.isSubset(of: tools.starred) }
     private var isPinned: Bool { ids.isSubset(of: tools.pinned) }
 
@@ -75,7 +76,10 @@ struct MessageSelectionBar: View {
             }
             .foregroundStyle(isPinned ? palette.primary.color : palette.onBackground.color)
             if canDelete {
-                button(.delete, .deleteMessagesForMe, "deleteMessages") { confirms = true }.foregroundStyle(palette.error.color)
+                button(.delete, isStadium ? .deleteMessageAction : .deleteMessagesForMe, "deleteMessages") {
+                    if isStadium { delete() } else { confirms = true }
+                }
+                .foregroundStyle(palette.error.color)
             }
         }
         .foregroundStyle(palette.onBackground.color)
@@ -84,13 +88,15 @@ struct MessageSelectionBar: View {
         .background(palette.surface.color, ignoresSafeAreaEdges: .top)
         .confirmation(
             strings(.deleteMessagesForMe), message: strings(.selectedCount, chosen.count), icon: .delete,
-            isPresented: $confirms, confirm: strings(.delete), cancel: strings(.cancel)
-        ) {
-            Task { [ids] in
-                await tools.delete(ids)
-                onClear()
-                onDeleted()
-            }
+            isPresented: $confirms, confirm: strings(.delete), cancel: strings(.cancel), action: delete
+        )
+    }
+
+    private func delete() {
+        Task { [ids] in
+            await tools.delete(ids)
+            onClear()
+            onDeleted()
         }
     }
 

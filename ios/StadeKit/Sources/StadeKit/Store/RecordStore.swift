@@ -45,6 +45,11 @@ final class RecordStore {
     private static let checkValue = Data("STADE-IOS-RECORDS-1".utf8)
     private static let nonceLength = 12
 
+    struct Version: Hashable {
+        let tag: Data
+        let nonce: Data
+    }
+
     private let database: SQLiteDatabase
     private let recordKey: SecretBytes
     private let indexKey: SecretBytes
@@ -95,9 +100,21 @@ final class RecordStore {
         )
     }
 
-    func get(_ kind: RecordKind, id: String) throws -> Data? {
-        let tag = try self.tag(kind, id)
-        return try database.query(
+    func get(_ kind: RecordKind, id: String) throws -> Data? { try get(kind, tag: tag(kind, id)) }
+
+    func versions(_ kind: RecordKind, parent: String, newest limit: Int? = nil) throws -> [Version] {
+        let rows = try database.query(
+            "SELECT tag, substr(payload, 1, ?) FROM record WHERE kind = ? AND parent = ? ORDER BY sequence DESC LIMIT ?",
+            [
+                .integer(Int64(Self.nonceLength)), .integer(kind.rawValue), .blob(tag(kind, "parent\0" + parent)),
+                .integer(Int64(limit ?? -1))
+            ]
+        ) { Version(tag: $0.blob(0), nonce: $0.blob(1)) }
+        return rows.reversed()
+    }
+
+    func get(_ kind: RecordKind, tag: Data) throws -> Data? {
+        try database.query(
             "SELECT parent, payload FROM record WHERE kind = ? AND tag = ?", [.integer(kind.rawValue), .blob(tag)]
         ) { try open(kind, tag: tag, parent: $0.blob(0), payload: $0.blob(1)) }.first
     }

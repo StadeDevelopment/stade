@@ -12,6 +12,7 @@ struct ChatWallpaper: View {
     var picture: Data?
     var tileSize: CGFloat?
     var opacity = 0.10
+    var tone: TonePair?
 
     var body: some View {
         ZStack {
@@ -24,7 +25,7 @@ struct ChatWallpaper: View {
                 pattern
             }
         }
-        .background(palette.surfaceContainerLow.color)
+        .background((tone ?? palette.surfaceContainerLow).color)
         .task(id: picture) { await decode() }
         .accessibilityHidden(true)
     }

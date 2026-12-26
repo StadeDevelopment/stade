@@ -7,6 +7,8 @@ extension StadePalette {
     var surface: TonePair { TonePair(0xffffff, 0x121212) }
     var surfaceContainerLow: TonePair { TonePair(0xf6f6f6, 0x121212) }
     var tertiary: TonePair { TonePair(0x565656, 0xaeaeae) }
+    var tertiaryContainer: TonePair { TonePair(0xcfcfcf, 0x3a3a3a) }
+    var onTertiaryContainer: TonePair { TonePair(0x151515, 0xf2f2f2) }
     var outlineVariant: TonePair { TonePair(0xdadada, 0x2e2e2e) }
     var online: Color { TonePair(0x22c55e, 0x22c55e).color }
     var offline: Color { TonePair(0x98a2b3, 0x98a2b3).color }

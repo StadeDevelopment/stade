@@ -171,12 +171,12 @@ final class AppModel {
     }
 
     func open(_ route: Route) {
-        guard isUnlocked, route.hasScreen, path.last != route else { return }
+        guard isUnlocked, path.last != route else { return }
         path.append(route)
     }
 
     func show(_ route: Route?) {
-        guard isUnlocked, route?.hasScreen != false else { return }
+        guard isUnlocked else { return }
         tab = .chats
         path = route.map { [$0] } ?? []
     }
