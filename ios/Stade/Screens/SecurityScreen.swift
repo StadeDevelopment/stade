@@ -9,16 +9,30 @@ struct SecurityScreen: View {
     @State private var managesDuress = false
     @State private var explainsDuress = false
     @State private var explainsNever = false
+    @State private var sendsTyping = true
 
     var body: some View {
+        PinGate(isRequired: true, onBack: model.back) { await model.confirm(pin: $0) == .done } content: { settings }
+            .navigationTitle(model.strings(.securityTitle))
+    }
+
+    private var settings: some View {
         Panel(title: model.strings(.securityTitle), top: 12) {
             SectionLabel(model.strings(.pinSection))
             RowButton(
                 title: model.strings(.changePin), subtitle: model.strings(.changePinBody), icon: .fingerprint,
-                tint: palette.primary.color, position: hasBiometrics ? .top : .single, identifier: "changePin"
+                tint: palette.primary.color, position: .top, identifier: "changePin"
             ) { model.open(.changePin) } trailing: { Chevron() }
             biometrics
+            ScrambleKeypadRow(preferences: PlatformPreferences(defaults: model.defaults), position: .bottom)
             SectionLabel(model.strings(.privacySection))
+            PrivacySettingsRows(
+                typingSignal: Binding { sendsTyping } set: { sends in
+                    sendsTyping = sends
+                    Task { await model.perform { try await $0.setSendsTyping(sends) } }
+                },
+                transportsLocked: model.setting(\.transportsLocked), conversationShortcuts: model.setting(\.conversationShortcuts), isLast: false
+            )
             duress
             SectionLabel(model.strings(.sessionSection))
             autoLock
@@ -26,6 +40,7 @@ struct SecurityScreen: View {
                 title: model.strings(.lockNow), icon: .lock, tint: palette.primary.color, position: .bottom, identifier: "lockNow"
             ) { model.lockNow() } trailing: { EmptyView() }
         }
+        .task { sendsTyping = (try? await model.session?.preferences().sendsTyping) ?? true }
         .dialog(isPresented: $managesDuress) { manageDuress }
         .information(
             model.strings(.duressPinInfoTitle), message: model.strings(.duressPinInfo), isPresented: $explainsDuress,
@@ -37,8 +52,6 @@ struct SecurityScreen: View {
         )
     }
 
-    private var hasBiometrics: Bool { model.biometricAvailability != .unavailable }
-
     @ViewBuilder private var biometrics: some View {
         let availability = model.biometricAvailability
         switch availability {
@@ -46,7 +59,7 @@ struct SecurityScreen: View {
         case .notEnrolled:
             Row(
                 title: availability.name, subtitle: model.strings(.biometricNotEnrolled, availability.name),
-                icon: StadeIcon(symbol: availability.symbol), tint: palette.primary.color, position: .bottom
+                icon: StadeIcon(symbol: availability.symbol), tint: palette.primary.color, position: .middle
             )
         case .ready:
             ToggleRow(
@@ -56,7 +69,7 @@ struct SecurityScreen: View {
                 isOn: Binding { model.biometricsEnabled } set: { enabled in
                     if enabled { model.open(.biometrics) } else { model.disableBiometrics() }
                 },
-                position: .bottom, identifier: "biometrics"
+                position: .middle, identifier: "biometrics"
             )
         }
     }
@@ -65,7 +78,7 @@ struct SecurityScreen: View {
         RowButton(
             title: model.strings(.duressPinTitle),
             subtitle: model.strings(model.snapshot.hasDuressPin ? .duressPinSet : .duressPinNotSet),
-            icon: .reportProblem, tint: palette.error.color, identifier: "duressPin"
+            icon: .reportProblem, tint: palette.error.color, position: .bottom, identifier: "duressPin"
         ) {
             if model.snapshot.hasDuressPin { managesDuress = true } else { model.open(.duressPin) }
         } trailing: { Color.clear.frame(width: 32, height: 1) }
@@ -126,13 +139,5 @@ struct SecurityScreen: View {
         }
     }
 
-    private func label(_ seconds: Int) -> String {
-        switch seconds {
-        case ..<0: model.strings(.autoLockNever)
-        case 0: model.strings(.autoLockImmediate)
-        case ..<60: model.strings(.autoLockSeconds, seconds)
-        case ..<3600: model.strings.plural(.autoLockMinutes, seconds / 60)
-        default: model.strings.plural(.autoLockHours, seconds / 3600)
-        }
-    }
+    private func label(_ seconds: Int) -> String { model.strings.autoLock(seconds: seconds) }
 }

@@ -247,7 +247,7 @@ struct MyProfilePanel: View {
 }
 
 extension EnvironmentValues {
-    @Entry var openMyProfile: (() -> Void)?
+    @Entry var showsMyProfile: Binding<Bool>?
 }
 
 struct MyProfileHost: ViewModifier {
@@ -259,7 +259,7 @@ struct MyProfileHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .accessibilityHidden(isOpen)
-            .environment(\.openMyProfile) { slide(true) }
+            .environment(\.showsMyProfile, Binding { isOpen } set: { slide($0) })
             .overlay {
                 if isOpen {
                     Color.black.opacity(0.45)

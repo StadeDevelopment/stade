@@ -20,6 +20,32 @@ public enum BackupFile {
     public static func check(_ file: URL, passphrase: String) throws {
         try BackupReader(file, passphrase: passphrase).close()
     }
+
+    public static func verify(_ file: URL, passphrase: String) throws -> BackupContents {
+        let reader = try BackupReader(file, passphrase: passphrase)
+        defer { reader.close() }
+        var bytes: Int64 = 0, kinds = Set<RecordKind>()
+        while let item = try reader.item() {
+            bytes += Int64(item.contents.count)
+            kinds.insert(item.kind)
+        }
+        guard kinds.contains(.identity) else { throw BackupFailure.damaged }
+        return BackupContents(bytes: bytes, hasOnionAddress: kinds.contains(.onion))
+    }
+}
+
+public struct BackupContents: Equatable, Sendable {
+    public let bytes: Int64
+    public let hasOnionAddress: Bool
+
+    public var size: String {
+        switch bytes {
+        case (1 << 30)...: "\(bytes >> 30) GB"
+        case (1 << 20)...: "\(bytes >> 20) MB"
+        case (1 << 10)...: "\(bytes >> 10) KB"
+        default: "\(bytes) B"
+        }
+    }
 }
 
 struct BackupItem {

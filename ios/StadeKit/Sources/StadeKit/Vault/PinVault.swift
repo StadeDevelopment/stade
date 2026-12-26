@@ -27,6 +27,8 @@ public enum UnlockOutcome: Equatable, Sendable {
 }
 
 final class PinVault {
+    private static let lockoutThreshold = 3
+
     enum Attempt {
         case success(SecretBytes)
         case wrong
@@ -124,6 +126,8 @@ final class PinVault {
         try write(metadata)
     }
 
+    var attemptsBeforeLockout: Int { (try? read()).map { max(0, Self.lockoutThreshold - $0.failedAttempts) } ?? 0 }
+
     func attempt(_ pin: String, detectsDuress: Bool = false) throws -> Attempt {
         var metadata = try read()
         if detectsDuress, let duress = metadata.duress, try matches(pin, duress) { return .duress }
@@ -216,7 +220,7 @@ final class PinVault {
 
     private func lockout(after attempts: Int) -> Int64 {
         let seconds: Int64 = switch attempts {
-        case ..<3: 0
+        case ..<Self.lockoutThreshold: 0
         case 3: 5
         case 4: 15
         case 5: 30

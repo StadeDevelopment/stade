@@ -39,6 +39,11 @@ public protocol HandshakeDirectory: Sendable {
     func intent(toward stadeID: String) async throws -> PeerIntent
     func admission(of stadeID: String) async throws -> PeerAdmission
     func admitsSubscribers() async throws -> Bool
+    func noteVersionMismatch(with stadeID: String, peerIsNewer: Bool) async
+}
+
+extension HandshakeDirectory {
+    public func noteVersionMismatch(with stadeID: String, peerIsNewer: Bool) async {}
 }
 
 public struct Negotiated: Sendable {
@@ -103,7 +108,9 @@ public struct HandshakeNegotiator: Sendable {
                 throw ProtocolFailure.notAdmitted
             }
             if !outbound { try await send(greeting, over: connection) }
-            throw ProtocolFailure.versionMismatch(peerIsNewer: peer.protocolVersion > Hello.currentProtocol)
+            let peerIsNewer = peer.protocolVersion > Hello.currentProtocol
+            await directory.noteVersionMismatch(with: peer.stadeID, peerIsNewer: peerIsNewer)
+            throw ProtocolFailure.versionMismatch(peerIsNewer: peerIsNewer)
         }
         try check(peer, expected: expected, stored: stored)
         guard !intent.isForgotten || peer.requestsReAdd else { throw ProtocolFailure.notAdmitted }

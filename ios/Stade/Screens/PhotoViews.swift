@@ -149,8 +149,8 @@ struct PortraitScreen: View {
             if let image { Image(uiImage: image).resizable().scaledToFit() } else { Color.clear }
         } actions: { EmptyView() }
             .task {
-                let picture = picture
-                image = await Task.detached { MessageImage.decoded(picture, maximumEdge: PhotoView.fullEdge).map { UIImage(cgImage: $0) } }.value
+                let picture = picture, edge = PhotoView.fullEdge
+                image = await Task.detached { MessageImage.decoded(picture, maximumEdge: edge).map { UIImage(cgImage: $0) } }.value
             }
     }
 }

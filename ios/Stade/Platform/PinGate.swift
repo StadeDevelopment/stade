@@ -4,17 +4,22 @@ import SwiftUI
 
 struct PinGate<Content: View>: View {
     @State private var isOpen: Bool
+    private let onBack: (() -> Void)?
     private let verify: (String) async -> Bool
     private let content: Content
 
-    init(isRequired: Bool, verify: @escaping (String) async -> Bool, @ViewBuilder content: () -> Content) {
+    init(isRequired: Bool, onBack: (() -> Void)? = nil, verify: @escaping (String) async -> Bool, @ViewBuilder content: () -> Content) {
+        self.onBack = onBack
         _isOpen = State(initialValue: !isRequired)
         self.verify = verify
         self.content = content()
     }
 
     var body: some View {
-        if isOpen { content } else { PinGateEntry(verify: verify) { isOpen = true } }
+        if isOpen { content } else {
+            PinGateEntry(verify: verify) { isOpen = true }
+                .safeAreaInset(edge: .top, spacing: 0) { if let onBack { TopBar("", tone: nil, onBack: onBack) } }
+        }
     }
 }
 
@@ -33,20 +38,19 @@ private struct PinGateEntry: View {
         GeometryReader { area in
             ScrollView {
                 VStack(spacing: 0) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 26, weight: .medium))
+                    Icon(.lock, size: 30)
                         .foregroundStyle(palette.primary.color)
                         .frame(width: 64, height: 64)
                         .background(PlatformTone.primaryContainer, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .accessibilityHidden(true)
-                    Text(strings(.enterCurrentPinTitle)).platformText(.titleLarge).foregroundStyle(palette.onBackground.color)
+                    Text(strings(.enterCurrentPinTitle)).typography(.titleLarge).foregroundStyle(palette.onBackground.color)
                         .accessibilityAddTraits(.isHeader)
                         .padding(.top, 20)
-                    Text(strings(.enterCurrentPinSubtitle)).platformText(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
+                    Text(strings(.enterCurrentPinSubtitle)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
                         .padding(.top, 6)
                     dots.frame(height: 24).offset(x: shake).padding(.top, 28)
                     Text(isWrong ? strings(.wrongCurrentPin) : " ")
-                        .platformText(.bodySmall, weight: .medium)
+                        .typography(.bodySmall, weight: .medium)
                         .foregroundStyle(palette.error.color)
                         .accessibilityHidden(!isWrong)
                         .accessibilityIdentifier("gateError")
@@ -71,7 +75,7 @@ private struct PinGateEntry: View {
                         .fill(isWrong ? palette.error.color : index < pin.count ? palette.primary.color : palette.outline.color)
                         .frame(width: 14, height: 14)
                 }
-                if pin.count > 8 { Text("+\(pin.count - 8)").platformText(.bodySmall).foregroundStyle(palette.primary.color) }
+                if pin.count > 8 { Text("+\(pin.count - 8)").typography(.bodySmall).foregroundStyle(palette.primary.color) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("PIN")
@@ -88,7 +92,7 @@ private struct PinGateEntry: View {
                 let canSubmit = PinPolicy.accepts(pin) && accepts
                 Button(action: submit) {
                     key(canSubmit ? palette.primary.color : palette.surfaceContainerHigh.color) {
-                        Image(systemName: "checkmark").foregroundStyle(canSubmit ? palette.onPrimary.color : palette.onSurfaceVariant.color)
+                        Icon(.check, size: 24).foregroundStyle(canSubmit ? palette.onPrimary.color : palette.onSurfaceVariant.color)
                     }
                 }
                 .disabled(!canSubmit)
@@ -96,7 +100,7 @@ private struct PinGateEntry: View {
                 .accessibilityIdentifier("gateSubmit")
                 digit("0")
                 Button { if !pin.isEmpty { pin.removeLast() } } label: {
-                    key(palette.surfaceContainerHigh.color) { Image(systemName: "delete.left.fill") }
+                    key(palette.surfaceContainerHigh.color) { Icon(.backspace, size: 22) }
                 }
                 .disabled(!accepts)
                 .accessibilityLabel(strings(.backspaceAction))

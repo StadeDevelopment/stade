@@ -6,7 +6,7 @@ struct StadeyAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        PlatformAvatar(name: "Stadey", size: size, symbol: "face.smiling.inverse")
+        Avatar(name: "Stadey", key: Data(), size: size, icon: .smartToy)
     }
 }
 
@@ -66,7 +66,7 @@ struct StadeyScreen: View {
                     }
                     .accessibilityIdentifier(question.rawValue)
                 }
-                chip(strings(.stadeySupportLabel)) { add(strings(.stadeySupportAnswer), isQuestion: false, link: Self.support) }
+                chip(strings(.stadeySupportLabel), brand: Image(.brandDiscord)) { add(strings(.stadeySupportAnswer), isQuestion: false, link: Self.support) }
                     .accessibilityIdentifier("stadeySupport")
             }
             .padding(.horizontal, 12)
@@ -76,10 +76,13 @@ struct StadeyScreen: View {
         .background(palette.surfaceContainerHighest.color)
     }
 
-    private func chip(_ title: String, _ action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, brand: Image? = nil, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .platformText(.titleSmall, weight: .medium)
+            HStack(spacing: 8) {
+                brand?.resizable().scaledToFit().frame(width: 16, height: 16).accessibilityHidden(true)
+                Text(title)
+            }
+                .typography(.titleSmall, weight: .medium)
                 .foregroundStyle(palette.onBackground.color)
                 .lineLimit(1)
                 .padding(.horizontal, 14)
@@ -97,7 +100,7 @@ struct StadeyScreen: View {
                 Link("Discord", destination: link).underline().foregroundStyle(palette.primary.color).frame(minHeight: 44)
             }
         }
-        .platformText(.bodyMedium)
+        .typography(.bodyMedium)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(
@@ -127,10 +130,10 @@ struct StadeyTitle: View {
             StadeyAvatar(size: avatarSize)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    Text("Stadey").platformText(.titleMedium).foregroundStyle(palette.onBackground.color)
+                    Text("Stadey").typography(.titleMedium).foregroundStyle(palette.onBackground.color)
                     BotBadge()
                 }
-                Text(strings(.stadeyRowSubtitle)).platformText(.labelSmall).foregroundStyle(palette.onSurfaceVariant.color)
+                Text(strings(.stadeyRowSubtitle)).typography(.labelSmall).foregroundStyle(palette.onSurfaceVariant.color)
             }
         }
         .accessibilityElement(children: .combine)
@@ -151,7 +154,7 @@ struct StadeyDialog: View {
     var body: some View {
         PlatformDialog(
             title: strings(purpose == .hide ? .hideStadeyDialogTitle : .activateStadeyDialogTitle),
-            symbol: purpose == .hide ? "eye.slash.fill" : "face.smiling.inverse",
+            icon: purpose == .hide ? .visibilityOff : .smartToy,
             dismiss: .init(title: strings(.cancel), identifier: "stadeyCancel", perform: onCancel),
             confirm: .init(
                 title: strings(purpose == .hide ? .hideStadeyConfirm : .activateStadeyConfirm), identifier: "stadeyConfirm",

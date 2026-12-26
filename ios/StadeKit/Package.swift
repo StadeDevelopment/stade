@@ -22,8 +22,6 @@ let package = Package(
                 .product(name: "StadeTor", package: "apple-shared")
             ],
             resources: [
-                .process("Resources/en.lproj"),
-                .process("Resources/tr.lproj"),
                 .copy("Resources/Strings"),
                 .copy("Resources/Licenses")
             ]

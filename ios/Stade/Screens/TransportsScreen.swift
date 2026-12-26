@@ -7,13 +7,20 @@ struct TransportsScreen: View {
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
-        Panel(title: model.strings(.transportsTitle), tone: palette.surface, top: 16) {
-            VStack(spacing: 8) {
-                TorCard().padding(.horizontal, -16)
-                local
-                tor
+        PinGate(isRequired: model.snapshot.settings.platform.transportsLocked, onBack: model.back) {
+            await model.confirm(pin: $0) == .done
+        } content: {
+            Panel(title: model.strings(.transportsTitle), tone: palette.surface, top: 16) {
+                VStack(spacing: 8) {
+                    TorCard().padding(.horizontal, -16)
+                    tor
+                    local
+                }
             }
+            .overlay(alignment: .trailing) { PeekingStadey() }
+            .clipped()
         }
+        .navigationTitle(model.strings(.transportsTitle))
     }
 
     private var local: some View {
@@ -33,10 +40,18 @@ struct TransportsScreen: View {
 
     private var tor: some View {
         card {
-            heading(model.strings(.torLabel), torState).accessibilityElement(children: .combine).accessibilityIdentifier("tor")
+            HStack(spacing: 12) {
+                heading(model.strings(.torLabel), torState).accessibilityElement(children: .combine).accessibilityIdentifier("tor")
+                Toggle(model.strings(.torLabel), isOn: Binding { model.snapshot.settings.platform.torEnabled } set: { allowed in
+                    Task { await model.allowTor(allowed) }
+                })
+                .labelsHidden()
+                .toggleStyle(TrackToggleStyle())
+                .accessibilityIdentifier("torSwitch")
+            }
             if let hint = model.torHint { note(model.strings(hint)).padding(.top, 8) }
             note(model.strings(.torNote)).padding(.top, 12)
-            note(model.strings(.bridgesNote)).padding(.top, 12)
+            note(model.strings(.bridgesNotSupportedNote)).padding(.top, 12)
         }
     }
 

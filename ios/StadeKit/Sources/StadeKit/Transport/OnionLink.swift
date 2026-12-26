@@ -18,6 +18,8 @@ public actor OnionLink {
     private var pauses = [String: ContinuousClock.Instant]()
     private var ownAddress: OnionPeerAddress?
     private var canDial = false
+    private var tries = [String: Int]()
+    private var onAttempt: @Sendable (String, DialAttempt) async -> Void = { _, _ in }
 
     public init(session: StadeSession, network: any OnionNetwork, policy: OnionLinkPolicy = OnionLinkPolicy()) {
         self.session = session
@@ -25,7 +27,11 @@ public actor OnionLink {
         self.policy = policy
     }
 
-    public func run(onState: @escaping @Sendable (OnionState) async -> Void) async {
+    public func run(
+        onAttempt: @escaping @Sendable (String, DialAttempt) async -> Void = { _, _ in },
+        onState: @escaping @Sendable (OnionState) async -> Void
+    ) async {
+        self.onAttempt = onAttempt
         guard let key = try? await session.onionKey() else { return await onState(.failed(.other)) }
         defer { key.erase() }
         ownAddress = OnionPeerAddress(label: key.label)
@@ -50,6 +56,13 @@ public actor OnionLink {
         dials = [:]
         pauses = [:]
         canDial = false
+    }
+
+    public func retry(_ contactID: String) async {
+        pauses[contactID] = nil
+        tries[contactID] = nil
+        guard canDial, let peer = try? await session.onionPeers().first(where: { $0.expected.stadeID == contactID }) else { return }
+        dial(peer)
     }
 
     private func follow(_ state: OnionState) {
@@ -79,20 +92,31 @@ public actor OnionLink {
         dials[id] = Task {
             var pause = policy.retry
             for address in peer.addresses where address != own {
-                guard !Task.isCancelled, let connection = try? await network.connect(to: address) else { continue }
+                guard !Task.isCancelled else { break }
+                let number = (tries[id] ?? 0) + 1
+                tries[id] = number
+                await onAttempt(id, DialAttempt(address: address.text, status: .trying, number: number))
+                guard let connection = try? await network.connect(to: address) else {
+                    if !Task.isCancelled { await onAttempt(id, DialAttempt(address: address.text, status: .unreachable, number: number)) }
+                    continue
+                }
                 guard !Task.isCancelled else {
                     await connection.close()
                     break
                 }
+                await onAttempt(id, DialAttempt(address: address.text, status: .verifying, number: number))
                 let (connected, feed) = AsyncStream.makeStream(of: Void.self)
-                try? await session.serve(connection, outbound: true, expecting: peer.expected, addresses: [own].compactMap { $0?.text }) {
+                try? await session.serve(connection, outbound: true, expecting: peer.expected, addresses: [own].compactMap { $0?.text }) { [onAttempt] in
                     feed.yield()
+                    Task { await onAttempt(id, DialAttempt(address: address.text, status: .connected, number: number)) }
                 }
                 feed.finish()
                 if await connected.contains(where: { _ in true }) {
                     pause = policy.reconnect
+                    tries[id] = nil
                     break
                 }
+                if !Task.isCancelled { await onAttempt(id, DialAttempt(address: address.text, status: .refused, number: number)) }
             }
             guard !Task.isCancelled else { return }
             dials[id] = nil

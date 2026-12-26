@@ -7,6 +7,8 @@ struct SettingsScreen: View {
     @Environment(\.stadePalette) private var palette
     @State private var exports = false
     @State private var confirmsLogout = false
+    @State private var checksBackup = false
+    @State private var activatesStadey = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +24,8 @@ struct SettingsScreen: View {
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(model.strings(.settingsTitle))
         .dialog(isPresented: $exports, dismissable: false) { BackupDialog { exports = false } }
+        .dialog(isPresented: $checksBackup, dismissable: false) { BackupCheckDialog { checksBackup = false } }
+        .stadeyVisibility($activatesStadey, purpose: .activate)
         .confirmation(
             model.strings(.logout), message: model.strings(.logoutBody), icon: .logout,
             isPresented: $confirmsLogout, confirm: model.strings(.logoutConfirm), cancel: model.strings(.cancel)
@@ -30,20 +34,45 @@ struct SettingsScreen: View {
 
     @ViewBuilder private var sections: some View {
         SectionLabel(model.strings(.settingsAppearance))
-        link(.settingsTheme, model.strings(model.theme.title), .palette, .theme, tint: palette.tertiary.color)
+        let showsStadey = model.snapshot.settings.platform.stadeyVisible
+        VStack(spacing: 2) {
+            link(
+                .settingsTheme, model.strings(model.theme.title), .palette, .theme, "settingsTheme", tint: palette.tertiary.color,
+                position: showsStadey ? .single : .top
+            )
+            if !showsStadey {
+                RowButton(
+                    title: model.strings(.activateStadeyTitle), subtitle: model.strings(.activateStadeySubtitle), icon: .smartToy,
+                    tint: palette.primary.color, position: .bottom, identifier: "activateStadey"
+                ) { activatesStadey = true } trailing: { EmptyView() }
+            }
+        }
         SectionLabel(model.strings(.languageSection))
-        link(.settingsLanguage, model.language.displayName, .translate, .language)
+        link(.settingsLanguage, model.language.displayName, .translate, .language, "settingsLanguage")
+        NotificationSettingsSection(
+            isEnabled: model.setting(\.notificationsEnabled), hidesContent: model.setting(\.notificationsHideContent)
+        )
         SectionLabel(model.strings(.networkSection))
-        link(.transportsTitle, model.strings(.transportsSubtitle), .settingsEthernet, .transports)
+        link(.transportsTitle, model.strings(.transportsSubtitle), .settingsEthernet, .transports, "transportsTitle")
         SectionLabel(model.strings(.settingsSecurity))
-        link(.securityTitle, model.strings(.securitySubtitle), .lock, .security)
+        link(.securityTitle, model.strings(.securitySubtitle), .lock, .security, "securityTitle")
         SectionLabel(model.strings(.settingsAbout))
-        link(.settingsAbout, model.strings(.aboutSubtitle), .info, .about)
+        link(.settingsAbout, model.strings(.aboutSubtitle), .info, .about, "settingsAbout")
+        SectionLabel(model.strings(.starredMessagesTitle))
+        link(.starredMessagesTitle, model.strings(.starredMessagesSubtitle), .star, .starred, "starredMessagesTitle")
+        SectionLabel(model.strings(.archiveSettingsTitle))
+        link(.archiveSettingsTitle, model.strings(.keepChatsArchivedTitle), .archive, .archiveSettings, "archiveSettingsTitle")
         SectionLabel(model.strings(.backupSection))
-        RowButton(
-            title: model.strings(.backupTitle), subtitle: model.strings(.backupSubtitle),
-            icon: .save, tint: palette.primary.color, identifier: "backup"
-        ) { exports = true } trailing: { EmptyView() }
+        VStack(spacing: 2) {
+            RowButton(
+                title: model.strings(.backupTitle), subtitle: model.strings(.backupSubtitle),
+                icon: .save, tint: palette.primary.color, position: .top, identifier: "backup"
+            ) { exports = true } trailing: { EmptyView() }
+            RowButton(
+                title: model.strings(.backupVerifyTitle), subtitle: model.strings(.backupVerifySubtitle),
+                icon: .factCheck, tint: palette.primary.color, position: .bottom, identifier: "checkBackup"
+            ) { checksBackup = true } trailing: { EmptyView() }
+        }
         SectionLabel(model.strings(.accountSection))
         RowButton(
             title: model.strings(.logout), subtitle: model.strings(.logoutSubtitle),
@@ -51,10 +80,13 @@ struct SettingsScreen: View {
         ) { confirmsLogout = true } trailing: { EmptyView() }
     }
 
-    private func link(_ title: TextKey, _ subtitle: String, _ icon: StadeIcon, _ route: Route, tint: Color? = nil) -> some View {
+    private func link(
+        _ title: TextKey, _ subtitle: String, _ icon: StadeIcon, _ route: Route, _ identifier: String, tint: Color? = nil,
+        position: GroupPosition = .single
+    ) -> some View {
         RowButton(
             title: model.strings(title), subtitle: subtitle, icon: icon,
-            tint: tint ?? palette.primary.color, identifier: title.rawValue
+            tint: tint ?? palette.primary.color, position: position, identifier: identifier
         ) { model.open(route) } trailing: { Chevron() }
     }
 }

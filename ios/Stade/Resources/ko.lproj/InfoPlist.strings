@@ -1,0 +1,5 @@
+"NSFaceIDUsageDescription" = "Stade는 PIN을 입력하지 않고 앱 잠금을 해제하기 위해 Face ID를 사용합니다.";
+"NSLocalNetworkUsageDescription" = "로컬 연결을 켜면 Stade가 같은 Wi-Fi에 있는 연락처의 기기에 직접 연결합니다.";
+"NSBluetoothAlwaysUsageDescription" = "Stade Radar는 바로 옆에 있는 사람을 찾기 위해 Bluetooth를 사용합니다. 인터넷으로는 아무것도 전송되지 않습니다.";
+"NSMicrophoneUsageDescription" = "Stade는 음성 메시지를 녹음하는 동안에만 마이크를 사용합니다.";
+"NSPhotoLibraryAddUsageDescription" = "Stade는 저장하기로 선택한 경우에만 사진을 사진 보관함에 추가합니다.";

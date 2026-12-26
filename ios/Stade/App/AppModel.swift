@@ -82,6 +82,7 @@ final class AppModel {
     private(set) var revision = 0
     private(set) var busy = false
     private(set) var unlockMessage: UnlockMessage?
+    private(set) var attemptsLeft = 0
     private(set) var lockoutUntil: Date?
     private(set) var suggestsBiometrics = false
     private(set) var biometricsEnabled = false
@@ -94,16 +95,20 @@ final class AppModel {
         didSet { if path.last?.conversation != oldValue.last?.conversation { events.send(.opened(path.last?.conversation)) } }
     }
 
-    var language: StadeLanguage {
+    var language: AppLocale {
         didSet {
             preferences.language = language
-            strings = StadeResources.localizer(language)
+            strings = StadeTexts(language)
         }
     }
     var theme: AppTheme { didSet { preferences.theme = theme } }
     private(set) var strings: StadeTexts
 
+    let dials = DialLog()
     @ObservationIgnored let events = EventHub<AppEvent>()
+    @ObservationIgnored let notifier: MessageNotifier?
+    @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored private(set) var link: OnionLink?
     @ObservationIgnored let shield: PrivacyShield
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let biometrics: any BiometricVault
@@ -112,7 +117,7 @@ final class AppModel {
     @ObservationIgnored private let onion: (any OnionNetwork)?
     @ObservationIgnored private let backups = BackupFiles()
     @ObservationIgnored private let directory: @Sendable () throws -> URL
-    @ObservationIgnored private var session: StadeSession?
+    @ObservationIgnored private(set) var session: StadeSession?
     @ObservationIgnored private var appLock: AppLock
     @ObservationIgnored private var started = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
@@ -130,8 +135,11 @@ final class AppModel {
         network: any Transport = LocalTransport(),
         onion: (any OnionNetwork)? = nil,
         defaults: UserDefaults = .standard,
+        notifier: MessageNotifier? = nil,
         clock: LockClock = .system
     ) {
+        self.defaults = defaults
+        self.notifier = notifier
         self.directory = directory
         self.deviceSecret = deviceSecret ?? KeychainDeviceSecretStore(namespace: Self.keychain)
         self.biometrics = biometrics ?? KeychainBiometricVault(namespace: Self.keychain, account: "data-key")
@@ -140,7 +148,7 @@ final class AppModel {
         preferences = Preferences(defaults: defaults)
         language = preferences.language
         theme = preferences.theme
-        strings = StadeResources.localizer(preferences.language)
+        strings = StadeTexts(preferences.language)
         appLock = AppLock(timeout: .immediately, clock: clock)
         shield = PrivacyShield { StadePrivacyCover(mark: .stade) }
     }
@@ -243,7 +251,7 @@ final class AppModel {
         guard stage == .locked, !busy, canUseBiometrics else { return }
         suggestsBiometrics = false
         busy = true
-        let outcome = await shield.suspended { await biometrics.retrieve(reason: strings(.biometricPromptSubtitle)) }
+        let outcome = await shield.suspended { await biometrics.retrieve(reason: strings(.biometricUnlockReason)) }
         busy = false
         switch outcome {
         case .success(let dataKey):
@@ -404,9 +412,6 @@ final class AppModel {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         pendingInvitation = InvitationFile.read(url).map(PendingInvitation.code) ?? .invalid
-        path = []
-        creation = .contact
-        tab = .add
     }
 
     func takePendingInvitation() -> PendingInvitation? {
@@ -446,6 +451,14 @@ final class AppModel {
         return await perform { try await $0.invitation(addresses: addresses) } ?? ""
     }
 
+    func allowTor(_ allowed: Bool) async {
+        await perform { try await $0.update { $0.platform.torEnabled = allowed } }
+        if allowed { await startOnion() } else {
+            stopOnion()
+            await session?.disconnectOnion()
+        }
+    }
+
     func allowLocalConnections(_ allowed: Bool) async {
         await perform { try await $0.update { $0.allowsLocalConnections = allowed } }
         if allowed { startLocalNetwork() } else { stopLocalNetwork() }
@@ -456,7 +469,10 @@ final class AppModel {
         let own = ownAddresses
         do {
             guard let expected = try await session.expectedPeer(contactID) else { return .failed }
+            note(DialAttempt(address: address, status: .trying), for: contactID)
+            defer { dials.settle(address, for: contactID) }
             let connection = try await network.connect(to: address)
+            note(DialAttempt(address: address, status: .verifying), for: contactID)
             let (connected, feed) = AsyncThrowingStream.makeStream(of: Void.self)
             Task {
                 do {
@@ -467,6 +483,7 @@ final class AppModel {
                 }
             }
             for try await _ in connected {
+                note(DialAttempt(address: address, status: .connected), for: contactID)
                 await refresh()
                 return .connected
             }
@@ -540,6 +557,7 @@ final class AppModel {
         _ = biometrics.clear()
         let succeeded = await session.wipe()
         events.send(.wiped)
+        forgetSystemTraces()
         await open()
         if !succeeded, reportingFailure { showsFailure = true }
     }
@@ -556,6 +574,7 @@ final class AppModel {
         self.snapshot = snapshot
         if let details { apply(details) }
         appLock.timeout = snapshot.settings.timeout
+        await notify()
     }
 
     private func apply(_ details: ChatDetails) {
@@ -570,21 +589,25 @@ final class AppModel {
         biometricsEnabled = biometrics.holdsSecret()
         stage = .unlocked
         events.send(.unlocked)
+        Task { await notifier?.unlocked(snapshot.settings.platform) }
         watchForIdle()
         startLocalNetwork()
         await startOnion()
     }
 
-    private func startOnion() async {
-        guard let session, let onion, isUnlocked, linking == nil else { return }
+    func startOnion() async {
+        guard let session, let onion, isUnlocked, snapshot.settings.platform.torEnabled, linking == nil else { return }
         let address = try? await session.onionAddress().text
         guard isUnlocked, linking == nil else { return }
         onionAddress = address
         let link = OnionLink(session: session, network: onion)
+        self.link = link
         linking = Task { [weak self, onionChange] in
             await onionChange?.value
             guard !Task.isCancelled else { return }
-            await link.run { [weak self] state in await self?.show(state) }
+            await link.run { [weak self] contact, attempt in
+                await self?.note(attempt, for: contact)
+            } onState: { [weak self] state in await self?.show(state) }
         }
     }
 
@@ -599,9 +622,10 @@ final class AppModel {
         }
     }
 
-    private func stopOnion(erasing: Bool = false) {
+    func stopOnion(erasing: Bool = false) {
         let running = linking
         linking = nil
+        link = nil
         running?.cancel()
         onionState = .off
         onionAddress = nil
@@ -660,6 +684,7 @@ final class AppModel {
 
     private func watchForChanges() {
         guard let session else { return }
+        followRooms(session)
         changes = Task { [weak self] in
             for await _ in session.changes {
                 await self?.refresh()
@@ -688,7 +713,9 @@ final class AppModel {
             }
             await enter()
         case .duress: await wipe(reportingFailure: false)
-        case .wrong: unlockMessage = wrong()
+        case .wrong:
+            attemptsLeft = await session.attemptsBeforeLockout
+            unlockMessage = wrong()
         case .lockedOut(let until): lockoutUntil = Date(timeIntervalSince1970: Double(until) / 1000)
         case nil: unlockMessage = .failed
         }
@@ -699,7 +726,8 @@ final class AppModel {
         apply(ChatDetails())
         path = []
         creation = .contact
-        tab = pendingInvitation == nil ? .chats : .add
+        tab = .chats
+        dials.clear()
         showsFailure = false
         backups.clear()
         MediaFiles.clear()
@@ -717,6 +745,7 @@ final class AppModel {
         if wasUnlocked {
             stage = .locked
             events.send(.locked)
+            notifier?.locked()
         }
         locking = Task {
             await session.lock()

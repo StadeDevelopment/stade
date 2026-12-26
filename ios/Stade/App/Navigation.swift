@@ -5,7 +5,7 @@ enum HomeDestination: Hashable {
     case add
     case radar
 
-    static let visible: [HomeDestination] = [.chats, .add]
+    static let visible: [HomeDestination] = [.chats, .add, .radar]
 
     var title: TextKey {
         switch self {
@@ -73,12 +73,14 @@ enum Route: Hashable {
     case group(String, message: String? = nil)
     case stadium(String, message: String? = nil)
     case archive
-    case archiveSettings
     case profile(String)
     case groupMembers(String)
     case stadiumInfo(String)
     case manageStadium(String)
     case radar
+    case stadey
+    case starred
+    case archiveSettings
     case settings
     case theme
     case language
@@ -100,7 +102,7 @@ enum Route: Hashable {
 
     var hasScreen: Bool {
         switch self {
-        case .group, .stadium, .radar, .archiveSettings: false
+        case .group, .stadium: false
         default: true
         }
     }

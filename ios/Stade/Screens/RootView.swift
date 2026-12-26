@@ -103,7 +103,7 @@ struct PhoneLayout: View {
                 switch model.tab {
                 case .chats: ContactsScreen()
                 case .add: CreationScreen(creation: model.creation)
-                case .radar: EmptyView()
+                case .radar: RadarTab()
                 }
                 VStack {
                     Spacer()
@@ -113,6 +113,7 @@ struct PhoneLayout: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .background { SwipeBack() }
+            .modifier(IncomingInvites())
             .navigationDestination(for: Route.self) { route in
                 RouteScreen(route: route).toolbar(.hidden, for: .navigationBar)
             }
@@ -130,6 +131,10 @@ struct RouteScreen: View {
         case .chat(let id, let message): ConversationScreen(contactID: id, isPanel: isPanel, target: message)
         case .archive: ContactsScreen(isArchive: true)
         case .profile(let id): ContactScreen(contactID: id)
+        case .radar: RadarTab(isPanel: isPanel)
+        case .stadey: StadeyRoute()
+        case .starred: StarredScreen()
+        case .archiveSettings: ArchiveSettingsScreen()
         case .settings: SettingsScreen()
         case .theme: ThemeScreen()
         case .language: LanguageScreen()
@@ -143,7 +148,7 @@ struct RouteScreen: View {
         case .groupMembers(let id): GroupMembersScreen(groupID: id)
         case .stadiumInfo(let id): StadiumInfoScreen(stadiumID: id)
         case .manageStadium(let id): ManageStadiumScreen(stadiumID: id)
-        case .group, .stadium, .radar, .archiveSettings: EmptyView()
+        case .group, .stadium: EmptyView()
         }
     }
 }
