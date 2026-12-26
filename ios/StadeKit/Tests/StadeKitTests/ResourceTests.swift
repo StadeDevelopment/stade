@@ -22,7 +22,7 @@ struct ResourceTests {
         let english = StadeResources.localizer(.english), turkish = StadeResources.localizer(.turkish)
         #expect(english.plural(.unread, 1) == "1 unread message")
         #expect(turkish.plural(.unread, 3) == "3 okunmamış mesaj")
-        #expect(turkish(.newPinSubtitle, 6, 16) == "6-16 haneli bir PIN belirle")
+        #expect(turkish(.newPinSubtitle, 6, 16) == "6-16 haneli bir şifre belirle.")
     }
 
     @Test func licencesAreComplete() throws {

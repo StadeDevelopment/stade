@@ -11,142 +11,239 @@ struct MessageQuote: Equatable {
 struct MessageBubble: View {
     static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
     static let doubleTapReaction = "❤️"
+    private static let replyDistance: CGFloat = 48
+    private static let maximumDrag: CGFloat = 64
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
     @State private var showsPhoto = false
+    @State private var drag: CGFloat = 0
     let message: ChatMessage
     let nickname: String
     let quote: MessageQuote?
+    let isTight: Bool
+    let isSelected: Bool
+    let isHighlighted: Bool
+    let selects: Bool
+    let onSelect: () -> Void
     let onReply: () -> Void
     let onReact: (String) -> Void
     let onQuote: (String) -> Void
 
+    private var isOutgoing: Bool { message.isOutgoing }
+    private var tone: Color { isOutgoing ? palette.onPrimary.color : palette.onBackground.color }
+    private var quiet: Color { tone.opacity(isOutgoing ? 0.75 : 0.55) }
+
     var body: some View {
-        let text = model.strings.body(of: message.content)
-        VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 4) {
-            VStack(alignment: .leading, spacing: 6) {
-                if let quote { quoted(quote) }
-                if message.content.isPicture {
-                    PhotoView(message: message, maximumEdge: PhotoView.bubbleEdge)
-                        .frame(maxWidth: 260, maxHeight: 320)
-                        .clipShape(RoundedRectangle(cornerRadius: StadeRadius.medium))
-                        .onTapGesture { showsPhoto = true }
-                    if !message.content.caption.isEmpty { Text(message.content.caption) }
-                } else {
-                    Text(text)
-                }
-            }
-            .foregroundStyle(message.isOutgoing ? palette.onPrimary.color : palette.onBackground.color)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(
-                message.isOutgoing ? palette.primary.color : palette.surfaceContainerHigh.color,
-                in: RoundedRectangle(cornerRadius: StadeRadius.field)
-            )
-            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: StadeRadius.field))
-            .contextMenu { menu }
-            .onTapGesture(count: 2) { onReact(Self.doubleTapReaction) }
-            if !reactions.isEmpty { reactionRow }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) { footer }
-                VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 2) { footer }
-            }
-            .font(.caption2)
-            .foregroundStyle(palette.onSurfaceVariant.color)
+        VStack(alignment: isOutgoing ? .trailing : .leading, spacing: 2) {
+            content
+                .background(isOutgoing ? palette.primary.color : palette.surfaceContainerHighest.color, in: shape)
+                .frame(maxWidth: message.content.isPicture ? 240 : 320, alignment: isOutgoing ? .trailing : .leading)
+            if !reactions.isEmpty { reactionPill }
         }
-        .frame(maxWidth: .infinity, alignment: message.isOutgoing ? .trailing : .leading)
-        .padding(message.isOutgoing ? .leading : .trailing, 48)
+        .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
+        .offset(x: drag)
+        .padding(.top, isTight ? 1 : 6)
+        .background(alignment: .leading) { replyHint }
+        .background(tint)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { if selects { onSelect() } else { onReact(Self.doubleTapReaction) } }
+        .onTapGesture { if selects { onSelect() } else if message.content.isPicture { showsPhoto = true } }
+        .onLongPressGesture(minimumDuration: 0.35, perform: onSelect)
+        .simultaneousGesture(swipe)
+        .sensoryFeedback(.impact, trigger: isSelected) { _, selected in selected }
+        .sensoryFeedback(.impact(weight: .light), trigger: drag >= Self.replyDistance) { _, reached in reached }
         .fullScreenCover(isPresented: $showsPhoto) { PhotoScreen(message: message) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label(text))
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("message")
-        .accessibilityActions {
-            Button(model.strings(.reply), action: onReply)
-            if message.content.isPicture { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
-            if let copied { Button(model.strings(.copyMessage)) { model.copy(copied) } }
-            ForEach(Self.quickReactions, id: \.self) { emoji in Button(reactionTitle(emoji)) { onReact(emoji) } }
+        .accessibilityActions { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button(model.strings(.reply), action: onReply)
+        if message.content.isPicture { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
+        if let copied = model.copyableText(message) { Button(model.strings(.copyMessage)) { model.copy(copied) } }
+        ForEach(Self.quickReactions, id: \.self) { emoji in
+            Button(model.strings(message.ownReaction == emoji ? .removeReaction : .reactWith, emoji)) { onReact(emoji) }
         }
     }
 
-    @ViewBuilder private var footer: some View {
-        HStack(spacing: 4) {
-            if message.vanishes { Image(systemName: "timer") }
-            Text(time)
+    @ViewBuilder private var content: some View {
+        switch message.content.kind {
+        case .image: picture
+        case .text, .video, .voice, .sticker, .unsupported, .control: text
         }
-        if let status { Label(model.strings(status.text), systemImage: status.symbol) }
     }
 
-    @ViewBuilder private var menu: some View {
-        ControlGroup {
-            ForEach(Self.quickReactions, id: \.self) { emoji in
-                Button { onReact(emoji) } label: { Text(emoji) }.accessibilityLabel(reactionTitle(emoji))
+    private var text: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let quote { quoted(quote).padding(.bottom, 5) }
+            Text(linked(model.strings.body(of: message.content)))
+                .typography(.bodyMedium)
+                .foregroundStyle(tone)
+                .tint(isOutgoing ? tone : palette.primary.color)
+                .fixedSize(horizontal: false, vertical: true)
+            footer.padding(.top, 2)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+    }
+
+    private var picture: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let quote { quoted(quote).padding(.bottom, 4) }
+            PhotoView(message: message, maximumEdge: PhotoView.bubbleEdge)
+                .frame(maxWidth: 232, maxHeight: 220)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            Group {
+                if !message.content.caption.isEmpty {
+                    Text(linked(message.content.caption))
+                        .typography(.bodyMedium)
+                        .foregroundStyle(tone)
+                        .tint(isOutgoing ? tone : palette.primary.color)
+                        .padding(.top, 4)
+                }
+                footer.padding(.top, 4).padding(.bottom, 2)
             }
+            .padding(.horizontal, 6)
         }
-        .controlGroupStyle(.palette)
-        Button(action: onReply) { Label(model.strings(.reply), systemImage: "arrowshape.turn.up.left") }
-        if let copied { Button { model.copy(copied) } label: { Label(model.strings(.copyMessage), systemImage: "doc.on.doc") } }
+        .padding(4)
     }
 
-    private var copied: String? {
-        guard message.content.isPicture else { return model.strings.body(of: message.content) }
-        return message.content.caption.isEmpty ? nil : message.content.caption
+    private var footer: some View {
+        HStack(spacing: 3) {
+            if message.vanishes { Image(systemName: "clock").icon(11) }
+            Text(model.time(of: message.timestamp)).typography(.labelSmall)
+            if isOutgoing { DeliveryDots(isDelivered: message.state == .delivered, tint: quiet).padding(.leading, 3) }
+        }
+        .foregroundStyle(quiet)
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        let top: CGFloat = isTight ? 6 : 18, tail: CGFloat = isTight ? 18 : 4
+        return UnevenRoundedRectangle(
+            topLeadingRadius: isOutgoing ? 18 : top, bottomLeadingRadius: isOutgoing ? 18 : tail,
+            bottomTrailingRadius: isOutgoing ? tail : 18, topTrailingRadius: isOutgoing ? top : 18
+        )
+    }
+
+    private var tint: Color {
+        if isHighlighted { return palette.tertiary.color.opacity(0.28) }
+        return isSelected ? palette.primary.color.opacity(0.18) : .clear
+    }
+
+    @ViewBuilder private var replyHint: some View {
+        if drag > 0 {
+            Image(systemName: "arrowshape.turn.up.left.fill")
+                .icon(20)
+                .foregroundStyle(palette.onSurfaceVariant.color)
+                .opacity(Double(min(drag / Self.replyDistance, 1)))
+                .padding(.leading, 12)
+        }
+    }
+
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onChanged { value in
+                guard !selects, value.translation.width > abs(value.translation.height) * 1.5 else { return }
+                drag = min(value.translation.width, Self.maximumDrag)
+            }
+            .onEnded { _ in
+                if drag >= Self.replyDistance { onReply() }
+                withAnimation(.easeOut(duration: 0.18)) { drag = 0 }
+            }
     }
 
     private func quoted(_ quote: MessageQuote) -> some View {
-        HStack(spacing: 8) {
-            Capsule().fill(.foreground.opacity(0.5)).frame(width: 3)
-            VStack(alignment: .leading, spacing: 2) {
-                if !quote.author.isEmpty { Text(quote.author).font(StadeFont.label) }
-                Text(quote.text).font(StadeFont.bodySmall).lineLimit(2)
+        let accent = isOutgoing ? palette.onPrimary.color : palette.primary.color
+        return HStack(spacing: 6) {
+            Capsule().fill(accent).frame(width: 3)
+            VStack(alignment: .leading, spacing: 0) {
+                if !quote.author.isEmpty { Text(quote.author).typography(.labelSmall, weight: .bold).foregroundStyle(accent) }
+                Text(quote.text).typography(.bodySmall).foregroundStyle(tone.opacity(0.8))
             }
+            .lineLimit(1)
         }
         .fixedSize(horizontal: false, vertical: true)
-        .opacity(0.85)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(isOutgoing ? palette.onPrimary.color.opacity(0.16) : palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 8))
         .onTapGesture { if let id = quote.id { onQuote(id) } }
     }
 
     private var reactions: [String] { [message.peerReaction, message.ownReaction].compactMap { $0.map(Self.shown) } }
 
-    private var reactionRow: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(reactions.enumerated()), id: \.offset) { _, emoji in
-                Text(emoji)
-                    .font(StadeFont.bodySmall)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(palette.surfaceContainerHighest.color, in: Capsule())
-            }
-        }
+    private var reactionPill: some View {
+        Text(reactions.count > 1 ? "\(reactions[0]) \(reactions.count)" : reactions[0])
+            .typography(.labelSmall)
+            .foregroundStyle(palette.onBackground.color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(palette.surfaceContainerHighest.color, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private static func shown(_ emoji: String) -> String { String(emoji.prefix(3)) }
 
-    private func reactionTitle(_ emoji: String) -> String {
-        model.strings(message.ownReaction == emoji ? .removeReaction : .reactWith, emoji)
+    private func linked(_ body: String) -> AttributedString {
+        var result = AttributedString(body)
+        for match in body.matches(of: /https?:\/\/[^\s<>"]+/.ignoresCase()) {
+            let address = String(match.output)
+            guard let url = URL(string: address), url.host() != nil,
+                  let lower = AttributedString.Index(match.range.lowerBound, within: result),
+                  let upper = AttributedString.Index(match.range.upperBound, within: result)
+            else { continue }
+            result[lower..<upper].link = url
+            result[lower..<upper].underlineStyle = .single
+        }
+        return result
     }
 
-    private func label(_ text: String) -> String {
-        var parts = [model.strings(.saidBy, message.isOutgoing ? model.strings(.you) : nickname, text)]
+    private var label: String {
+        var parts = [model.strings(.saidBy, isOutgoing ? model.strings(.you) : nickname, model.strings.body(of: message.content))]
         if let quote { parts.append(quote.id == nil ? quote.text : model.strings(.answered, quote.author, quote.text)) }
         if let reaction = message.ownReaction { parts.append(model.strings(.youReacted, Self.shown(reaction))) }
         if let reaction = message.peerReaction { parts.append(model.strings(.theyReacted, nickname, Self.shown(reaction))) }
         if message.vanishes { parts.append(model.strings(.vanishes)) }
-        parts.append(time)
-        if let status { parts.append(model.strings(status.text)) }
+        parts.append(model.time(of: message.timestamp))
+        if isOutgoing { parts.append(model.strings(message.state == .delivered ? .messageDelivered : .messageNotSent)) }
         return parts.joined(separator: ", ")
     }
+}
 
-    private var time: String {
-        Date(timeIntervalSince1970: Double(message.timestamp) / 1000)
-            .formatted(.dateTime.day().month().hour().minute().locale(model.language.locale))
+private struct DeliveryDots: View {
+    let isDelivered: Bool
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<2, id: \.self) { _ in
+                if isDelivered { Circle().fill(tint) } else { Circle().strokeBorder(tint, lineWidth: 1.2) }
+            }
+            .frame(width: 6, height: 6)
+        }
+    }
+}
+
+extension AppModel {
+    func copyableText(_ message: ChatMessage) -> String? {
+        let text = message.content.isPicture ? message.content.caption : strings.body(of: message.content)
+        return text.isEmpty ? nil : text
     }
 
-    private var status: (text: TextKey, symbol: String)? {
-        switch message.state {
-        case .waitingForSession, .sealed: (.messageNotSent, "clock")
-        case .delivered: (.messageDelivered, "checkmark")
-        case .received: nil
-        }
+    func time(of timestamp: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(timestamp) / 1000), calendar = Calendar.current
+        let clock = Self.formatted(date, "HH:mm")
+        if calendar.isDateInToday(date) { return clock }
+        if calendar.isDateInYesterday(date) { return strings(.yesterday, clock) }
+        return Self.formatted(date, calendar.isDate(date, equalTo: Date(), toGranularity: .year) ? "dd.MM HH:mm" : "dd.MM.yy HH:mm")
+    }
+
+    private static func formatted(_ date: Date, _ pattern: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = pattern
+        return formatter.string(from: date)
     }
 }

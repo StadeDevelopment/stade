@@ -328,18 +328,9 @@ struct AppModelTests {
         #expect(model.unlockMessage == .wrongPin)
     }
 
-    @Test func onlyTheSavedStadeIDCountsAsAMatch() async throws {
-        let model = await unlockedModel()
-        _ = await model.accept(try syntheticInvitation(), alias: "")
-        let id = try #require(model.snapshot.chats.first?.id)
-        let own = try #require(model.snapshot.identity?.stadeID)
-        #expect(ScannedIdentity(id, expected: id) == .matches)
-        #expect(ScannedIdentity(" \(id.lowercased())\n", expected: id) == .matches)
-        #expect(ScannedIdentity(own, expected: id) == .different)
-        for text in ["", "https://example.org/" + id, try syntheticInvitation(), "STADE-", String(id.dropLast()), id + "0", String(id.dropFirst(6))] {
-            #expect(ScannedIdentity(text, expected: id) == .notStadeID)
-        }
-        #expect(CameraAccess.current == .missing)
+    @Test func theAppHasNoCameraScan() {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil)
     }
 
     @Test func unlockingRightAfterLockingWaitsForTheLock() async {
@@ -352,17 +343,60 @@ struct AppModelTests {
         }
     }
 
-    @Test func theCodeHoldsTheStadeID() async throws {
+    @Test func theIdentityShowsAStadeIDAndAFingerprint() async throws {
         let model = await unlockedModel()
-        let stadeID = try #require(model.snapshot.identity?.stadeID)
-        let small = try #require(StadeIDCode.render(stadeID)?.cgImage)
-        let size = CGSize(width: small.width * 12, height: small.height * 12)
-        let image = UIGraphicsImageRenderer(size: size).image { context in
-            context.cgContext.interpolationQuality = .none
-            UIImage(cgImage: small).draw(in: CGRect(origin: .zero, size: size))
-        }
-        let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
-        let features = detector?.features(in: try #require(CIImage(image: image))) as? [CIQRCodeFeature]
-        #expect(features?.first?.messageString == stadeID)
+        let identity = try #require(model.snapshot.identity)
+        #expect(identity.stadeID.range(of: "^STADE(-[0-9A-Z]{4}){3}$", options: .regularExpression) != nil)
+        #expect(!identity.fingerprint.isEmpty)
+        #expect(identity.signingKey.count == 32)
+    }
+
+    @Test func avatarColoursFollowTheOriginalRule() {
+        #expect(AvatarTone.index(name: "", key: Data([0])) == 0)
+        #expect(AvatarTone.index(name: "", key: Data([1, 2])) == (31 + 2) % 8)
+        #expect(AvatarTone.index(name: "", key: Data([0xff])) == 0x7fff_ffff % 8)
+        #expect(AvatarTone.index(name: "D", key: Data()) == 68 % 8)
+        #expect(AvatarTone.index(name: "", key: Data(repeating: 0x7f, count: 32)) == Self.reference(Array(repeating: 0x7f, count: 32)))
+    }
+
+    private static func reference(_ bytes: [Int64]) -> Int {
+        Int(bytes.reduce(0) { ($0 * 31 + $1) & 0x7fff_ffff } % 8)
+    }
+
+    @Test func theSafetyNumberIsShownInFourRowsOfFives() {
+        let digits = String(repeating: "0123456789", count: 6)
+        let rows = ContactScreen.rows(of: digits)
+        #expect(rows.count == 4)
+        #expect(rows.allSatisfy { $0.split(separator: " ").count == 3 })
+        #expect(rows.joined().filter(\.isNumber) == digits)
+    }
+
+    @Test func aRemovedContactLeavesNoOpenScreen() async throws {
+        let model = await unlockedModel()
+        _ = await model.accept(try syntheticInvitation(), alias: "")
+        let id = try #require(model.snapshot.chats.first?.id)
+        model.open(.chat(id))
+        model.open(.profile(id))
+        await model.remove(id)
+        #expect(model.path.isEmpty)
+        #expect(model.snapshot.chats.isEmpty)
+    }
+
+    @Test func aWrongPinIsNoticedBeforeANewOneIsChosen() async {
+        let model = await unlockedModel()
+        #expect(await model.confirm(pin: pins.wrong) == .wrongPin)
+        #expect(await model.confirm(pin: pins.current) == .done)
+        model.lockNow()
+        #expect(await model.confirm(pin: pins.current) == .failed)
+    }
+
+    @Test func aSharedInvitationIsAFileThatIsRemovedAgain() async throws {
+        let model = await unlockedModel()
+        let code = await model.makeInvitation()
+        let file = try #require(await model.shareInvitation(code))
+        #expect(file.lastPathComponent == "invite.stadeid")
+        #expect(try Data(contentsOf: file) == Data(code.utf8))
+        model.forgetBackups()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }

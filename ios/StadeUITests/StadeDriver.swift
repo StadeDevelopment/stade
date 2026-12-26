@@ -23,7 +23,7 @@ final class StadeDriver {
         launch(language)
         if app.buttons["reset"].waitForExistence(timeout: 5) {
             app.buttons["reset"].tap()
-            app.alerts.buttons[language == "tr" ? "Sıfırla ve sil" : "Reset and wipe"].tap()
+            confirm(language == "tr" ? "Sıfırla ve sil" : "Reset and wipe")
         }
         XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
     }
@@ -32,22 +32,34 @@ final class StadeDriver {
         type(nickname, into: app.textFields["nickname"])
         app.buttons["continue"].tap()
         enterPin()
-        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 5))
-        enterPin()
-        XCTAssertTrue(app.buttons["lockNow"].waitForExistence(timeout: 30))
+        XCTAssertTrue(title("Confirm PIN", "Şifreyi doğrula").waitForExistence(timeout: 5))
+        confirmPin()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 30))
     }
 
-    func enterPin(wrong: Bool = false) { enter(wrong ? [(pin[0] + 1) % 10] + pin.dropFirst() : pin) }
+    var pinEntry: XCUIElement { element("pinDots") }
 
-    func enterDuressPin() { enter(duressPin) }
+    func title(_ texts: String...) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'pinTitle' AND label IN %@", texts)).firstMatch
+    }
 
-    private func enter(_ digits: [Int]) {
-        XCTAssertTrue(app.buttons["submitPin"].waitForExistence(timeout: 15))
+    func enterPin(wrong: Bool = false) { enter(wrong ? [(pin[0] + 1) % 10] + pin.dropFirst() : pin, submits: true) }
+
+    func enterDuressPin() { enter(duressPin, submits: true) }
+
+    func confirmPin() { enter(pin, submits: false) }
+
+    func confirmDuressPin() { enter(duressPin, submits: false) }
+
+    private func enter(_ digits: [Int], submits: Bool) {
+        XCTAssertTrue(pinEntry.waitForExistence(timeout: 15))
         for digit in digits {
             let key = app.buttons[String(digit)]
             reveal(key)
             key.tap()
         }
+        guard submits else { return }
+        XCTAssertTrue(app.buttons["submitPin"].waitForExistence(timeout: 5))
         reveal(app.buttons["submitPin"])
         app.buttons["submitPin"].tap()
     }
@@ -56,7 +68,8 @@ final class StadeDriver {
         let owner = try LocalIdentity.generate(nickname: name, createdAt: 0)
         try open(Invitation.create(owner: owner, addresses: []))
         XCTAssertTrue(element("notice").waitForExistence(timeout: 20))
-        if !alias.isEmpty { type(alias, into: app.textFields["contactAlias"]) }
+        reveal(app.textFields["contactAlias"])
+        type(alias.isEmpty ? name : alias, into: app.textFields["contactAlias"])
         reveal(app.buttons["acceptInvite"])
         app.buttons["acceptInvite"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", alias.isEmpty ? name : alias)).firstMatch
@@ -67,7 +80,7 @@ final class StadeDriver {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".stadeid")
         try Data(code.utf8).write(to: file)
         app.open(file)
-        if app.buttons["submitPin"].waitForExistence(timeout: 10) { enterPin() }
+        if pinEntry.waitForExistence(timeout: 10) { enterPin() }
     }
 
     func choosePhoto() {
@@ -78,7 +91,48 @@ final class StadeDriver {
         XCTAssertTrue(element("photoDraft").waitForExistence(timeout: 20))
     }
 
-    func tab(_ index: Int) { app.tabBars.buttons.element(boundBy: index).tap() }
+    func back() { app.buttons["back"].tap() }
+
+    func openChats() {
+        for _ in 0..<4 where !app.buttons["openChats"].waitForExistence(timeout: 2) { back() }
+        app.buttons["openChats"].tap()
+        XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 5))
+    }
+
+    func openAddContact() {
+        openChats()
+        app.buttons["create"].tap()
+        XCTAssertTrue(app.buttons["createContact"].waitForExistence(timeout: 5))
+        app.buttons["createContact"].tap()
+        XCTAssertTrue(app.buttons["shareInvite"].waitForExistence(timeout: 10))
+    }
+
+    func openSettings(_ section: String? = nil) {
+        openChats()
+        app.buttons["openSettings"].tap()
+        XCTAssertTrue(app.buttons["copyFingerprint"].waitForExistence(timeout: 5))
+        guard let section else { return }
+        reveal(app.buttons[section])
+        app.buttons[section].tap()
+        XCTAssertTrue(app.buttons["copyFingerprint"].waitForNonExistence(timeout: 5))
+    }
+
+    func confirm(_ label: String) {
+        let button = app.buttons.matching(NSPredicate(format: "identifier == 'dialogConfirm' AND label == %@", label)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+    }
+
+    func pullUp() {
+        let list = element("messageList")
+        list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+            .press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
+    }
+
+    func swipeToReply(_ message: XCUIElement) {
+        message.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: message.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
+    }
 
     func reveal(_ element: XCUIElement) {
         for _ in 0..<10 where !element.isHittable { app.swipeUp(velocity: .slow) }

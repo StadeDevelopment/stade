@@ -19,12 +19,6 @@ final class AppModel {
         case unavailable
     }
 
-    enum Tab: Hashable {
-        case chats
-        case add
-        case settings
-    }
-
     enum UnlockMessage: Equatable {
         case wrongPin
         case biometricInvalidated
@@ -92,8 +86,8 @@ final class AppModel {
     private(set) var copies = 0
     private(set) var pendingInvitation: PendingInvitation?
     var showsFailure = false
-    var tab = Tab.chats
-    var chatPath = [String]()
+    var tab = HomeDestination.chats
+    var path = [Route]()
 
     var language: StadeLanguage {
         didSet {
@@ -154,6 +148,24 @@ final class AppModel {
     }
 
     var isUnlocked: Bool { stage == .unlocked }
+
+    var chatPath: [String] {
+        get { path.compactMap { if case .chat(let id) = $0 { id } else { nil } } }
+        set { path = newValue.map(Route.chat) }
+    }
+
+    func open(_ route: Route) {
+        guard isUnlocked, path.last != route else { return }
+        path.append(route)
+    }
+
+    func show(_ route: Route?) {
+        guard isUnlocked else { return }
+        tab = .chats
+        path = route.map { [$0] } ?? []
+    }
+
+    func back() { if !path.isEmpty { path.removeLast() } }
 
     func start() async {
         guard !started else { return }
@@ -255,6 +267,12 @@ final class AppModel {
         case .cancelled: .cancelled
         case .unavailable, .failed: .failed
         }
+    }
+
+    func confirm(pin: String) async -> PinChange {
+        guard let session, isUnlocked, let confirmed = try? await session.confirm(pin: pin) else { return .failed }
+        confirmed.dataKey?.erase()
+        return confirmed.outcome == .success ? .done : refused(confirmed.outcome)
     }
 
     func disableBiometrics() {
@@ -372,6 +390,7 @@ final class AppModel {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         pendingInvitation = InvitationFile.read(url).map(PendingInvitation.code) ?? .invalid
+        path = []
         tab = .add
     }
 
@@ -398,6 +417,11 @@ final class AppModel {
 
     var localAddresses: [LocalAddress] {
         if case .ready(let addresses) = localNetwork { addresses } else { [] }
+    }
+
+    func shareInvitation(_ code: String) async -> URL? {
+        let backups = backups
+        return await Task.detached { try? backups.newInvitation(code) }.value
     }
 
     var ownAddresses: [String] { localAddresses.map(\.text) + [onionAddress].compactMap { $0 } }
@@ -481,6 +505,11 @@ final class AppModel {
             if appLock.phase == .unlocked { showsFailure = true }
             return nil
         }
+    }
+
+    func remove(_ contactID: String) async {
+        guard await perform({ try await $0.removeContact(contactID) }) != nil else { return }
+        path.removeAll { $0.conversation == contactID }
     }
 
     func wipe() async { await wipe(reportingFailure: true) }
@@ -641,7 +670,7 @@ final class AppModel {
 
     private func clearVisibleData() {
         snapshot = SessionSnapshot()
-        chatPath = []
+        path = []
         tab = pendingInvitation == nil ? .chats : .add
         showsFailure = false
         backups.clear()
