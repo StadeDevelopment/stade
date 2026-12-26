@@ -30,7 +30,7 @@ final class ChatPartsTests: XCTestCase {
     }
 
     private func tools(_ language: StadeLanguage = .english) -> ConversationTools {
-        ConversationTools(contactID: contactID, access: model, strings: ChatStrings(language), player: VoicePlayer()) { "\($0)" }
+        ConversationTools(room: .contact(contactID), access: model, strings: ChatStrings(language), player: VoicePlayer()) { "\($0)" }
     }
 
     private func messages() async -> [ChatMessage] {
@@ -180,9 +180,9 @@ final class ChatPartsTests: XCTestCase {
         let found = await tools.find("apple", .all)
         XCTAssertEqual(Set(found), Set(sent.dropFirst().map(\.id)))
         let marked = sent[1].id, both = Set(sent.dropFirst().map(\.id))
-        await tools.togglePin(marked)
+        await tools.pin([marked])
         XCTAssertEqual(tools.pinned, [marked])
-        await tools.togglePin(marked)
+        await tools.pin([marked])
         XCTAssertEqual(tools.pinned, [])
         await tools.star([marked])
         await tools.star(both)
@@ -309,9 +309,9 @@ final class ChatPartsTests: XCTestCase {
         for scheme in [ColorScheme.dark, .light] {
             let name = scheme == .dark ? "dark" : "light"
             try await show(VStack(alignment: .leading, spacing: 12) {
-                VoiceMessageContent(message: sent[2], player: VoicePlayer())
-                VideoMessageContent(message: sent[1])
-                StickerMessageContent(message: sent[3])
+                VoiceMessageContent(id: sent[2].id, content: sent[2].content, player: VoicePlayer())
+                VideoMessageContent(id: sent[1].id, content: sent[1].content)
+                StickerMessageContent(id: sent[3].id, content: sent[3].content)
                 LinkPreviewCard(
                     preview: link, isOutgoing: false
                 )
@@ -322,7 +322,7 @@ final class ChatPartsTests: XCTestCase {
                 PinnedMessageBanner(snippet: "Sabit mesaj", count: 1) {} onUnpin: {}
                 ChatSearchBar(state: turkish.search) { _, _ in [] }
                 Spacer()
-                ConversationComposer(tools: turkish, nickname: "Mira") {}
+                ConversationComposer(tools: turkish) {}
             }, scheme, "composer-" + name)
             try await show(RecordingStrip(elapsed: 7000, cancelProgress: 0.3) {}.padding(), scheme, "recording-" + name)
             try await show(StickerPanel(
@@ -340,7 +340,7 @@ final class ChatPartsTests: XCTestCase {
         try await show(try XCTUnwrap(PictureEditor(contents: still, onSave: { _ in }, onCancel: {})), .dark, "editor")
         try await show(try XCTUnwrap(PictureEditor(contents: still, isCircular: true, onSave: { _ in }, onCancel: {})), .dark, "avatar-editor")
         try await show(StickerMaker(contents: still, onSave: { _ in }, onCancel: {}), .dark, "sticker-maker")
-        try await show(PictureViewer(contents: still, picture: try XCTUnwrap(UIImage(data: still))) {}, .dark, "viewer")
+        try await show(PhotoScreen(content: sent[0].content), .dark, "viewer")
         try await show(StickerDetails(contents: moving, timestamp: 1_790_000_000_000, canSave: true, onSave: {}, onClose: {}), .dark, "sticker-details")
         XCTAssertNil(PictureEditor(contents: Data("x".utf8), onSave: { _ in }, onCancel: {}))
     }

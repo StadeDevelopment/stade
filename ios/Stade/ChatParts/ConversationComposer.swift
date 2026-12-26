@@ -28,7 +28,6 @@ struct ConversationComposer: View {
     @State private var cancelProgress = 0.0
     @FocusState private var isWriting: Bool
     @Bindable var tools: ConversationTools
-    let nickname: String
     let onSent: () -> Void
 
     var body: some View {
@@ -49,9 +48,11 @@ struct ConversationComposer: View {
                     } else {
                         field
                     }
-                    VoiceSendButton(mode: tools.buttonMode, cancelProgress: $cancelProgress, onTap: tap) {
-                        if tools.canSchedule() { schedules = true }
-                    } onCancel: { tools.recorder.cancel() }
+                    VoiceSendButton(
+                        mode: tools.buttonMode, cancelProgress: $cancelProgress, onTap: tap,
+                        onSchedule: tools.room.isContact ? { if tools.canSchedule() { schedules = true } } : nil,
+                        onCancel: { tools.recorder.cancel() }
+                    )
                 }
             }
             .padding(.horizontal, 10)
@@ -136,7 +137,7 @@ struct ConversationComposer: View {
                 }
             }
             .frame(height: 54)
-            .accessibilityIdentifier("attachMedia")
+            .accessibilityIdentifier("choosePhoto")
         }
         .foregroundStyle(palette.primary.color)
         .padding(.horizontal, 5)
@@ -160,10 +161,10 @@ struct ConversationComposer: View {
         } onDeletePack: { pack in Task { await tools.remove(pack) } }
     }
 
-    private func reply(_ target: ChatMessage) -> some View {
+    private func reply(_ target: ReplyTarget) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(strings(.replyingToLabel, target.isOutgoing ? strings(.youLabel) : nickname)).typography(.labelMedium)
+                Text(strings(.replyingToLabel, target.author)).typography(.labelMedium)
                     .foregroundStyle(palette.primary.color)
                 Text(ChatText.preview(of: target.content, labels: strings.labels)).typography(.bodySmall).lineLimit(1)
                     .foregroundStyle(palette.onSurfaceVariant.color)

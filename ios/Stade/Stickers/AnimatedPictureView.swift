@@ -59,7 +59,9 @@ struct StickerMessageContent: View {
     @Environment(\.chatStrings) private var strings
     @State private var contents: Data?
     @State private var isLoaded = false
-    let message: ChatMessage
+    let id: String
+    let content: MessageBody
+    var vanishes = false
 
     var body: some View {
         Group {
@@ -74,7 +76,7 @@ struct StickerMessageContent: View {
         .foregroundStyle(palette.onSurfaceVariant.color)
         .frame(width: 120, height: 120)
         .overlay(alignment: .bottomTrailing) {
-            if message.vanishes {
+            if vanishes {
                 Icon(.schedule, size: 11)
                     .foregroundStyle(palette.onSurfaceVariant.color)
                     .frame(width: 20, height: 20)
@@ -84,8 +86,8 @@ struct StickerMessageContent: View {
         .accessibilityElement()
         .accessibilityLabel(strings(.stickerMessage))
         .accessibilityIdentifier("stickerMessage")
-        .task(id: message.id) {
-            let content = message.content
+        .task(id: id) {
+            let content = content
             contents = await Task.detached { content.attachment }.value
             isLoaded = true
         }

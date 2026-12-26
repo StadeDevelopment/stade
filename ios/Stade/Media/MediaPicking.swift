@@ -100,11 +100,14 @@ struct PendingPicturesStrip: View {
                         }
                         .buttonStyle(StadePressStyle())
                         .accessibilityLabel(strings(.removeAttachment))
+                        .accessibilityIdentifier("removePhoto")
                     }
                 }
             }
         }
         .scrollIndicators(.hidden)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("photoDraft")
         .accessibilityIdentifier("pendingPictures")
     }
 }

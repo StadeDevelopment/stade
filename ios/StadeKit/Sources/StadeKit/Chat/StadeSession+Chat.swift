@@ -97,13 +97,22 @@ extension StadeSession {
         changeFeed.yield()
     }
 
-    public func search(_ query: String, filter: SearchFilter = .all, in contactID: String) throws -> [String] {
+    public func search(_ query: String, filter: SearchFilter = .all, scope: StarScope = .direct, in chat: String) throws -> [String] {
         let wanted = KotlinText.trimmed(query)
         guard filter != .all || !wanted.isEmpty else { return [] }
-        let storage = try stored()
-        try storage.endExpiredVanishSessions(now: now())
-        return try storage.messages(with: contactID).reversed()
-            .filter { Self.matches($0, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
+        switch scope {
+        case .direct:
+            let storage = try stored()
+            try storage.endExpiredVanishSessions(now: now())
+            return try storage.messages(with: chat).reversed()
+                .filter { Self.matches($0, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
+        case .group:
+            return try groupMessages(chat).reversed()
+                .filter { Self.matches($0.content, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
+        case .stadium:
+            return try stadiumMessages(chat).reversed()
+                .filter { Self.matches($0.content, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
+        }
     }
 
     public func searchEverywhere(_ query: String) throws -> [MessageMatch] {
@@ -195,8 +204,11 @@ extension StadeSession {
     }
 
     private static func matches(_ message: ChatMessage, _ query: String, _ filter: SearchFilter) -> Bool {
-        let content = message.content
-        guard !message.isOutgoingControl, filter.includes(content.kind) else { return false }
+        !message.isOutgoingControl && matches(message.content, query, filter)
+    }
+
+    private static func matches(_ content: MessageBody, _ query: String, _ filter: SearchFilter) -> Bool {
+        guard filter.includes(content.kind) else { return false }
         return filter != .all || content.content.range(of: query, options: .caseInsensitive) != nil
     }
 

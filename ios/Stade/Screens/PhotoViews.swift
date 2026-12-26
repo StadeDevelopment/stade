@@ -33,12 +33,29 @@ struct PhotoView: View {
 
 struct PhotoScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.chatStrings) private var strings
+    @State private var note: ChatNotice?
     let content: MessageBody
 
     var body: some View {
         PhotoViewer(label: model.strings.body(of: content), caption: content.caption) {
             PhotoView(content: content, maximumEdge: PhotoView.fullEdge)
-        } actions: { EmptyView() }
+        } actions: {
+            ChatIconButton(icon: .fileDownload, title: strings(.saveImageAction), size: 24) { export { await PictureExport.save($0) } }
+                .accessibilityIdentifier("savePhoto")
+            ChatIconButton(icon: .contentCopy, title: strings(.copyImageAction), size: 24) { export { PictureExport.copy($0) } }
+                .accessibilityIdentifier("copyPhoto")
+        }
+        .chatNotice($note)
+    }
+
+    private func export(_ action: @escaping @MainActor (Data) async -> ChatTextKey) {
+        Task {
+            let content = content
+            guard let contents = await Task.detached(operation: { content.imageData }).value else { return }
+            let outcome = await action(contents)
+            note = ChatNotice(text: strings(outcome), kind: [.imageSaved, .imageCopied].contains(outcome) ? .success : .error)
+        }
     }
 }
 
@@ -119,47 +136,5 @@ struct PhotoViewer<Picture: View, Actions: View>: View {
     private func toggleZoom() {
         offset = .zero
         scale = scale > 1.01 ? 1 : Self.doubleTapScale
-    }
-}
-
-struct PhotoDraft: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.stadePalette) private var palette
-    let image: MessageImage
-    let onRemove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if let picture = UIImage(data: image.data) {
-                Image(uiImage: picture)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 72, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-                    .overlay(alignment: .topTrailing) { remove }
-            }
-            Text(model.strings(.photoPreviewBody))
-                .typography(.labelSmall)
-                .foregroundStyle(palette.onSurfaceVariant.color)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("photoDraft")
-        }
-    }
-
-    private var remove: some View {
-        Button(action: onRemove) {
-            Icon(.close, size: 14)
-                .foregroundStyle(palette.onErrorContainer.color)
-                .frame(width: 20, height: 20)
-                .background(palette.errorContainer.color, in: Circle())
-                .padding(4)
-                .frame(width: 44, height: 44, alignment: .topTrailing)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(StadePressStyle())
-        .accessibilityLabel(model.strings(.photoRemove))
-        .accessibilityIdentifier("removePhoto")
     }
 }

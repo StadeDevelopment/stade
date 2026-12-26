@@ -139,12 +139,10 @@ struct ChatNoticeBanner: ViewModifier {
                     Icon(icon(notice.kind), size: 22)
                     Text(notice.text).typography(.bodyMedium).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .foregroundStyle(notice.kind == .error ? palette.onErrorContainer.color : palette.onSecondaryContainer.color)
+                .foregroundStyle(tones(notice.kind).text.color)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(
-                    notice.kind == .error ? palette.errorContainer.color : palette.secondaryContainer.color, in: RoundedRectangle(cornerRadius: 20)
-                )
+                .background(tones(notice.kind).fill.color, in: RoundedRectangle(cornerRadius: 20))
                 .shadow(radius: 6)
                 .padding(12)
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -158,6 +156,14 @@ struct ChatNoticeBanner: ViewModifier {
             }
         }
         .animation(.easeOut(duration: 0.25), value: notice)
+    }
+
+    private func tones(_ kind: ChatNotice.Kind) -> (fill: TonePair, text: TonePair) {
+        switch kind {
+        case .success: (palette.primaryContainer, palette.onPrimaryContainer)
+        case .error: (palette.errorContainer, palette.onErrorContainer)
+        case .info: (palette.secondaryContainer, palette.onSecondaryContainer)
+        }
     }
 
     private func icon(_ kind: ChatNotice.Kind) -> StadeIcon {

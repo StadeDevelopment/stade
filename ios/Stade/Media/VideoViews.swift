@@ -8,7 +8,8 @@ struct VideoMessageContent: View {
     @State private var contents: Data?
     @State private var isLoaded = false
     @State private var isExpanded = false
-    let message: ChatMessage
+    let id: String
+    let content: MessageBody
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -17,30 +18,33 @@ struct VideoMessageContent: View {
                     .frame(width: 240, height: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             } else {
-                Button { isExpanded = true } label: {
-                    HStack(spacing: 8) {
-                        Icon(.playArrow, size: 24)
-                            .frame(width: 44, height: 44)
-                            .background(.foreground.opacity(0.14), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(strings(.videoMessage)).typography(.bodyMedium)
-                            Text(isLoaded && contents == nil ? "" : strings(.tapToPlayVideo)).typography(.labelMedium).opacity(0.7)
-                        }
+                HStack(spacing: 8) {
+                    Icon(.playArrow, size: 24)
+                        .frame(width: 36, height: 36)
+                        .background(.foreground.opacity(0.14), in: Circle())
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(strings(.videoMessage)).typography(.bodyMedium)
+                        Text(isLoaded && contents == nil ? "" : strings(.tapToPlayVideo)).typography(.labelSmall).opacity(0.7)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(StadePressStyle())
-                .disabled(contents == nil)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: play)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, play)
                 .accessibilityIdentifier("videoMessage")
             }
-            if !message.content.caption.isEmpty { Text(message.content.caption).typography(.bodyMedium) }
+            if !content.caption.isEmpty { Text(content.caption).typography(.bodyMedium) }
         }
-        .task(id: message.id) {
-            let content = message.content
+        .task(id: id) {
+            let content = content
             contents = await Task.detached { content.attachment.flatMap { $0.isEmpty ? nil : $0 } }.value
             isLoaded = true
         }
     }
+
+    private func play() { if contents != nil { isExpanded = true } }
 }
 
 struct VideoPlayback: View {

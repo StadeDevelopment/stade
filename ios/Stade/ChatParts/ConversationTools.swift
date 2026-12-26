@@ -29,16 +29,22 @@ extension SessionAccess {
     }
 }
 
+struct ReplyTarget: Equatable {
+    let id: String
+    let author: String
+    let content: MessageBody
+}
+
 @MainActor
 @Observable
 final class ConversationTools {
-    let contactID: String
+    let room: ChatRoom
     let recorder = VoiceRecorder()
     let player: VoicePlayer
     let search = ChatSearchState()
 
     var draft = "" { didSet { if draft != oldValue { draftChanged() } } }
-    var replyTarget: ChatMessage?
+    var replyTarget: ReplyTarget?
     var pictures = [MessageImage]()
     var video: MessageVideo?
     var voice: VoiceNote?
@@ -55,19 +61,20 @@ final class ConversationTools {
 
     @ObservationIgnored private let access: any SessionAccess
     @ObservationIgnored private let strings: ChatStrings
-    @ObservationIgnored private let describe: (MessageFailure) -> String
+    @ObservationIgnored private let describe: (any Error) -> String
     @ObservationIgnored private var typing: TypingReporter?
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var savedDraft: String?
 
     init(
-        contactID: String, access: any SessionAccess, strings: ChatStrings, player: VoicePlayer, describe: @escaping (MessageFailure) -> String
+        room: ChatRoom, access: any SessionAccess, strings: ChatStrings, player: VoicePlayer, describe: @escaping (any Error) -> String
     ) {
         self.describe = describe
-        self.contactID = contactID
+        self.room = room
         self.access = access
         self.strings = strings
         self.player = player
+        guard case .contact(let contactID) = room else { return }
         typing = TypingReporter { [weak access] isTyping in
             _ = await access?.attempt { try await $0.reportTyping(isTyping, to: contactID) }
         }
@@ -80,7 +87,7 @@ final class ConversationTools {
 
     func open() async {
         guard savedDraft == nil else { return await refresh() }
-        let id = contactID
+        let id = room.id
         let restored = await access.perform { try await $0.draft(in: id) }
         savedDraft = restored
         if let restored, draft.isEmpty { draft = restored }
@@ -98,11 +105,11 @@ final class ConversationTools {
     }
 
     func refresh() async {
-        let id = contactID
+        let id = room.id, scope = room.scope
         let state = await access.perform { session in
             (
                 try await session.scheduledMessages(for: id), try await session.pinnedMessages(in: id),
-                Set(try await session.starredReferences().filter { $0.scope == .direct && $0.chatID == id }.map(\.messageID))
+                Set(try await session.starredReferences().filter { $0.scope == scope && $0.chatID == id }.map(\.messageID))
             )
         }
         guard let state else { return }
@@ -156,33 +163,34 @@ final class ConversationTools {
 
     func send() async {
         guard canSend else { return }
-        let id = contactID, reply = replyTarget?.id, pictures = pictures, video = video, voice = voice
+        let reply = replyTarget?.id, pictures = pictures, video = video, voice = voice
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         player.stop()
         (draft, self.pictures, self.video, self.voice, replyTarget) = ("", [], nil, nil, nil)
-        if pictures.isEmpty, video == nil, !text.isEmpty {
-            let failure = await access.perform { session -> MessageFailure? in
-                do {
-                    try await session.send(text, to: id, replyingTo: reply)
-                    return nil
-                } catch {
-                    return error as? MessageFailure ?? .unknownContact
-                }
-            }
-            if let failure = failure ?? nil {
-                if draft.isEmpty { draft = text }
-                notice = ChatNotice(text: strings(.sendFailed, describe(failure)), kind: .error)
-            }
+        if pictures.isEmpty, video == nil, !text.isEmpty, let failure = await deliver(.text(text), reply) {
+            if draft.isEmpty { draft = text }
+            notice = ChatNotice(text: strings(.sendFailed, describe(failure)), kind: .error)
         }
         for (index, picture) in pictures.enumerated() {
-            let caption = index == 0 ? text : ""
-            if await !access.attempt({ try await $0.send(picture, caption: caption, to: id, replyingTo: reply) }) { show(.photoSendFailed, .error) }
+            if await deliver(.picture(picture, caption: index == 0 ? text : ""), reply) != nil { show(.photoSendFailed, .error) }
         }
-        if let video {
-            let caption = pictures.isEmpty ? text : ""
-            if await !access.attempt({ try await $0.send(video, caption: caption, to: id, replyingTo: reply) }) { show(.videoSendFailed, .error) }
+        if let video, await deliver(.video(video, caption: pictures.isEmpty ? text : ""), reply) != nil { show(.videoSendFailed, .error) }
+        if let voice, await deliver(.voice(voice), reply) != nil { show(.voiceSendFailed, .error) }
+    }
+
+    private func deliver(_ part: ChatPart, _ reply: String? = nil) async -> (any Error)? {
+        let room = room
+        let result = await access.perform { session -> Result<Void, any Error> in
+            do {
+                try await session.send(part, to: room, replyingTo: reply)
+                return .success(())
+            } catch {
+                return .failure(error)
+            }
         }
-        if let voice, await !access.attempt({ try await $0.send(voice, to: id, replyingTo: reply) }) { show(.voiceSendFailed, .error) }
+        guard let result else { return MessageFailure.unknownContact }
+        if case .failure(let error) = result { return error }
+        return nil
     }
 
     func canSchedule() -> Bool {
@@ -191,7 +199,7 @@ final class ConversationTools {
     }
 
     func schedule(at time: Int64) async {
-        let id = contactID, reply = replyTarget?.id, text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = room.id, reply = replyTarget?.id, text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let isFuture = time > Int64(Date.now.timeIntervalSince1970 * 1000)
         guard isFuture, await access.attempt({ try await $0.schedule(text, to: id, at: time, replyingTo: reply) }) else {
@@ -208,14 +216,19 @@ final class ConversationTools {
     }
 
     func send(_ sticker: Sticker) async {
-        let id = contactID
-        if await !access.attempt({ try await $0.send(sticker, to: id) }) { show(.stickerCreationFailed, .error) }
+        if await deliver(.sticker(sticker)) != nil { show(.stickerCreationFailed, .error) }
     }
 
     func addsWithoutEditing(_ contents: Data) async -> Bool {
         guard contents.starts(with: Data("GIF8".utf8)) else { return false }
         if contents.count > Attachment.maximumBytes { show(.stickerGifTooLarge, .error) } else { await addSticker(contents) }
         return true
+    }
+
+    func keep(_ sticker: MessageBody) async {
+        let isKept = await access.attempt { try await $0.keepSticker(from: sticker) }
+        show(isKept ? .stickerSavedToPack : .stickerCreationFailed, isKept ? .success : .error)
+        await refreshStickers()
     }
 
     func addSticker(_ contents: Data) async {
@@ -239,33 +252,35 @@ final class ConversationTools {
         await refreshStickers()
     }
 
-    func togglePin(_ messageID: String) async {
-        let id = contactID, isPinned = !pinned.contains(messageID)
-        _ = await access.attempt { try await $0.setPinned(isPinned, message: messageID, in: id) }
+    func pin(_ messageIDs: Set<String>) async {
+        let id = room.id, isPinned = !messageIDs.isSubset(of: pinned)
+        _ = await access.attempt { session in
+            for message in messageIDs { try await session.setPinned(isPinned, message: message, in: id) }
+        }
         await refresh()
     }
 
     func star(_ messageIDs: Set<String>) async {
-        let id = contactID, isStarred = !messageIDs.isSubset(of: starred)
+        let id = room.id, scope = room.scope, isStarred = !messageIDs.isSubset(of: starred)
         _ = await access.attempt { session in
-            for message in messageIDs { try await session.setStarred(isStarred, message: message, in: id) }
+            for message in messageIDs { try await session.setStarred(isStarred, message: message, scope: scope, in: id) }
         }
         await refresh()
     }
 
     func delete(_ messageIDs: Set<String>) async {
-        let id = contactID
-        _ = await access.attempt { try await $0.deleteMessages(messageIDs, in: id) }
+        let room = room
+        _ = await access.attempt { try await $0.delete(messageIDs, in: room) }
         await refresh()
     }
 
     func find(_ query: String, _ filter: SearchFilter) async -> [String] {
-        let id = contactID
-        return await access.perform { try await $0.search(query, filter: filter, in: id) } ?? []
+        let id = room.id, scope = room.scope
+        return await access.perform { try await $0.search(query, filter: filter, scope: scope, in: id) } ?? []
     }
 
     func setWallpaper(_ contents: Data?) async {
-        let id = contactID
+        let id = room.id
         if await access.attempt({ try await $0.setWallpaper(contents, in: id) }) {
             wallpaper = await access.perform { try await $0.wallpaper(in: id) } ?? nil
         } else {
@@ -285,7 +300,7 @@ final class ConversationTools {
 
     private func persistDraft() async {
         guard let savedDraft, savedDraft != draft else { return }
-        let id = contactID, text = draft
+        let id = room.id, text = draft
         if await access.attempt({ try await $0.saveDraft(text, in: id) }) { self.savedDraft = text }
     }
 }
