@@ -18,7 +18,7 @@ public enum AddressUpdate: Equatable, Sendable {
 }
 
 extension StadeSession {
-    public func noteVersionMismatch(with stadeID: String, peerIsNewer: Bool) {
+    public func noteVersionMismatch(with stadeID: String, peerIsNewer: Bool) async {
         versionMismatch = VersionMismatch(contactID: stadeID, peerIsNewer: peerIsNewer)
         changeFeed.yield()
     }

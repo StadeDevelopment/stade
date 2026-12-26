@@ -68,6 +68,7 @@ struct ConnectionTests {
         #expect(try await eventually { try await left.session.snapshot().versionMismatch == nil })
         #expect(try await left.session.contact(ids.right)?.isConnected == true)
         await left.session.noteVersionMismatch(with: ids.right, peerIsNewer: isNewer)
+        #expect(try await left.session.snapshot().versionMismatch == VersionMismatch(contactID: ids.right, peerIsNewer: isNewer))
         await left.session.clearVersionMismatch()
         #expect(try await left.session.snapshot().versionMismatch == nil)
         await left.session.disconnect()
