@@ -75,7 +75,7 @@ struct PinPad: View {
     }
 }
 
-private struct EntryLayout<Content: View>: View {
+struct EntryLayout<Content: View>: View {
     @ScaledMetric(relativeTo: .title) private var markSize: CGFloat = 64
     let title: String
     let message: String
@@ -106,9 +106,13 @@ struct OnboardingScreen: View {
         case nickname
         case pin
         case confirmation(String)
+        case passphrase(URL)
     }
 
     @Environment(AppModel.self) private var model
+    @State private var backup: OpenedBackup?
+    @State private var importsBackup = false
+    @State private var restoreError: BackupFailure?
     @State private var step = Step.nickname
     @State private var nickname = ""
     @State private var pin = ""
@@ -123,6 +127,25 @@ struct OnboardingScreen: View {
                     .buttonStyle(StadeFilledButtonStyle())
                     .disabled(DisplayName.sanitize(nickname).isEmpty)
                     .accessibilityIdentifier("continue")
+                Button { importsBackup = true } label: { Text(model.strings(.restoreTitle)).tapArea() }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("restore")
+                if let restoreError { ErrorText(text: model.strings(restoreError.text)) }
+            }
+            .fileImporter(isPresented: $importsBackup, allowedContentTypes: [.data]) { result in
+                guard case .success(let url) = result else { return }
+                Task {
+                    restoreError = nil
+                    if let file = await model.importBackup(url) { step = .passphrase(file) } else { restoreError = .notABackup }
+                }
+            }
+        case .passphrase(let file):
+            RestorePassphraseScreen(file: file) { opened in
+                backup = opened
+                step = .pin
+            } onFailure: { failure in
+                restoreError = failure
+                leaveRestore()
             }
         case .pin:
             EntryLayout(
@@ -134,21 +157,31 @@ struct OnboardingScreen: View {
                     mismatch = false
                     step = .confirmation($0)
                 }
-                backButton { step = .nickname }
+                backButton { leaveRestore() }
             }
         case .confirmation(let first):
             EntryLayout(title: model.strings(.confirmPinTitle), message: model.strings(.confirmPinSubtitle)) {
-                PinPad(pin: $pin, submitTitle: .create) { second in
+                PinPad(pin: $pin, submitTitle: backup == nil ? .create : .restoreAction) { second in
                     guard first == second else {
                         mismatch = true
                         step = .pin
                         return
                     }
-                    Task { await model.create(pin: first, nickname: nickname) }
+                    Task {
+                        guard let backup else { return await model.create(pin: first, nickname: nickname) }
+                        restoreError = await model.restore(backup.file, passphrase: backup.passphrase, pin: first)
+                        if restoreError != nil { leaveRestore() }
+                    }
                 }
                 backButton { step = .pin }
             }
         }
+    }
+
+    private func leaveRestore() {
+        backup = nil
+        model.forgetBackups()
+        step = .nickname
     }
 
     private func backButton(_ action: @escaping () -> Void) -> some View {

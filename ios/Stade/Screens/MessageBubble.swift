@@ -14,6 +14,7 @@ struct MessageBubble: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @State private var showsPhoto = false
     let message: ChatMessage
     let nickname: String
     let quote: MessageQuote?
@@ -26,7 +27,15 @@ struct MessageBubble: View {
         VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 6) {
                 if let quote { quoted(quote) }
-                Text(text)
+                if message.content.isPicture {
+                    PhotoView(message: message, maximumEdge: PhotoView.bubbleEdge)
+                        .frame(maxWidth: 260, maxHeight: 320)
+                        .clipShape(RoundedRectangle(cornerRadius: StadeRadius.medium))
+                        .onTapGesture { showsPhoto = true }
+                    if !message.content.caption.isEmpty { Text(message.content.caption) }
+                } else {
+                    Text(text)
+                }
             }
             .foregroundStyle(message.isOutgoing ? palette.onPrimary.color : palette.onBackground.color)
             .padding(.horizontal, 14)
@@ -36,7 +45,7 @@ struct MessageBubble: View {
                 in: RoundedRectangle(cornerRadius: StadeRadius.field)
             )
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: StadeRadius.field))
-            .contextMenu { menu(text) }
+            .contextMenu { menu }
             .onTapGesture(count: 2) { onReact(Self.doubleTapReaction) }
             if !reactions.isEmpty { reactionRow }
             ViewThatFits(in: .horizontal) {
@@ -48,12 +57,14 @@ struct MessageBubble: View {
         }
         .frame(maxWidth: .infinity, alignment: message.isOutgoing ? .trailing : .leading)
         .padding(message.isOutgoing ? .leading : .trailing, 48)
+        .fullScreenCover(isPresented: $showsPhoto) { PhotoScreen(message: message) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label(text))
         .accessibilityIdentifier("message")
         .accessibilityActions {
             Button(model.strings(.reply), action: onReply)
-            Button(model.strings(.copyMessage)) { model.copy(text) }
+            if message.content.isPicture { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
+            if let copied { Button(model.strings(.copyMessage)) { model.copy(copied) } }
             ForEach(Self.quickReactions, id: \.self) { emoji in Button(reactionTitle(emoji)) { onReact(emoji) } }
         }
     }
@@ -66,7 +77,7 @@ struct MessageBubble: View {
         if let status { Label(model.strings(status.text), systemImage: status.symbol) }
     }
 
-    @ViewBuilder private func menu(_ text: String) -> some View {
+    @ViewBuilder private var menu: some View {
         ControlGroup {
             ForEach(Self.quickReactions, id: \.self) { emoji in
                 Button { onReact(emoji) } label: { Text(emoji) }.accessibilityLabel(reactionTitle(emoji))
@@ -74,7 +85,12 @@ struct MessageBubble: View {
         }
         .controlGroupStyle(.palette)
         Button(action: onReply) { Label(model.strings(.reply), systemImage: "arrowshape.turn.up.left") }
-        Button { model.copy(text) } label: { Label(model.strings(.copyMessage), systemImage: "doc.on.doc") }
+        if let copied { Button { model.copy(copied) } label: { Label(model.strings(.copyMessage), systemImage: "doc.on.doc") } }
+    }
+
+    private var copied: String? {
+        guard message.content.isPicture else { return model.strings.body(of: message.content) }
+        return message.content.caption.isEmpty ? nil : message.content.caption
     }
 
     private func quoted(_ quote: MessageQuote) -> some View {

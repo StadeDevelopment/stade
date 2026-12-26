@@ -25,6 +25,23 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
+			<string>dev.stade.backup</string>
+			<key>UTTypeDescription</key>
+			<string>Stade backup</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>stadeios</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
 			<string>dev.stade.invitation</string>
 			<key>UTTypeDescription</key>
 			<string>Stade invite</string>

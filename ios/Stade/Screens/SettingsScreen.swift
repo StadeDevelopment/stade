@@ -8,6 +8,7 @@ struct SettingsScreen: View {
         case changePin
         case biometrics
         case duress
+        case backup
         var id: String { rawValue }
     }
 
@@ -31,6 +32,10 @@ struct SettingsScreen: View {
                     title: model.strings(.changePin), subtitle: model.strings(.changePinBody),
                     systemImage: "key.fill", position: .middle, identifier: "changePin"
                 ) { dialog = .changePin } trailing: { Chevron() }
+                RowButton(
+                    title: model.strings(.backupTitle), subtitle: model.strings(.backupSubtitle),
+                    systemImage: "externaldrive.fill", position: .middle, identifier: "backup"
+                ) { dialog = .backup } trailing: { Chevron() }
                 RowButton(
                     title: model.strings(.duressPinTitle),
                     subtitle: model.strings(model.snapshot.hasDuressPin ? .duressPinSet : .duressPinNotSet),
@@ -109,6 +114,7 @@ struct SettingsScreen: View {
             case .changePin: NewPinSheet(purpose: .unlock)
             case .duress: NewPinSheet(purpose: .duress)
             case .biometrics: BiometricSheet()
+            case .backup: BackupSheet()
             }
         }
     }
@@ -178,7 +184,7 @@ struct SettingsScreen: View {
     }
 }
 
-private struct PinSheet<Content: View>: View {
+struct PinSheet<Content: View>: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let title: String

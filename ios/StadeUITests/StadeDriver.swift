@@ -70,6 +70,14 @@ final class StadeDriver {
         if app.buttons["submitPin"].waitForExistence(timeout: 10) { enterPin() }
     }
 
+    func choosePhoto() {
+        app.buttons["choosePhoto"].tap()
+        let picture = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 30))
+        picture.tap()
+        XCTAssertTrue(element("photoDraft").waitForExistence(timeout: 20))
+    }
+
     func tab(_ index: Int) { app.tabBars.buttons.element(boundBy: index).tap() }
 
     func reveal(_ element: XCUIElement) {

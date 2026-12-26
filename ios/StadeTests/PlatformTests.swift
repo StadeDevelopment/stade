@@ -1,6 +1,7 @@
 import Foundation
 import StadeSecurity
 import StadeStorage
+import StadeUI
 import Testing
 import UIKit
 @testable import Stade
@@ -47,5 +48,27 @@ struct PlatformTests {
         #expect(pasteboard.hasStrings)
         try await Task.sleep(for: .seconds(2))
         #expect(!pasteboard.hasStrings)
+    }
+
+    @Test func theCoverHidesTheWindowWhileTheAppIsInactive() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let shield = PrivacyShield { StadePrivacyCover(mark: .stade) }
+        shield.start()
+        func covers() -> Int { scene.windows.count { !$0.isHidden && $0.windowLevel > .alert && $0.frame == scene.screen.bounds } }
+        func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: scene) }
+        post(UIScene.didActivateNotification)
+        #expect(!shield.isCovering && covers() == 0)
+        post(UIScene.willDeactivateNotification)
+        #expect(shield.isCovering && covers() > 0)
+        post(UIScene.didEnterBackgroundNotification)
+        #expect(shield.isCovering && covers() > 0)
+        post(UIScene.didActivateNotification)
+        #expect(!shield.isCovering && covers() == 0)
+        await shield.suspended {
+            post(UIScene.willDeactivateNotification)
+            #expect(!shield.isCovering)
+        }
+        post(UIScene.didActivateNotification)
+        #expect(covers() == 0)
     }
 }

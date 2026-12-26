@@ -283,6 +283,39 @@ struct AppModelTests {
         #expect(!model.snapshot.hasDuressPin && model.snapshot.chats.isEmpty)
     }
 
+    @Test func aBackupMovesTheAccountToAFreshInstall() async throws {
+        let model = await unlockedModel()
+        _ = await model.accept(try syntheticInvitation(), alias: "")
+        let id = try #require(model.snapshot.chats.first?.id), passphrase = UUID().uuidString
+        #expect(await model.send("kept", to: id) == nil)
+        #expect(await model.exportBackup(passphrase: passphrase, pin: pins.wrong) == .wrongPin)
+        guard case .ready(let file) = await model.exportBackup(passphrase: passphrase, pin: pins.current) else {
+            Issue.record("no backup")
+            return
+        }
+        #expect(file.pathExtension == BackupFile.fileExtension)
+        let elsewhere = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: elsewhere) }
+        try FileManager.default.copyItem(at: file, to: elsewhere)
+        model.lockNow()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        await settle(model)
+        let identity = await { await model.unlock(pin: pins.current); return model.snapshot.identity }()
+        await model.wipe()
+        #expect(model.stage == .onboarding)
+        let copy = try #require(await model.importBackup(elsewhere))
+        #expect(await model.checkBackup(copy, passphrase: "wrong passphrase") == .wrongPassphrase)
+        #expect(await model.restore(copy, passphrase: "wrong passphrase", pin: pins.next) == .wrongPassphrase)
+        #expect(model.stage == .onboarding)
+        #expect(await model.checkBackup(copy, passphrase: passphrase) == nil)
+        #expect(await model.restore(copy, passphrase: passphrase, pin: pins.next) == nil)
+        #expect(model.stage == .unlocked)
+        #expect(model.snapshot.identity == identity && identity != nil)
+        #expect(model.snapshot.chats.first?.preview?.text == "kept")
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        #expect(await model.restore(elsewhere, passphrase: passphrase, pin: pins.next) != nil)
+    }
+
     @Test func aRemovedDuressPinIsAWrongPin() async {
         let model = await unlockedModel()
         #expect(await model.setDuressPin(pins.duress, current: pins.current) == .done)

@@ -65,6 +65,12 @@ final class AppModel {
         case failed
     }
 
+    enum BackupExport: Equatable {
+        case ready(URL)
+        case wrongPin
+        case failed
+    }
+
     enum PendingInvitation: Equatable {
         case code(String)
         case invalid
@@ -101,6 +107,7 @@ final class AppModel {
     @ObservationIgnored private let biometrics: any BiometricVault
     @ObservationIgnored private let deviceSecret: any DeviceSecretStore
     @ObservationIgnored private let network: any Transport
+    @ObservationIgnored private let backups = BackupFiles()
     @ObservationIgnored private let directory: @Sendable () throws -> URL
     @ObservationIgnored private var session: StadeSession?
     @ObservationIgnored private var appLock: AppLock
@@ -153,6 +160,7 @@ final class AppModel {
 
     func open() async {
         stage = .loading
+        backups.clear()
         if session == nil {
             let directory = directory, deviceSecret = deviceSecret
             session = await Task.detached { try? StadeSession(directory: directory(), deviceSecret: deviceSecret) }.value
@@ -268,6 +276,65 @@ final class AppModel {
         }
     }
 
+    func exportBackup(passphrase: String, pin: String) async -> BackupExport {
+        guard let session, isUnlocked else { return .failed }
+        do {
+            let file = try backups.newFile(named: "Stade-" + Date().formatted(.iso8601.year().month().day()))
+            let outcome = try await session.exportBackup(to: file, passphrase: passphrase, pin: pin)
+            guard isUnlocked else {
+                backups.clear()
+                return .failed
+            }
+            guard outcome == .success else {
+                _ = refused(outcome)
+                return .wrongPin
+            }
+            return .ready(file)
+        } catch {
+            return .failed
+        }
+    }
+
+    func forgetBackups() { backups.clear() }
+
+    func importBackup(_ source: URL) async -> URL? {
+        let backups = backups
+        return await Task.detached { try? backups.copy(source) }.value
+    }
+
+    func checkBackup(_ file: URL, passphrase: String) async -> BackupFailure? {
+        busy = true
+        defer { busy = false }
+        return await Task.detached {
+            do {
+                try BackupFile.check(file, passphrase: passphrase)
+                return nil
+            } catch {
+                return error as? BackupFailure ?? .damaged
+            }
+        }.value
+    }
+
+    func restore(_ file: URL, passphrase: String, pin: String) async -> BackupFailure? {
+        guard let session, stage == .onboarding, !busy, let ticket = appLock.beginUnlock() else { return .damaged }
+        busy = true
+        defer { busy = false }
+        do {
+            try await session.restoreBackup(from: file, passphrase: passphrase, pin: pin)
+            backups.clear()
+            guard appLock.finishUnlock(ticket, succeeded: true) else {
+                await session.lock()
+                await showLockScreen(suggestingBiometrics: false)
+                return nil
+            }
+            await enter()
+            return nil
+        } catch {
+            _ = appLock.finishUnlock(ticket, succeeded: false)
+            return error as? BackupFailure ?? .damaged
+        }
+    }
+
     func clearDuressPin() async { await perform { try await $0.clearDuressPin() } }
 
     func lockNow() { lock(suggestingBiometrics: false) }
@@ -367,10 +434,16 @@ final class AppModel {
         }
     }
 
-    func send(_ text: String, to contactID: String, replyingTo target: String? = nil) async -> MessageFailure? {
+    func send(
+        _ text: String, with image: MessageImage? = nil, to contactID: String, replyingTo target: String? = nil
+    ) async -> MessageFailure? {
         guard let session, isUnlocked else { return nil }
         do {
-            try await session.send(text, to: contactID, replyingTo: target)
+            if let image {
+                try await session.send(image, caption: text, to: contactID, replyingTo: target)
+            } else {
+                try await session.send(text, to: contactID, replyingTo: target)
+            }
             await refresh()
             return nil
         } catch let failure as MessageFailure {
@@ -503,6 +576,7 @@ final class AppModel {
         chatPath = []
         tab = pendingInvitation == nil ? .chats : .add
         showsFailure = false
+        backups.clear()
     }
 
     private func lock(suggestingBiometrics: Bool) {

@@ -63,13 +63,14 @@ struct FieldText: View {
     var capitalization = TextInputAutocapitalization.never
     var multiline = false
     var isInvalid = false
+    var isSecret = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !text.isEmpty {
                 Text(title).font(StadeFont.label).quiet().accessibilityHidden(true)
             }
-            TextField(title, text: $text, axis: multiline ? .vertical : .horizontal)
+            field
                 .lineLimit(multiline ? 3...12 : 1...1)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(capitalization)
@@ -79,6 +80,10 @@ struct FieldText: View {
         }
         .padding(.vertical, 8)
         .modifier(StadeFieldBackground(isInvalid: isInvalid))
+    }
+
+    @ViewBuilder private var field: some View {
+        if isSecret { SecureField(title, text: $text) } else { TextField(title, text: $text, axis: multiline ? .vertical : .horizontal) }
     }
 }
 

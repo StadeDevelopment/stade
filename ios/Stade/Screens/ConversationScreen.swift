@@ -1,4 +1,5 @@
 import StadeKit
+import PhotosUI
 import StadeUI
 import SwiftUI
 
@@ -12,6 +13,9 @@ struct ConversationScreen: View {
     @State private var error: MessageFailure?
     @State private var showsInfo = false
     @State private var confirmsStop = false
+    @State private var picked: PhotosPickerItem?
+    @State private var photo: MessageImage?
+    @State private var photoFailed = false
     @FocusState private var isWriting: Bool
     let contactID: String
 
@@ -94,7 +98,15 @@ struct ConversationScreen: View {
             if let error, error != .empty {
                 ErrorText(text: model.strings(error == .tooLong ? .messageTooLong : error == .reserved ? .messageReserved : .operationFailed))
             }
+            if photoFailed { ErrorText(text: model.strings(.photoUnreadable)) }
+            if let photo { PhotoDraft(image: photo) { self.photo = nil } }
             HStack(alignment: .bottom, spacing: 8) {
+                PhotosPicker(selection: $picked, matching: .images) {
+                    Image(systemName: "photo").font(.title3).frame(width: 44, height: 48)
+                }
+                .buttonStyle(StadePressStyle())
+                .accessibilityLabel(model.strings(.photoChoose))
+                .accessibilityIdentifier("choosePhoto")
                 TextField(model.strings(.messagePlaceholder), text: $draft, axis: .vertical)
                     .lineLimit(1...6)
                     .focused($isWriting)
@@ -110,8 +122,8 @@ struct ConversationScreen: View {
                         .background(palette.primary.color, in: Circle())
                 }
                 .buttonStyle(StadePressStyle())
-                .disabled(draft.allSatisfy(\.isWhitespace))
-                .opacity(draft.allSatisfy(\.isWhitespace) ? 0.4 : 1)
+                .disabled(!canSend)
+                .opacity(canSend ? 1 : 0.4)
                 .accessibilityLabel(model.strings(.send))
                 .accessibilityIdentifier("send")
             }
@@ -121,6 +133,20 @@ struct ConversationScreen: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .background(palette.background.color)
+        .task(id: picked) { await preparePhoto() }
+    }
+
+    private var canSend: Bool { photo != nil || !draft.allSatisfy(\.isWhitespace) }
+
+    private func preparePhoto() async {
+        guard let picked else { return }
+        photoFailed = false
+        let contents = try? await picked.loadTransferable(type: Data.self)
+        let prepared = await Task.detached { contents.flatMap { try? MessageImage(preparing: $0) } }.value
+        guard !Task.isCancelled else { return }
+        photo = prepared
+        photoFailed = prepared == nil
+        self.picked = nil
     }
 
     private func replyBanner(_ target: ChatMessage) -> some View {
@@ -181,12 +207,13 @@ struct ConversationScreen: View {
     }
 
     private func send() {
-        let text = draft, target = replyTarget
+        let text = draft, target = replyTarget, image = photo
         draft = ""
         replyTarget = nil
+        photo = nil
         Task {
-            error = await model.send(text, to: contactID, replyingTo: target?.id)
-            if error != nil, draft.isEmpty { (draft, replyTarget) = (text, target) }
+            error = await model.send(text, with: image, to: contactID, replyingTo: target?.id)
+            if error != nil, draft.isEmpty, photo == nil { (draft, replyTarget, photo) = (text, target, image) }
             await reload()
         }
     }
