@@ -82,7 +82,7 @@ struct TorTests {
         await onion.show(.starting(percent: 40))
         #expect(await soon { model.torStatus == "Connecting to Tor… 40%" })
         await onion.show(.online)
-        #expect(await soon { model.torStatus == "Ready" })
+        #expect(await soon { model.torStatus == "ready" })
         await model.perform { try await $0.update { $0.autoLockSeconds = 300 } }
         model.enterBackground()
         #expect(await soon { model.onionState == .suspended })

@@ -1,4 +1,5 @@
-"NSCameraUsageDescription" = "Stade reads the QR code of a contact's Stade ID. Nothing is recorded.";
 "NSFaceIDUsageDescription" = "Stade uses Face ID to unlock the app without typing your PIN.";
 "NSLocalNetworkUsageDescription" = "Stade connects directly to a contact's device on the same Wi-Fi when you turn on local connection.";
 "NSBluetoothAlwaysUsageDescription" = "Stade Radar uses Bluetooth to find people right next to you. Nothing is sent over the internet.";
+"NSMicrophoneUsageDescription" = "Stade uses the microphone only while you record a voice message.";
+"NSPhotoLibraryAddUsageDescription" = "Stade adds a picture to your photo library only when you choose to save it.";

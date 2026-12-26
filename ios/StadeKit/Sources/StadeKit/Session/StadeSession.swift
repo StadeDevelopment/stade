@@ -35,6 +35,7 @@ public actor StadeSession {
     var announcements = [SessionEvent]()
     var announcedRosters = [String: Data]()
     var rostersAhead = Set<String>()
+    var typing = TypingState()
 
     public nonisolated let changes: AsyncStream<Void>
     public nonisolated let events: AsyncStream<SessionEvent>
@@ -184,6 +185,7 @@ public actor StadeSession {
         announcements = []
         announcedRosters = [:]
         rostersAhead = []
+        typing.clear()
         let closing = links.values
         links = [:]
         for link in closing { await link.connection.close() }
@@ -213,7 +215,8 @@ public actor StadeSession {
         var snapshot = SessionSnapshot()
         snapshot.identity = IdentitySummary(
             stadeID: storage.owner.id, nickname: storage.owner.nickname,
-            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey)
+            fingerprint: try Fingerprint.text(of: storage.owner.signing.publicKey),
+            signingKey: storage.owner.signing.publicKey
         )
         snapshot.settings = try storage.settings
         snapshot.hasDuressPin = vault.hasDuressPin
@@ -287,6 +290,7 @@ public actor StadeSession {
             isConnected: hasConfirmedLink(to: id), addressCount: contact.addresses.count,
             localAddress: contact.addresses.last(where: AddressSharing.isLocal).flatMap(LocalAddress.init),
             safetyNumber: try Fingerprint.safetyNumber(storage.owner.signing.publicKey, contact.identity.signing),
+            signingKey: contact.identity.signing,
             isMuted: contact.isMuted
         )
     }
@@ -334,17 +338,21 @@ public actor StadeSession {
         try await deliver(image.body(caption: KotlinText.trimmed(caption)), to: contactID, replyingTo: target)
     }
 
-    private func deliver(_ body: String, to contactID: String, replyingTo target: String?) async throws {
+    func deliver(_ body: String, to contactID: String, replyingTo target: String?) async throws {
         let storage = try stored()
         let contact = try knownContact(contactID, in: storage)
         if let target, try storage.message(target, with: contactID) == nil { throw MessageFailure.unknownMessage }
-        let session = try currentVanishSession(with: contactID, in: storage)
-        try storage.records.transaction {
-            var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, to: contactID)
-            message.vanishing = session.map { VanishMark(sessionID: $0.id, deadline: $0.deadline) }
-            try queue(message, for: contact, in: storage)
-        }
+        try storage.records.transaction { try enqueue(body, for: contact, replyingTo: target, in: storage) }
         await offerOutgoing(to: contactID)
+    }
+
+    func enqueue(
+        _ body: String, id: String? = nil, for contact: ContactRecord, replyingTo target: String?, in storage: SessionStorage
+    ) throws {
+        let session = try currentVanishSession(with: contact.id, in: storage)
+        var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, id: id, to: contact.id)
+        message.vanishing = session.map { VanishMark(sessionID: $0.id, deadline: $0.deadline) }
+        try queue(message, for: contact, in: storage)
     }
 
     public func react(with emoji: String, to messageID: String, in contactID: String) async throws {
@@ -407,7 +415,7 @@ public actor StadeSession {
             try register(negotiated, over: link)
             let replaced = claim(link, for: contactID)
             defer { release(link, of: contactID) }
-            try greet(contactID, isNew: negotiated.isNew)
+            try greet(contactID)
             await replaced?.close()
             if !link.awaitsConfirmation { onConnected() }
             let pinger = Task { await self.keepAlive(link, of: contactID) }
@@ -445,6 +453,7 @@ public actor StadeSession {
     private func claim(_ link: Link, for contactID: String) -> (any PeerConnection)? {
         let current = links[contactID]
         links[contactID] = link
+        noteSeen(contactID)
         changeFeed.yield()
         return current?.connection
     }
@@ -462,6 +471,8 @@ public actor StadeSession {
     private func release(_ link: Link, of contactID: String) {
         guard links[contactID]?.id == link.id else { return }
         links[contactID] = nil
+        typing.set(contactID, false)
+        noteSeen(contactID)
         changeFeed.yield()
     }
 
@@ -517,14 +528,14 @@ public actor StadeSession {
                 let text = content.kind == .text ? content.content : content.caption
                 return MessagePreview(kind: content.kind, text: String(text.prefix(Self.previewLength)), isOutgoing: $0.isOutgoing)
             },
-            lastActivity: last?.timestamp ?? contact.createdAt, isMuted: contact.isMuted
+            lastActivity: last?.timestamp ?? contact.createdAt, signingKey: contact.identity.signing, isMuted: contact.isMuted
         )
     }
 
     func newID() throws -> String { try CoreCrypto.randomBytes(16).hexadecimal }
 
-    private func newMessage(_ body: String, to contactID: String) throws -> ChatMessage {
-        ChatMessage(id: try newID(), contactID: contactID, body: body, timestamp: now(), state: .waitingForSession)
+    func newMessage(_ body: String, id: String? = nil, to contactID: String) throws -> ChatMessage {
+        ChatMessage(id: try id ?? newID(), contactID: contactID, body: body, timestamp: now(), state: .waitingForSession)
     }
 
     func knownContact(_ id: String, in storage: SessionStorage) throws -> ContactRecord {
@@ -541,7 +552,7 @@ public actor StadeSession {
         try queue(newMessage(control.encoded, to: contact.id), for: contact, in: storage)
     }
 
-    private func queue(_ message: ChatMessage, for contact: ContactRecord, in storage: SessionStorage) throws {
+    func queue(_ message: ChatMessage, for contact: ContactRecord, in storage: SessionStorage) throws {
         if var ratchet = try storage.ratchet(for: contact) {
             try seal(message, for: contact, with: &ratchet, in: storage)
             try storage.save(ratchet, for: contact.id)
@@ -617,6 +628,7 @@ public actor StadeSession {
             try resealParcels(for: contact, with: &ratchet, in: storage)
             try storage.save(ratchet, for: contact.id)
             try storage.setForgotten(contact.id, false)
+            try queueOwnProfile(for: contact, in: storage)
         }
     }
 
@@ -689,7 +701,10 @@ public actor StadeSession {
     ) throws {
         if try applyRoom(body, envelope, from: contact, in: storage) { return }
         guard contact.kind == .direct else { return }
-        guard MessageBody(body).kind != .control else { return try apply(ControlBody(body), from: contact.id, in: storage) }
+        guard MessageBody(body).kind != .control else {
+            if let presence = PresenceBody(body) { return try apply(presence, from: contact, in: storage) }
+            return try apply(ControlBody(body), from: contact.id, in: storage)
+        }
         guard try storage.message(envelope.messageID, with: contact.id) == nil else { return }
         var message = ChatMessage(
             id: envelope.messageID, contactID: contact.id, body: body, timestamp: envelope.timestamp, state: .received
@@ -704,6 +719,7 @@ public actor StadeSession {
         try storage.save(message)
         contact.unread += 1
         try storage.save(contact)
+        try noteReceived(from: contact.id, in: storage)
     }
 
     private func apply(_ control: ControlBody?, from contactID: String, in storage: SessionStorage) throws {

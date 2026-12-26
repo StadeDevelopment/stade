@@ -2,152 +2,16 @@ import StadeKit
 import StadeUI
 import SwiftUI
 
-struct Screen<Content: View>: View {
-    @Environment(\.stadePalette) private var palette
-    private let content: Content
-
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) { content }
-                .frame(maxWidth: 640)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
-                .frame(maxWidth: .infinity)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .background(palette.background.color)
-    }
-}
-
-struct Chevron: View {
-    @Environment(\.stadePalette) private var palette
-
-    var body: some View {
-        Image(systemName: "chevron.forward")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(palette.onSurfaceVariant.color)
-            .accessibilityHidden(true)
-    }
-}
-
-struct RowButton<Trailing: View>: View {
-    let title: String
-    var subtitle: String?
-    var systemImage: String?
-    var tint: Color?
-    var position = GroupPosition.single
-    var destructive = false
-    var identifier: String?
-    let action: () -> Void
-    @ViewBuilder var trailing: () -> Trailing
-
-    var body: some View {
-        Button(action: action) {
-            StadeRow(
-                title: title, subtitle: subtitle, systemImage: systemImage, imageTint: tint,
-                position: position, destructive: destructive, trailing: trailing
-            )
-        }
-        .buttonStyle(StadePressStyle())
-        .accessibilityIdentifier(identifier ?? title)
-    }
-}
-
-struct FieldText: View {
-    let title: String
-    @Binding var text: String
-    var identifier: String
-    var keyboard = UIKeyboardType.default
-    var capitalization = TextInputAutocapitalization.never
-    var multiline = false
-    var isInvalid = false
-    var isSecret = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if isSecret || !text.isEmpty {
-                Text(title).font(StadeFont.label).quiet().accessibilityHidden(true)
-            }
-            field
-                .lineLimit(multiline ? 3...12 : 1...1)
-                .keyboardType(keyboard)
-                .textInputAutocapitalization(capitalization)
-                .autocorrectionDisabled()
-                .accessibilityLabel(title)
-                .accessibilityIdentifier(identifier)
-        }
-        .padding(.vertical, 8)
-        .modifier(StadeFieldBackground(isInvalid: isInvalid))
-    }
-
-    @ViewBuilder private var field: some View {
-        if isSecret {
-            SecureField("", text: $text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 44)
-                .contentShape(.accessibility, Rectangle())
-        } else { TextField(title, text: $text, axis: multiline ? .vertical : .horizontal) }
-    }
-}
-
 struct ErrorText: View {
     @Environment(\.stadePalette) private var palette
     let text: String
 
     var body: some View {
         Text(text)
-            .font(StadeFont.bodySmall)
+            .typography(.bodySmall)
             .foregroundStyle(palette.error.color)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("error")
-    }
-}
-
-struct ToggleRow: View {
-    @Environment(\.stadePalette) private var palette
-    let title: String
-    var subtitle: String?
-    var systemImage: String?
-    @Binding var isOn: Bool
-    var position = GroupPosition.single
-    var identifier: String?
-
-    var body: some View {
-        StadeRow(title: title, subtitle: subtitle, systemImage: systemImage, position: position) {
-            Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .tint(StadeSignal.excellent)
-                .accessibilityIdentifier(identifier ?? title)
-        }
-    }
-}
-
-struct ConnectionNotice: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.stadePalette) private var palette
-
-    var body: some View {
-        if model.onionState != .online { notice }
-    }
-
-    private var notice: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.torStatus).font(StadeFont.titleSmall)
-                Text(model.strings(model.torHint)).font(StadeFont.bodySmall)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "network.slash")
-        }
-        .foregroundStyle(palette.onSecondaryContainer.color)
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.secondaryContainer.color, in: RoundedRectangle(cornerRadius: StadeRadius.large))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("torNotice")
     }
 }
 
@@ -162,11 +26,11 @@ extension AppModel {
         }
     }
 
-    var torHint: TextKey {
+    var torHint: TextKey? {
         switch onionState {
         case .failed(.clock): .torFailedClock
         case .failed: .torFailedBody
-        default: .torStartingBody
+        default: nil
         }
     }
 }
@@ -201,7 +65,11 @@ extension Localizer {
     }
 
     func preview(_ preview: MessagePreview) -> String {
-        let text = preview.kind == .text ? preview.text : placeholder(preview.kind, caption: preview.text)
+        let text = switch preview.kind {
+        case .text: preview.text
+        case .image: preview.text.isEmpty ? self(.previewPhoto) : self(.messageFrom, self(.previewPhoto), preview.text)
+        default: placeholder(preview.kind, caption: preview.text)
+        }
         return preview.isOutgoing ? self(.preview, text) : text
     }
 }

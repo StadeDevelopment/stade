@@ -158,11 +158,10 @@ extension StadeSession: HandshakeDirectory {
         await links.removeValue(forKey: contactID)?.connection.close()
     }
 
-    func greet(_ contactID: String, isNew: Bool) throws {
+    func greet(_ contactID: String) throws {
         let storage = try stored()
         guard let contact = try storage.contact(contactID) else { return }
         try storage.records.transaction {
-            if isNew, contact.kind == .direct { try greetDirectContact(contact, in: storage) }
             for join in try storage.groupJoins(from: contactID) {
                 try queueOnce(join.groupRequest, room: nil, for: contact, in: storage)
             }

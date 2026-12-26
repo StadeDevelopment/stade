@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import StadeCrypto
 import Testing
@@ -54,5 +55,30 @@ struct KotlinExportTests {
         }
         try Data(contentsOf: Bundle.module.url(forResource: "Golden", withExtension: nil)!.appendingPathComponent("handshake.json"))
             .write(to: directory.appendingPathComponent("handshake.json"))
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STADE_EXPORT_DIR"] != nil))
+    func writesChatBodiesForKotlin() async throws {
+        let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["STADE_EXPORT_DIR"]))
+        let source = Speech.samples(40_000)
+        let voice = try VoiceNote(recording: source)
+        let film = try await Film.make(codec: .hevc, type: .mov, seconds: 2)
+        defer { try? FileManager.default.removeItem(at: film) }
+        let video = try await MessageVideo(preparing: film)
+        let picture = Picture.encoded(Picture.make(width: 2000, height: 1000), as: .png)
+        let edited = try PictureEditing.apply(
+            crop: nil, strokes: [PictureStroke(points: [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.5, y: 0.5)], color: 0xff0000)], to: picture
+        )
+        let fields = [
+            "voice": voice.body, "voiceDuration": String(voice.duration), "voiceSamples": String(source.count),
+            "image": try MessageImage(preparing: edited).body(caption: "alt ı\nikinci"),
+            "video": video.body(caption: "🧅"), "videoBytes": video.data.hexadecimal,
+            "sticker": Attachment.sticker(try #require(StickerPicture.normalized(picture))),
+            "avatar": PresenceBody.avatar(try PictureEditing.avatar(from: picture)).encoded, "avatarRemoved": PresenceBody.avatar(nil).encoded,
+            "profile": PresenceBody.profile(ChatProfile(status: "dnd", bio: "merhaba 🧅")).encoded,
+            "typingOn": PresenceBody.typing(true).encoded, "typingOff": PresenceBody.typing(false).encoded
+        ]
+        try JSONEncoder().encode(fields).write(to: directory.appendingPathComponent("swift-chat.json"))
+        try video.data.write(to: directory.appendingPathComponent("swift-video.mp4"))
     }
 }

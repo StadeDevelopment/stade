@@ -4,53 +4,69 @@ import SwiftUI
 
 struct LicensesScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.stadePalette) private var palette
     @State private var catalog = try? StadeResources.licenses()
+    @State private var opened = Set<String>()
 
     var body: some View {
-        Screen {
-            if let catalog {
-                Text(model.strings(.openSourceLicensesIntro)).quiet().padding(12)
-                ForEach(Array(catalog.components.enumerated()), id: \.element.id) { index, component in
-                    NavigationLink { LicenseScreen(catalog: catalog, component: component) } label: {
-                        StadeRow(
-                            title: component.name, subtitle: "\(component.coordinate) • \(component.license)",
-                            position: .at(index, of: catalog.components.count)
-                        ) { Chevron() }
+        VStack(spacing: 0) {
+            TopBar(model.strings(.openSourceLicenses), tone: palette.primaryContainer) { model.back() }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if let catalog {
+                        note(.openSourceLicensesIntro)
+                        ForEach(catalog.components) { component in row(component, in: catalog) }
+                    } else {
+                        note(.openSourceLicensesUnavailable)
                     }
-                    .buttonStyle(StadePressStyle())
                 }
-            } else {
-                ErrorText(text: model.strings(.openSourceLicensesUnavailable))
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
             }
         }
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(model.strings(.openSourceLicenses))
-        .navigationBarTitleDisplayMode(.inline)
     }
-}
 
-private struct LicenseScreen: View {
-    @Environment(AppModel.self) private var model
-    let catalog: LicenseCatalog
-    let component: LicensedComponent
+    private func note(_ key: TextKey) -> some View {
+        Text(model.strings(key)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color).padding(12)
+    }
 
-    var body: some View {
-        Screen {
-            StadeRow(title: component.license, subtitle: component.coordinate, position: .single)
-            if let attribution = component.attribution { Text(attribution).padding(12) }
-            if let source = component.source, let url = URL(string: source) {
-                Link(destination: url) { Label(model.strings(.openSourceLicensesSource), systemImage: "arrow.up.forward.square") }
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 12)
+    private func row(_ component: LicensedComponent, in catalog: LicenseCatalog) -> some View {
+        let isOpen = opened.contains(component.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { opened.formSymmetricDifference([component.id]) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(component.name).typography(.bodyLarge)
+                    Text(component.license).typography(.bodySmall).foregroundStyle(palette.onSurfaceVariant.color)
+                }
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(StadePressStyle())
+            if isOpen { details(component, in: catalog) }
+        }
+        .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func details(_ component: LicensedComponent, in catalog: LicenseCatalog) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(component.coordinate).typography(.labelMedium)
+            if let attribution = component.attribution { Text(attribution).typography(.bodySmall) }
+            if let source = component.source { Text(model.strings(.openSourceLicensesSource) + ": " + source).typography(.bodySmall) }
             ForEach(component.texts, id: \.self) { digest in
-                StadeSectionLabel(model.strings(.openSourceLicensesText))
+                Text(model.strings(.openSourceLicensesText)).typography(.titleSmall).padding(.top, 12).accessibilityAddTraits(.isHeader)
                 Text((try? catalog.text(digest)) ?? model.strings(.openSourceLicensesUnavailable))
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
+                    .typography(.bodySmall, design: .monospaced)
+                    .foregroundStyle(palette.onSurfaceVariant.color)
             }
         }
-        .navigationTitle(component.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .textSelection(.enabled)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
     }
 }

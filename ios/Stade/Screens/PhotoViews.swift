@@ -65,23 +65,43 @@ struct PhotoScreen: View {
 
 struct PhotoDraft: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.stadePalette) private var palette
     let image: MessageImage
     let onRemove: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             if let picture = UIImage(data: image.data) {
-                Image(uiImage: picture).resizable().scaledToFill()
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: StadeRadius.medium))
+                Image(uiImage: picture)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                     .accessibilityHidden(true)
+                    .overlay(alignment: .topTrailing) { remove }
             }
-            Text(model.strings(.photoPreviewBody)).font(StadeFont.bodySmall).quiet()
+            Text(model.strings(.photoPreviewBody))
+                .typography(.labelSmall)
+                .foregroundStyle(palette.onSurfaceVariant.color)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("photoDraft")
-            Button(action: onRemove) { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                .accessibilityLabel(model.strings(.photoRemove))
-                .accessibilityIdentifier("removePhoto")
         }
+    }
+
+    private var remove: some View {
+        Button(action: onRemove) {
+            Image(systemName: "xmark")
+                .icon(14, weight: .bold)
+                .foregroundStyle(palette.onErrorContainer.color)
+                .frame(width: 20, height: 20)
+                .background(palette.errorContainer.color, in: Circle())
+                .padding(4)
+                .frame(width: 44, height: 44, alignment: .topTrailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(StadePressStyle())
+        .accessibilityLabel(model.strings(.photoRemove))
+        .accessibilityIdentifier("removePhoto")
     }
 }

@@ -79,6 +79,7 @@ final class SessionStorage {
     func removeMessage(_ id: String, with contactID: String) throws {
         try records.delete(.message, id: Self.join(contactID, id))
         try records.delete(.outgoing, id: Self.join(contactID, id))
+        try removeMarks(of: id, in: contactID)
     }
 
     func vanishSessions(with contactID: String) throws -> [VanishSession] {

@@ -1,185 +1,289 @@
 import StadeKit
-import PhotosUI
 import StadeUI
 import SwiftUI
 
 struct ConversationScreen: View {
+    private static let farFromEnd: CGFloat = 420
+    private static let space = "conversation"
+
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var conversation = Conversation()
-    @State private var draft = ""
+    @State private var hasLoaded = false
     @State private var replyTarget: ChatMessage?
-    @State private var error: MessageFailure?
-    @State private var showsInfo = false
+    @State private var selection = Set<String>()
+    @State private var highlighted: String?
+    @State private var choosesDuration = false
     @State private var confirmsStop = false
-    @State private var picked: PhotosPickerItem?
-    @State private var photo: MessageImage?
-    @State private var photoFailed = false
-    @FocusState private var isWriting: Bool
+    @State private var deletes: ChatSummary?
+    @State private var pull: CGFloat = 0
+    @State private var isFar = false
     let contactID: String
+    var isPanel = false
 
     private var chat: ChatSummary? { model.snapshot.chats.first { $0.id == contactID } }
     private var nickname: String { chat?.nickname ?? "" }
 
     var body: some View {
-        ScrollViewReader { scroll in
-            ScrollView {
-                LazyVStack(spacing: 6) {
-                    if sizeClass != .regular { ConnectionNotice().padding(.bottom, 8) }
-                    if conversation.messages.isEmpty {
-                        StadeEmptyState(
-                            systemImage: "lock.fill",
-                            title: model.strings(.conversationEmpty), message: model.strings(.conversationEmptyBody)
-                        )
-                    }
-                    ForEach(conversation.messages) { message in
-                        MessageBubble(
-                            message: message, nickname: nickname, quote: quote(for: message),
-                            onReply: { reply(to: message) }, onReact: { react(with: $0, to: message) },
-                            onQuote: { target in withAnimation { scroll.scrollTo(target, anchor: .center) } }
-                        )
-                    }
-                }
-                .frame(maxWidth: 720)
-                .padding(16)
-                .frame(maxWidth: .infinity)
-            }
-            .defaultScrollAnchor(conversation.messages.isEmpty ? .top : .bottom)
+        VStack(spacing: 0) {
+            if selection.isEmpty { topBar } else { selectionBar }
+            if let deadline = conversation.vanishing?.deadline { VanishBanner(deadline: deadline) }
+            messages
+            if pull > 0 { VanishPull(progress: pull) }
+            ChatComposer(contactID: contactID, nickname: nickname, replyTarget: $replyTarget) { await reload() }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(palette.background.color)
-        .safeAreaInset(edge: .bottom) { composer }
+        .background(palette.surface.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(nickname)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                vanishMenu
-                Button { showsInfo = true } label: { Image(systemName: "info.circle") }
-                    .accessibilityLabel(model.strings(.contactInfo))
-                    .accessibilityIdentifier("contactInfo")
-            }
-        }
-        .sheet(isPresented: $showsInfo) { ContactScreen(contactID: contactID) }
-        .alert(model.strings(.vanishTitle), isPresented: $confirmsStop) {
-            Button(model.strings(.vanishStop), role: .destructive) { change { try await $0.stopVanishing(in: contactID) } }
-            Button(model.strings(.cancel), role: .cancel) {}
-        } message: {
-            Text(model.strings(.vanishStopBody))
-        }
+        .contactActions(selected: .constant(nil), deleting: $deletes)
+        .sheet(isPresented: $choosesDuration) { durations }
+        .confirmation(
+            model.strings(.vanishStopTitle), message: model.strings(.vanishStopBody), symbol: "clock",
+            isPresented: $confirmsStop, confirm: model.strings(.vanishStop), cancel: model.strings(.cancel)
+        ) { change { try await $0.stopVanishing(in: contactID) } }
         .task(id: model.revision) { await reload() }
         .task(id: conversation.vanishing?.deadline) { await expire() }
     }
 
-    @ViewBuilder private var vanishMenu: some View {
-        if conversation.vanishing == nil {
-            Menu {
-                Section(model.strings(.vanishTitle)) {
-                    ForEach(VanishDuration.options, id: \.self) { duration in
-                        Button(model.strings.duration(duration)) {
-                            change { try await $0.startVanishing(in: contactID, for: duration) }
+    private var topBar: some View {
+        TopBar(onBack: isPanel ? nil : { model.back() }) {
+            Button { model.open(.profile(contactID)) } label: {
+                HStack(spacing: 10) {
+                    if let chat { Avatar(name: chat.nickname, key: chat.signingKey, size: 36) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(nickname).typography(.titleMedium)
+                            if chat?.isVerified == true { VerifiedMark(size: 14) }
+                        }
+                        if let chat, chat.presence != .unknown {
+                            HStack(spacing: 5) {
+                                Circle().fill(chat.isConnected ? palette.online : palette.offline).frame(width: 7, height: 7)
+                                Text(model.strings(chat.isConnected ? .online : .offline))
+                                    .typography(.labelSmall)
+                                    .foregroundStyle(palette.onSurfaceVariant.color)
+                            }
                         }
                     }
+                    .lineLimit(1)
                 }
-            } label: { Image(systemName: "timer") }
-            .accessibilityLabel(model.strings(.vanishTitle))
-            .accessibilityIdentifier("vanish")
-        } else {
-            Button { confirmsStop = true } label: { Image(systemName: "timer.circle.fill") }
-                .accessibilityLabel(model.strings(.vanishTitle) + ", " + model.strings(.vanishStop))
-                .accessibilityIdentifier("vanish")
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(StadePressStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(nickname + ", " + model.strings(.viewProfile))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("contactInfo")
+        } actions: {
+            Button { deletes = chat } label: {
+                Image(systemName: "trash.fill").icon(24).foregroundStyle(palette.error.color).frame(width: 48, height: 48)
+            }
+            .accessibilityLabel(model.strings(.deleteContact))
+            .accessibilityIdentifier("deleteChat")
         }
     }
 
-    private var composer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let deadline = conversation.vanishing?.deadline { VanishBanner(deadline: deadline) }
-            if let replyTarget { replyBanner(replyTarget) }
-            if let error, error != .empty {
-                ErrorText(text: model.strings(error == .tooLong ? .messageTooLong : error == .reserved ? .messageReserved : .operationFailed))
+    private var selectionBar: some View {
+        HStack(spacing: 0) {
+            Button { selection = [] } label: { Image(systemName: "xmark").icon(24).frame(width: 48, height: 48) }
+                .accessibilityLabel(model.strings(.cancelSelection))
+                .accessibilityIdentifier("cancelSelection")
+            BarTitle(text: model.strings(.selected, selection.count), style: .titleMedium)
+                .padding(.leading, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let copied = selected.flatMap(model.copyableText) {
+                Button {
+                    model.copy(copied)
+                    selection = []
+                } label: { Image(systemName: "doc.on.doc.fill").icon(24).frame(width: 48, height: 48) }
+                    .accessibilityLabel(model.strings(.copyMessage))
+                    .accessibilityIdentifier("copyMessage")
             }
-            if photoFailed { ErrorText(text: model.strings(.photoUnreadable)) }
-            if let photo { PhotoDraft(image: photo) { self.photo = nil } }
-            HStack(alignment: .bottom, spacing: 8) {
-                PhotosPicker(selection: $picked, matching: .images) {
-                    Image(systemName: "photo").font(.title3).frame(width: 44, height: 48).contentShape(Rectangle())
-                }
-                .contentShape(.accessibility, Rectangle())
-                .buttonStyle(StadePressStyle())
-                .accessibilityLabel(model.strings(.photoChoose))
-                .accessibilityIdentifier("choosePhoto")
-                TextField(model.strings(.messagePlaceholder), text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($isWriting)
+        }
+        .buttonStyle(StadePressStyle())
+        .foregroundStyle(palette.onBackground.color)
+        .padding(.horizontal, 4)
+        .frame(minHeight: 64)
+        .background(palette.surface.color, ignoresSafeAreaEdges: .top)
+    }
+
+    private var selected: ChatMessage? {
+        selection.count == 1 ? conversation.messages.first { selection.contains($0.id) } : nil
+    }
+
+    private var messages: some View {
+        GeometryReader { area in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        LazyVStack(spacing: 2) {
+                            ForEach(Array(conversation.messages.enumerated()), id: \.element.id) { index, message in
+                                row(message, after: index > 0 ? conversation.messages[index - 1] : nil, scroll)
+                            }
+                        }
+                        Color.clear.frame(height: 1).id("end").background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: EndOffset.self, value: proxy.frame(in: .named(Self.space)).maxY)
+                            }
+                        }
+                    }
+                    .background { PullObserver(onPull: pulled) }
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 12)
-                    .modifier(StadeFieldBackground())
-                    .accessibilityLabel(model.strings(.messagePlaceholder))
-                    .accessibilityIdentifier("composer")
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(palette.onPrimary.color)
-                        .frame(width: 48, height: 48)
-                        .background(palette.primary.color, in: Circle())
+                    .frame(minHeight: area.size.height, alignment: .top)
                 }
-                .buttonStyle(StadePressStyle())
-                .disabled(!canSend)
-                .opacity(canSend ? 1 : 0.4)
-                .accessibilityLabel(model.strings(.send))
-                .accessibilityIdentifier("send")
+                .defaultScrollAnchor(.bottom)
+                .scrollBounceBehavior(.always)
+                .scrollDismissesKeyboard(.interactively)
+                .coordinateSpace(.named(Self.space))
+                .onPreferenceChange(EndOffset.self) { end in
+                    MainActor.assumeIsolated { scrolled(end: end, height: area.size.height) }
+                }
+                .overlay { if hasLoaded, conversation.messages.isEmpty { empty } }
+                .overlay(alignment: .bottomTrailing) { if isFar { scrollButton(scroll) } }
+                .overlayPreferenceValue(SelectedBounds.self) { anchor in
+                    if let anchor, let selected { reactions(for: selected, near: anchor) }
+                }
+                .onChange(of: conversation.messages.last?.id) { _, _ in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("end", anchor: .bottom) }
+                }
             }
         }
-        .frame(maxWidth: 720)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        .background(palette.background.color)
-        .task(id: picked) { await preparePhoto() }
+        .background { ChatWallpaper() }
+        .clipped()
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: model.strings(conversation.vanishing == nil ? .vanishPrompt : .vanishStopTitle), askAboutVanishing)
+        .accessibilityIdentifier("messageList")
     }
 
-    private var canSend: Bool { photo != nil || !draft.allSatisfy(\.isWhitespace) }
-
-    private func preparePhoto() async {
-        guard let picked else { return }
-        photoFailed = false
-        let contents = try? await picked.loadTransferable(type: Data.self)
-        let prepared = await Task.detached { contents.flatMap { try? MessageImage(preparing: $0) } }.value
-        guard !Task.isCancelled else { return }
-        photo = prepared
-        photoFailed = prepared == nil
-        self.picked = nil
+    private func row(_ message: ChatMessage, after previous: ChatMessage?, _ scroll: ScrollViewProxy) -> some View {
+        MessageBubble(
+            message: message, nickname: nickname, quote: quote(for: message),
+            isTight: previous.map { $0.isOutgoing == message.isOutgoing && message.timestamp - $0.timestamp < 60_000 } ?? false,
+            isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id, selects: !selection.isEmpty,
+            onSelect: { selection.formSymmetricDifference([message.id]) },
+            onReply: { replyTarget = message },
+            onReact: { react(with: $0, to: message) },
+            onQuote: { target in show(target, scroll) }
+        )
+        .anchorPreference(key: SelectedBounds.self, value: .bounds) { selection == [message.id] ? $0 : nil }
     }
 
-    private func replyBanner(_ target: ChatMessage) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrowshape.turn.up.left.fill").quiet().accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.strings(.replyingTo, author(of: target))).font(StadeFont.label)
-                Text(model.strings.body(of: target.content)).font(StadeFont.bodySmall).quiet().lineLimit(1)
+    private func reactions(for message: ChatMessage, near anchor: Anchor<CGRect>) -> some View {
+        GeometryReader { proxy in
+            let bounds = proxy[anchor], height: CGFloat = 56, gap: CGFloat = 6
+            let above = bounds.minY - height - gap
+            QuickReactionBar(active: message.ownReaction) { emoji in
+                selection = []
+                react(with: emoji, to: message)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("replyBanner")
-            Button { replyTarget = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                .accessibilityLabel(model.strings(.cancelReply))
-                .accessibilityIdentifier("cancelReply")
+            .frame(height: height)
+            .frame(maxWidth: .infinity)
+            .offset(y: min(max(above >= 0 ? above : bounds.maxY + gap, 0), max(proxy.size.height - height, 0)))
         }
-        .padding(.leading, 12)
     }
 
-    private func author(of message: ChatMessage) -> String { message.isOutgoing ? model.strings(.you) : nickname }
+    private var empty: some View {
+        VStack(spacing: 0) {
+            if let chat { Avatar(name: chat.nickname, key: chat.signingKey, size: 64).padding(.bottom, 16) }
+            Text(model.strings(.conversationEmpty)).typography(.titleMedium)
+            Text(model.strings(.sendFirstMessage))
+                .typography(.bodyMedium)
+                .foregroundStyle(palette.onSurfaceVariant.color)
+                .padding(.top, 4)
+        }
+        .padding(32)
+        .allowsHitTesting(false)
+    }
+
+    private func scrollButton(_ scroll: ScrollViewProxy) -> some View {
+        Button { withAnimation { scroll.scrollTo("end", anchor: .bottom) } } label: {
+            Image(systemName: "chevron.down")
+                .icon(24)
+                .foregroundStyle(palette.onBackground.color)
+                .frame(width: 44, height: 44)
+                .background(palette.surfaceContainerHigh.color, in: Circle())
+                .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
+        }
+        .buttonStyle(StadePressStyle())
+        .padding(14)
+        .transition(.scale(scale: 0.7).combined(with: .opacity))
+        .accessibilityLabel(model.strings(.scrollToBottom))
+        .accessibilityIdentifier("scrollToBottom")
+    }
+
+    private var durations: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.strings(.vanishTitle))
+                    .typography(.titleMedium)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(VanishDuration.options, id: \.self) { duration in
+                    Button {
+                        choosesDuration = false
+                        change { try await $0.startVanishing(in: contactID, for: duration) }
+                    } label: {
+                        HStack(spacing: 16) {
+                            Image(systemName: "clock").icon(24).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+                            Text(model.strings.duration(duration)).typography(.bodyLarge)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(StadePressStyle())
+                }
+            }
+            .padding(.top, 24)
+            .padding(.bottom, 12)
+        }
+        .foregroundStyle(palette.onBackground.color)
+        .presentationDetents([.height(360), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
+        .presentationBackground(palette.surfaceContainerLow.color)
+    }
+
+    private func scrolled(end: CGFloat, height: CGFloat) {
+        let far = end - height > Self.farFromEnd
+        if far != isFar { withAnimation(.easeOut(duration: 0.15)) { isFar = far } }
+    }
+
+    private func pulled(_ distance: CGFloat, isReleased: Bool) {
+        let progress = selection.isEmpty && hasLoaded ? min(max(distance / VanishPull.threshold, 0), 1) : 0
+        if isReleased {
+            withAnimation(.easeOut(duration: 0.18)) { pull = 0 }
+            if progress >= 1 { askAboutVanishing() }
+        } else if progress != pull {
+            pull = progress
+        }
+    }
+
+    private func askAboutVanishing() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if conversation.vanishing == nil { choosesDuration = true } else { confirmsStop = true }
+    }
+
+    private func show(_ target: String, _ scroll: ScrollViewProxy) {
+        withAnimation { scroll.scrollTo(target, anchor: .center) }
+        withAnimation { highlighted = target }
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            withAnimation { if highlighted == target { highlighted = nil } }
+        }
+    }
 
     private func quote(for message: ChatMessage) -> MessageQuote? {
         guard let target = message.content.replyTo else { return nil }
         guard let original = conversation.messages.first(where: { $0.id == target }) else {
             return MessageQuote(id: nil, author: "", text: model.strings(.originalUnavailable))
         }
-        return MessageQuote(id: target, author: author(of: original), text: model.strings.body(of: original.content))
-    }
-
-    private func reply(to message: ChatMessage) {
-        replyTarget = message
-        isWriting = true
+        return MessageQuote(
+            id: target, author: original.isOutgoing ? model.strings(.you) : nickname, text: model.strings.body(of: original.content)
+        )
     }
 
     private func react(with emoji: String, to message: ChatMessage) {
@@ -196,7 +300,10 @@ struct ConversationScreen: View {
     private func reload() async {
         guard let loaded = await model.perform({ try await $0.conversation(with: contactID) }) else { return }
         conversation = loaded
-        if let target = replyTarget, !loaded.messages.contains(where: { $0.id == target.id }) { replyTarget = nil }
+        hasLoaded = true
+        let known = Set(loaded.messages.map(\.id))
+        if let target = replyTarget, !known.contains(target.id) { replyTarget = nil }
+        if !selection.isSubset(of: known) { selection.formIntersection(known) }
         if (chat?.unread ?? 0) > 0 { await model.perform { try await $0.markRead(contactID) } }
     }
 
@@ -206,17 +313,101 @@ struct ConversationScreen: View {
         guard (try? await Task.sleep(for: .seconds(max(0, remaining) + 0.05))) != nil else { return }
         await reload()
     }
+}
 
-    private func send() {
-        let text = draft, target = replyTarget, image = photo
-        draft = ""
-        replyTarget = nil
-        photo = nil
-        Task {
-            error = await model.send(text, with: image, to: contactID, replyingTo: target?.id)
-            if error != nil, draft.isEmpty, photo == nil { (draft, replyTarget, photo) = (text, target, image) }
-            await reload()
+private struct EndOffset: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct SelectedBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
+struct PullObserver: UIViewRepresentable {
+    let onPull: (CGFloat, Bool) -> Void
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ probe: Probe, context: Context) { probe.onPull = onPull }
+
+    static func distance(offset: CGFloat, height: CGFloat, content: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
+        max(offset - max(content + bottom - height, -top), 0)
+    }
+
+    final class Probe: UIView {
+        var onPull: (CGFloat, Bool) -> Void = { _, _ in }
+        private weak var observed: UIScrollView?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            observed?.panGestureRecognizer.removeTarget(self, action: nil)
+            observed = nil
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            observed = ancestor as? UIScrollView
+            observed?.panGestureRecognizer.addTarget(self, action: #selector(panned))
         }
+
+        @objc private func panned(_ recognizer: UIPanGestureRecognizer) {
+            guard let scroll = observed else { return }
+            let distance = PullObserver.distance(
+                offset: scroll.contentOffset.y, height: scroll.bounds.height, content: scroll.contentSize.height,
+                top: scroll.adjustedContentInset.top, bottom: scroll.adjustedContentInset.bottom
+            )
+            switch recognizer.state {
+            case .changed: onPull(distance, false)
+            case .ended: onPull(distance, true)
+            case .cancelled, .failed: onPull(0, true)
+            default: break
+            }
+        }
+    }
+}
+
+struct ChatWallpaper: View {
+    private static let wideThreshold: CGFloat = 600
+
+    @Environment(\.stadePalette) private var palette
+
+    var body: some View {
+        Canvas { context, size in
+            var pattern = context.resolve(Image("ChatPattern"))
+            pattern.shading = .color(palette.onSurfaceVariant.color.opacity(0.10))
+            let tile: CGFloat = size.width >= Self.wideThreshold ? 760 : 560
+            for left in stride(from: 0, to: size.width, by: tile) {
+                for top in stride(from: 0, to: size.height, by: tile) {
+                    context.draw(pattern, in: CGRect(x: left, y: top, width: tile, height: tile))
+                }
+            }
+        }
+        .background(palette.surfaceContainerLow.color)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct VanishPull: View {
+    static let threshold: CGFloat = 90
+
+    @Environment(\.stadePalette) private var palette
+    let progress: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(palette.surfaceContainerHighest.color, lineWidth: 3)
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(palette.primary.color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: "clock").icon(16).foregroundStyle(palette.onSurfaceVariant.color)
+        }
+        .frame(width: 40, height: 40)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: 0, alignment: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -228,16 +419,50 @@ private struct VanishBanner: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             let remaining = Int((Double(deadline) / 1000 - timeline.date.timeIntervalSince1970).rounded(.up))
-            Label(model.strings(.vanishActive, model.strings.remaining(max(0, remaining))), systemImage: "timer")
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Image(systemName: "clock").icon(16).accessibilityHidden(true)
+                Text(model.strings(.vanishActive, model.strings.remaining(max(0, remaining))))
+                    .typography(.labelLarge)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .font(StadeFont.bodySmall)
-        .foregroundStyle(palette.onSecondaryContainer.color)
+        .foregroundStyle(palette.onBackground.color)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.secondaryContainer.color, in: RoundedRectangle(cornerRadius: StadeRadius.medium))
+        .background(
+            palette.surfaceContainerHigh.color, in: UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("vanishBanner")
+    }
+}
+
+struct QuickReactionBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.stadePalette) private var palette
+    let active: String?
+    let onPick: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(MessageBubble.quickReactions, id: \.self) { emoji in
+                Button { onPick(emoji) } label: {
+                    Text(emoji)
+                        .font(.system(size: 22))
+                        .frame(width: 40, height: 40)
+                        .background(emoji == active ? palette.primary.color.opacity(0.18) : .clear, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(StadePressStyle())
+                .accessibilityLabel(model.strings(emoji == active ? .removeReaction : .reactWith, emoji))
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
+        .background(palette.surfaceContainerHighest.color, in: RoundedRectangle(cornerRadius: 26))
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
+        .transition(.scale(scale: 0.7, anchor: .bottom).combined(with: .opacity))
     }
 }

@@ -28,6 +28,15 @@ enum RecordKind: Int64, CaseIterable, Sendable {
     case stadium = 17
     case stadiumMember = 18
     case stadiumMessage = 19
+    case sticker = 30
+    case stickerPack = 31
+    case chat = 32
+    case scheduled = 33
+    case star = 34
+    case profile = 35
+    case linkPreview = 36
+    case wallpaper = 37
+    case avatar = 38
 }
 
 final class RecordStore {
