@@ -16,7 +16,7 @@ actual suspend fun shareFile(bytes: ByteArray, filename: String, mimeType: Strin
             dir.listFiles()?.forEach { runCatching { it.delete() } }
             val file = File(dir, filename)
             FileOutputStream(file).use { it.write(bytes) }
-            val uri = FileProvider.getUriForFile(context, "dev.stade.fileprovider", file)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)

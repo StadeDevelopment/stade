@@ -77,7 +77,7 @@ actual suspend fun openVideoExternally(bytes: ByteArray): Boolean =
             dir.listFiles()?.forEach { runCatching { it.delete() } }
             val file = File(dir, "stade_" + System.currentTimeMillis() + ".mp4")
             FileOutputStream(file).use { it.write(bytes) }
-            val uri = FileProvider.getUriForFile(context, "dev.stade.fileprovider", file)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "video/mp4")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
