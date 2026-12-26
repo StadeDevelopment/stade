@@ -66,7 +66,6 @@ import dev.stade.transport.Connection
 import dev.stade.ui.i18n.I18n
 import dev.stade.vanish.VanishManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -90,6 +89,7 @@ import kotlinx.datetime.Clock
 import kotlinx.serialization.json.Json
 
 private const val HANDSHAKE_STEP_MS = 45_000L
+private const val UNPROVEN_SERIAL = 0L
 private const val PING_INTERVAL_MS = 20_000L
 private const val WATCHDOG_TICK_MS = 10_000L
 private const val SILENCE_LIMIT_MS = 60_000L
@@ -164,8 +164,9 @@ class SyncEngine(
     @Volatile private var forgottenIds = emptySet<String>()
     @Volatile private var forgottenLoaded = false
     @Volatile private var pendingReAdds = emptySet<String>()
-    private val pendingHandshakes = mutableMapOf<String, CompletableDeferred<Established?>>()
-    private val pendingHandshakesLock = Mutex()
+    private val negotiations = mutableMapOf<String, PeerNegotiation>()
+    private val negotiationsLock = Mutex()
+    private val unregisteredKeys = mutableMapOf<String, Connection>()
 
     data class VersionMismatch(val peerId: String, val peerIsNewer: Boolean)
 
@@ -198,11 +199,32 @@ class SyncEngine(
         messageId: String,
         body: String,
         timestamp: Long
+    ): Boolean = queueOutgoing(owner, contact, messageId, body, timestamp, settling = false)
+
+    private suspend fun queueOutgoing(
+        owner: LocalIdentity,
+        contact: Contact,
+        messageId: String,
+        body: String,
+        timestamp: Long,
+        settling: Boolean
     ): Boolean {
         if (retired) return false
+        var held = false
         var encoded: ByteArray? = null
         val sealed = try {
-            ratchet.sealIfFits(owner, contact, body.encodeToByteArray(), messageId, timestamp) { candidate ->
+            ratchet.sealIfFits(
+                owner, contact, body.encodeToByteArray(), messageId, timestamp,
+                held = {
+                    held = !settling && contacts.isUnproven(contact.id)
+                    if (held) {
+                        outbox.recordFollowUp(
+                            owner.id, FollowUpKind.REPLY, contact.id, messageId, contact.id, null, messageId, timestamp, body
+                        )
+                    }
+                    held
+                }
+            ) { candidate ->
                 val frame = json.encodeToString(
                     MessagePayload.serializer(),
                     MessagePayload(messageId, timestamp, candidate)
@@ -214,6 +236,7 @@ class SyncEngine(
             _events.tryEmit(SyncEvent.SendFailed(contact.id, e.message ?: e::class.simpleName ?: I18n.current.unknownError))
             return false
         }
+        if (held) return true
         val frame = encoded
         if (sealed == null || frame == null) {
             _events.tryEmit(SyncEvent.SendFailed(contact.id, I18n.current.sendBodyTooLarge))
@@ -250,7 +273,10 @@ class SyncEngine(
         try {
             serve(owner, connection, outbound)
         } finally {
-            withContext(NonCancellable) { runCancellable { connection.close() } }
+            withContext(NonCancellable) {
+                sessionsLock.withLock { unregisteredKeys.values.removeAll { it === connection } }
+                runCancellable { connection.close() }
+            }
         }
 
     private suspend fun serve(owner: LocalIdentity, connection: Connection, outbound: Boolean): Boolean {
@@ -275,13 +301,15 @@ class SyncEngine(
             val replaced = sessionsLock.withLock {
                 ensureActive()
                 if (retired || !accepting) return@withLock null
+                unregisteredKeys.values.removeAll { it === connection }
+                if (isNew && contacts.get(contact.id)?.rootKey?.contentEquals(contact.rootKey) != true) return@withLock null
                 clearVersionMismatchFor(contact.id)
                 contacts.markSeen(contact.id, Clock.System.now().toEpochMilliseconds())
                 val existing = sessions[contact.id]
                 val existingHealthy = existing != null && existing.isAlive() && !existing.isStale()
-                if (outbound != preferOutbound && existingHealthy) return@withLock null
+                if (outbound != preferOutbound && existingHealthy && !isNew) return@withLock null
                 latestSessionSerial += 1
-                session.serial = latestSessionSerial
+                session.provenSerial = if (contacts.isUnproven(contact.id)) UNPROVEN_SERIAL else latestSessionSerial
                 sessions[contact.id] = session
                 _connected.value = sessions.keys.toSet()
                 listOfNotNull(existing)
@@ -442,7 +470,7 @@ class SyncEngine(
             if (!sendOurHello()) return null
         }
 
-        if (existingBeforeAuth == null && pendingHandshakesLock.withLock { peerHello.stadeId in pendingHandshakes }) return null
+        if (existingBeforeAuth == null && negotiationsLock.withLock { peerHello.stadeId in negotiations }) return null
 
         val weAreStadiumJoining = stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null
         val authMessage = authSignatureMessage(
@@ -511,11 +539,14 @@ class SyncEngine(
         if (existing != null && existing.ownerId != owner.id) return null
 
         val admission = newContactAdmission(peerHello, expected != null)
-        if (admission is NewContactAdmission.Refused) {
+        val refused = admission is NewContactAdmission.Refused ||
+            (admission == NewContactAdmission.StadiumOnly && !peerAuth.isStadiumJoin)
+        val renewing = refused && existing != null && contacts.isUnproven(existing.id)
+        if (admission is NewContactAdmission.Refused && !renewing) {
             _events.tryEmit(SyncEvent.HandshakeRejected(admission.reason, peerHello.stadeId))
             return null
         }
-        if (admission == NewContactAdmission.StadiumOnly && !peerAuth.isStadiumJoin) {
+        if (refused && !renewing) {
             _events.tryEmit(SyncEvent.HandshakeRejected(I18n.current.hsNoOpenInvite, peerHello.stadeId))
             return null
         }
@@ -523,10 +554,13 @@ class SyncEngine(
             readInviteWindow(stadiumAdmissionProvider, ::reportBackgroundFailure) == InviteWindowStatus.Open
         if (forgottenPeer) unforget(peerHello.stadeId)
 
-        val established = gatedNewContactHandshake(
-            owner, connection, peerHello, existing, ourEphemeral, peerEphemeral, admittedAsSubscriber,
-            peerHoldsSession = !peerAuth.noExistingContact, sessionSerialAtStart = sessionSerialAtStart
-        )
+        val established = negotiatingWith(peerHello.stadeId) { commit ->
+            performNewContactHandshake(
+                owner, connection, peerHello, existing, ourEphemeral, peerEphemeral, admittedAsSubscriber,
+                peerHoldsSession = !peerAuth.noExistingContact, sessionSerialAtStart = sessionSerialAtStart,
+                renewing = renewing, prefersConnection = outbound == (owner.stadeId < peerHello.stadeId), commit = commit
+            )
+        }
         if (established == null) return null
         pendingReAdds = pendingReAdds - peerHello.stadeId
         noteGroupProtocol(established.contact.id, peerHello.groupProtocol)
@@ -570,18 +604,36 @@ class SyncEngine(
         return target
     }
 
-    private suspend fun deliverFollowUp(owner: LocalIdentity, item: PendingFollowUpItem) {
+    private suspend fun settle(owner: LocalIdentity, contact: Contact): Boolean = followUpDelivery.withLock {
+        fun waiting() = outbox.pendingFollowUps(owner.id).filter { it.targetContactId == contact.id }
+        fun current() = contacts.get(contact.id)?.rootKey?.contentEquals(contact.rootKey) == true
+        while (!retired && current()) {
+            waiting().forEach { deliverFollowUp(owner, it, settling = true) }
+            val settled = ratchet.withContactLock(contact.id) {
+                (current() && waiting().isEmpty()).also { if (it) contacts.markProven(contact.id) }
+            }
+            if (settled) return@withLock true
+        }
+        false
+    }
+
+    private suspend fun deliverFollowUp(owner: LocalIdentity, item: PendingFollowUpItem, settling: Boolean = false) {
         val target = followUpTarget(owner, item)
         if (target == null || outbox.holdsMessage(target.id, item.messageId)) {
             outbox.discardFollowUp(item.id)
             return
         }
+        if (!settling && contacts.isUnproven(target.id)) return
         val groups = groupManager
         if (item.kind == FollowUpKind.RELAY && groups != null && item.groupId != null) {
-            pushRosterAhead(owner, groups, target, item.groupId)
+            pushRosterAhead(owner, groups, target, item.groupId, settling)
         }
         var encoded: ByteArray? = null
-        val sealed = ratchet.sealIfFits(owner, target, item.body.encodeToByteArray(), item.messageId, item.timestamp) { candidate ->
+        var held = false
+        val sealed = ratchet.sealIfFits(
+            owner, target, item.body.encodeToByteArray(), item.messageId, item.timestamp,
+            held = { (!settling && contacts.isUnproven(target.id)).also { held = it } }
+        ) { candidate ->
             val frame = json.encodeToString(
                 MessagePayload.serializer(),
                 MessagePayload(item.messageId, item.timestamp, candidate)
@@ -589,6 +641,7 @@ class SyncEngine(
             encoded = frame
             frame.size <= FrameCodec.MAX_LEN
         }
+        if (held) return
         val frame = encoded
         if (sealed == null || frame == null) {
             outbox.discardFollowUp(item.id)
@@ -599,7 +652,7 @@ class SyncEngine(
         sessionsLock.withLock { sessions[target.id] }?.notifyOutbox()
     }
 
-    private suspend fun pushRosterAhead(owner: LocalIdentity, groups: GroupManager, member: Contact, groupId: String) {
+    private suspend fun pushRosterAhead(owner: LocalIdentity, groups: GroupManager, member: Contact, groupId: String, settling: Boolean) {
         if (!markRosterPushed(member.id, groupId)) return
         val group = groups.getGroup(groupId) ?: return
         val entries = groups.rosterSnapshot(owner, groupId, ::rosterEntryFromContact)
@@ -607,7 +660,7 @@ class SyncEngine(
         val body = groups.encodeRoster(owner, group.id, group.name, entries) ?: return
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         runCatching {
-            queueOutgoing(owner, member, msgId, body, Clock.System.now().toEpochMilliseconds())
+            queueOutgoing(owner, member, msgId, body, Clock.System.now().toEpochMilliseconds(), settling)
         }
     }
 
@@ -660,52 +713,31 @@ class SyncEngine(
             stored.publicSigningKey.contentEquals(peerHello.signingPublicKey) &&
             stored.publicMlDsaKey.contentEquals(peerHello.mldsaPublicKey)
 
-    private suspend fun gatedNewContactHandshake(
-        owner: LocalIdentity,
-        connection: Connection,
-        peerHello: HelloPayload,
-        replacing: Contact?,
-        ourEphemeral: HandshakeEphemeral,
-        peerEphemeral: PeerEphemeral,
-        admittedAsSubscriber: Boolean,
-        peerHoldsSession: Boolean,
-        sessionSerialAtStart: Long
-    ): Established? {
-        val gateKey = peerHello.stadeId
-        val (isLeader, gate) = pendingHandshakesLock.withLock {
-            pendingHandshakes[gateKey]?.let { false to it }
-                ?: CompletableDeferred<Established?>().also { pendingHandshakes[gateKey] = it }.let { true to it }
-        }
-        if (!isLeader) {
-            return withTimeoutOrNull(50_000) { gate.await() }
+    private class PeerNegotiation {
+        var active = 0
+        val commit = Mutex()
+    }
+
+    private suspend fun negotiatingWith(peerId: String, block: suspend (Mutex) -> Established?): Established? {
+        val negotiation = negotiationsLock.withLock {
+            negotiations.getOrPut(peerId) { PeerNegotiation() }.also { it.active += 1 }
         }
         try {
-            val freshExisting = contacts.findByStadeId(peerHello.stadeId)?.takeIf { it.ownerId == owner.id }
-            val result = if (freshExisting != null && replacing == null) {
-                Established(freshExisting, false)
-            } else {
-                performNewContactHandshake(
-                    owner, connection, peerHello, replacing, ourEphemeral, peerEphemeral, admittedAsSubscriber,
-                    peerHoldsSession, sessionSerialAtStart
-                )
-            }
-            gate.complete(result?.let { Established(it.contact, it.isNew) })
-            return result
-        } catch (e: CancellationException) {
-            gate.complete(null)
-            throw e
-        } catch (e: Throwable) {
-            gate.complete(null)
-            return null
+            return runCancellable { block(negotiation.commit) }.getOrNull()
         } finally {
-            pendingHandshakesLock.withLock {
-                if (pendingHandshakes[gateKey] === gate) pendingHandshakes.remove(gateKey)
+            withContext(NonCancellable) {
+                negotiationsLock.withLock {
+                    negotiation.active -= 1
+                    if (negotiation.active == 0) negotiations.remove(peerId)
+                }
             }
         }
     }
 
-    private suspend fun hasNewerLiveSession(contactId: String, serial: Long): Boolean = sessionsLock.withLock {
-        sessions[contactId]?.let { it.serial > serial && it.isAlive() && !it.isStale() } == true
+    private suspend fun keepsCurrentKeys(contactId: String, sessionSerialAtStart: Long): Boolean = sessionsLock.withLock {
+        contactId in unregisteredKeys || sessions[contactId]?.let {
+            (it.provenSerial == UNPROVEN_SERIAL || it.provenSerial > sessionSerialAtStart) && it.isAlive() && !it.isStale()
+        } == true
     }
 
     private class SessionConfirmation(val ratchetState: ByteArray, val earlyRecord: SyncRecord?)
@@ -715,15 +747,17 @@ class SyncEngine(
         proposed: RatchetSessions.ProposedSession
     ): SessionConfirmation? {
         val probeId = Encoding.toHex(crypto.randomBytes(16))
-        val timestamp = Clock.System.now().toEpochMilliseconds()
-        val probe = MessagePayload(
-            probeId, timestamp, proposed.seal(encodeTypingBody(false).encodeToByteArray(), probeId, timestamp)
-        )
-        val probeRecord = SyncRecord(RecordType.MESSAGE, json.encodeToString(MessagePayload.serializer(), probe).encodeToByteArray())
+        val probeRecord = probeRecord(probeId) { body, timestamp -> proposed.seal(body, probeId, timestamp) }
         return withTimeoutOrNull(HANDSHAKE_STEP_MS) {
             sendActive(connection, FrameCodec.encode(probeRecord))
             awaitConfirmation(connection, proposed, probeId)
         }
+    }
+
+    private inline fun probeRecord(probeId: String, seal: (ByteArray, Long) -> ByteArray): SyncRecord {
+        val timestamp = Clock.System.now().toEpochMilliseconds()
+        val probe = MessagePayload(probeId, timestamp, seal(encodeTypingBody(false).encodeToByteArray(), timestamp))
+        return SyncRecord(RecordType.MESSAGE, json.encodeToString(MessagePayload.serializer(), probe).encodeToByteArray())
     }
 
     private suspend fun awaitConfirmation(
@@ -768,9 +802,11 @@ class SyncEngine(
         peerEphemeral: PeerEphemeral,
         admittedAsSubscriber: Boolean,
         peerHoldsSession: Boolean,
-        sessionSerialAtStart: Long
+        sessionSerialAtStart: Long,
+        renewing: Boolean,
+        prefersConnection: Boolean,
+        commit: Mutex
     ): Established? {
-        if (replacing != null && hasNewerLiveSession(replacing.id, sessionSerialAtStart)) return null
         val invite = InvitePayload(
             stadeId = peerHello.stadeId,
             nickname = sanitizeDisplayName(peerHello.nickname).ifBlank { I18n.current.unknownNickname },
@@ -781,18 +817,14 @@ class SyncEngine(
             addresses = peerHello.addresses
         )
         val isAlice = handshakeService.isAlice(owner, invite)
+        val needsConfirmation = replacing == null && peerHoldsSession
         val kemCt: ByteArray
         val kemSs: ByteArray
         if (isAlice) {
             val enc = handshakeService.encapsulateForPeer(peerEphemeral.kemPub)
             kemCt = enc.ciphertext
             kemSs = enc.sharedSecret
-            val rec = SyncRecord(RecordType.KEM_OFFER,
-                json.encodeToString(KemOfferPayload.serializer(), KemOfferPayload(kemCt)).encodeToByteArray())
-            val offerSent = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
-                runCancellable { sendActive(connection, FrameCodec.encode(rec)) }.isSuccess
-            }
-            if (offerSent != true) return null
+            if (needsConfirmation && !sendKemOffer(connection, kemCt)) return null
         } else {
             val frame = withTimeoutOrNull(45_000) { connection.receive() } ?: return null
             val rec = FrameCodec.decode(frame) ?: return null
@@ -813,18 +845,7 @@ class SyncEngine(
 
         val nickname = sanitizeDisplayName(peerHello.nickname)
             .ifBlank { I18n.current.contactNameFallback(peerHello.stadeId.takeLast(4)) }
-        val weAreStadiumJoining = stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null
-        val reAdd = peerHello.reAddRequest || peerHello.stadeId in pendingReAdds
-        val hasLocalStadiumRecord = replacing?.kind == 1 && stadiumManager?.let { manager ->
-            manager.stadiumsForContact(replacing.id).isNotEmpty() ||
-                manager.allStadiums(owner.id).any { it.creatorStadeId == replacing.id }
-        } == true
-        val stadiumKind = when {
-            weAreStadiumJoining || hasLocalStadiumRecord || admittedAsSubscriber -> 1
-            replacing?.kind == 2 && !reAdd -> 2
-            else -> 0
-        }
-        val confirmation = if (replacing != null || !peerHoldsSession) null else {
+        val confirmation = if (!needsConfirmation) null else {
             val draft = Contact(
                 id = peerHello.stadeId, ownerId = owner.id, nickname = nickname,
                 publicSigningKey = peerHello.signingPublicKey, publicHandshakeKey = peerHello.handshakePublicKey,
@@ -834,27 +855,70 @@ class SyncEngine(
             )
             confirmWithPeer(connection, ratchet.propose(owner, draft)) ?: return null
         }
-        if (replacing != null && hasNewerLiveSession(replacing.id, sessionSerialAtStart)) return null
-        val save: suspend () -> Contact = {
-            contacts.addFromHandshake(
-                owner = owner,
-                nickname = nickname,
-                peerSigningKey = peerHello.signingPublicKey,
-                peerHandshakeKey = peerHello.handshakePublicKey,
-                peerMlKemKey = peerHello.mlkemPublicKey,
-                peerMlDsaKey = peerHello.mldsaPublicKey,
-                rootKey = rootKey,
-                isAlice = isAlice,
-                addresses = peerHello.addresses,
-                kind = stadiumKind,
-                replacing = replacing,
-                ratchetState = confirmation?.ratchetState
-            )
+        return commit.withLock {
+            val current = contacts.findByStadeId(peerHello.stadeId)
+            if (current != null && current.ownerId != owner.id) return@withLock null
+            val allowed = when {
+                needsConfirmation -> true
+                replacing != null -> current?.rootKey?.contentEquals(replacing.rootKey) == true &&
+                    !keepsCurrentKeys(replacing.id, sessionSerialAtStart)
+                current == null -> true
+                else -> !isAlice && prefersConnection && contacts.isUnproven(current.id)
+            }
+            if (!allowed) return@withLock null
+            if (isAlice && !needsConfirmation && !sendKemOffer(connection, kemCt)) return@withLock null
+            val save: suspend () -> Contact = {
+                contacts.addFromHandshake(
+                    owner = owner,
+                    nickname = nickname,
+                    peerSigningKey = peerHello.signingPublicKey,
+                    peerHandshakeKey = peerHello.handshakePublicKey,
+                    peerMlKemKey = peerHello.mlkemPublicKey,
+                    peerMlDsaKey = peerHello.mldsaPublicKey,
+                    rootKey = rootKey,
+                    isAlice = isAlice,
+                    addresses = peerHello.addresses,
+                    kind = kindFor(owner, peerHello, current, admittedAsSubscriber, renewing),
+                    replacing = current,
+                    ratchetState = confirmation?.ratchetState,
+                    unproven = !needsConfirmation
+                )
+            }
+            sessionsLock.withLock { unregisteredKeys[peerHello.stadeId] = connection }
+            val saved = runCancellable { ratchet.replaceContact(peerHello.stadeId, save) }.getOrNull() ?: return@withLock null
+            Established(saved, true, confirmation?.earlyRecord)
         }
-        val newContact = runCancellable {
-            if (replacing == null) save() else ratchet.replaceContact(replacing.id, save)
-        }.getOrNull() ?: return null
-        return Established(newContact, true, confirmation?.earlyRecord)
+    }
+
+    private suspend fun sendKemOffer(connection: Connection, ciphertext: ByteArray): Boolean {
+        val record = SyncRecord(
+            RecordType.KEM_OFFER,
+            json.encodeToString(KemOfferPayload.serializer(), KemOfferPayload(ciphertext)).encodeToByteArray()
+        )
+        return withTimeoutOrNull(HANDSHAKE_STEP_MS) {
+            runCancellable { sendActive(connection, FrameCodec.encode(record)) }.isSuccess
+        } == true
+    }
+
+    private fun kindFor(
+        owner: LocalIdentity,
+        peerHello: HelloPayload,
+        current: Contact?,
+        admittedAsSubscriber: Boolean,
+        renewing: Boolean
+    ): Int {
+        val weAreStadiumJoining = stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null
+        val reAdd = peerHello.reAddRequest || peerHello.stadeId in pendingReAdds
+        val hasLocalStadiumRecord = current?.kind == 1 && stadiumManager?.let { manager ->
+            manager.stadiumsForContact(current.id).isNotEmpty() ||
+                manager.allStadiums(owner.id).any { it.creatorStadeId == current.id }
+        } == true
+        return when {
+            weAreStadiumJoining || hasLocalStadiumRecord || admittedAsSubscriber -> 1
+            renewing && current != null -> current.kind
+            current?.kind == 2 && !reAdd -> 2
+            else -> 0
+        }
     }
 
     internal fun selfAddressesFor(peerAddress: String): List<String> {
@@ -882,7 +946,8 @@ class SyncEngine(
         @Volatile private var cancelRequested = false
         private val liveness = RemoteLiveness(nowMs)
 
-        @Volatile var serial = 0L
+        @Volatile var provenSerial = UNPROVEN_SERIAL
+        @Volatile private var probeId: String? = null
 
         fun notifyOutbox() { outboxSignal.tryEmit(Unit) }
 
@@ -912,7 +977,10 @@ class SyncEngine(
                 runCancellable { connection.close() }
                 return@coroutineScope
             }
-            launch { runCatching { deliverFollowUps(owner) } }
+            launch {
+                if (provenSerial == UNPROVEN_SERIAL) runCancellable { if (isNew) requestProof() else acceptProof() }
+                runCatching { deliverFollowUps(owner) }
+            }
             val sender = launch { runSender(this@coroutineScope) }
             val receiver = launch { runReceiver(this@coroutineScope) }
             val pinger = launch { runPinger() }
@@ -925,6 +993,23 @@ class SyncEngine(
                 watchdog.cancel()
                 runCancellable { connection.close() }
             }
+        }
+
+        private suspend fun requestProof() {
+            val id = Encoding.toHex(crypto.randomBytes(16))
+            val record = probeRecord(id) { body, timestamp -> ratchet.seal(owner, contact, body, id, timestamp) }
+            probeId = id
+            sendActive(connection, FrameCodec.encode(record))
+        }
+
+        private suspend fun acceptProof() {
+            probeId = null
+            if (!settle(owner, contact)) return
+            sessionsLock.withLock {
+                latestSessionSerial += 1
+                provenSerial = latestSessionSerial
+            }
+            deliverFollowUps(owner)
         }
 
         private suspend fun runSender(scope: CoroutineScope) {
@@ -1445,6 +1530,7 @@ class SyncEngine(
                     val ack = runCatching {
                         json.decodeFromString(AckPayload.serializer(), record.payload.decodeToString())
                     }.getOrNull() ?: return
+                    if (ack.messageId == probeId) return acceptProof()
                     messages.markDelivered(ack.messageId, contact.id)
                     outbox.removeForMessage(ack.messageId, contact.id)
                     runCatching { groupManager?.recordDelivery(ack.messageId, contact.id) }
@@ -1453,7 +1539,7 @@ class SyncEngine(
                         _events.tryEmit(SyncEvent.StadiumContactReleased(contact.id, forget = farewellForget))
                     }
                 }
-                RecordType.PING -> { }
+                RecordType.PING -> if (provenSerial == UNPROVEN_SERIAL) acceptProof()
                 RecordType.BYE -> { runCancellable { connection.close() } }
                 else -> { }
             }
@@ -1522,6 +1608,11 @@ class SyncEngine(
 
     suspend fun disconnectContact(contactId: String) {
         sessionsLock.withLock { retireLocked(contactId) }
+    }
+
+    suspend fun releaseContact(contactId: String) {
+        disconnectContact(contactId)
+        ratchet.forget(contactId)
     }
 
     suspend fun disconnectSessionsOn(addressPrefix: String): Int = sessionsLock.withLock {

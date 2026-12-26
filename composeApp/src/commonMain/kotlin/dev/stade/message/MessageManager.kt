@@ -166,6 +166,7 @@ class MessageManager(private val db: StadeDb, private val crypto: CryptoApi) {
         db.transaction {
             messageIds.forEach { id ->
                 db.stadeDbQueries.deleteOutboxForMessage(id)
+                db.stadeDbQueries.deleteHeldMessage(id)
                 db.stadeDbQueries.deleteMessageById(id)
                 db.stadeDbQueries.deleteReactionsForMessage(id)
             }
