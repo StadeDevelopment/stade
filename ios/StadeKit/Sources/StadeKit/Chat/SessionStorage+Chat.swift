@@ -19,7 +19,7 @@ extension SessionStorage {
         if changed.isEmpty { try records.delete(.chat, id: key) } else { try put(.chat, id: key, changed) }
     }
 
-    var ownProfile: OwnProfileRecord {
+    var ownSettings: OwnProfileRecord {
         get throws { try value(.profile, id: Self.ownKey) ?? OwnProfileRecord() }
     }
 

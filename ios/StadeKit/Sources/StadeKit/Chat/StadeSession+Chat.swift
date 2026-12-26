@@ -43,7 +43,7 @@ extension StadeSession {
     public func silences(_ chat: String) throws -> Bool {
         let storage = try stored()
         let record = try storage.chat(chat)
-        return try record.isMuted == true || (record.archivedAt != nil && storage.ownProfile.unarchivesOnMessage != true)
+        return try record.isMuted == true || (record.archivedAt != nil && storage.ownSettings.unarchivesOnMessage != true)
     }
 
     public func setPinned(_ isPinned: Bool, message messageID: String, in chat: String) throws {
@@ -167,7 +167,7 @@ extension StadeSession {
     }
 
     public func linkPreview(for url: String, using loader: any LinkPreviewLoader) async throws -> LinkPreview? {
-        guard try stored().ownProfile.showsLinkPreviews == true else { return nil }
+        guard try stored().ownSettings.showsLinkPreviews == true else { return nil }
         if let known = try stored().linkPreview(for: url) { return known }
         guard let address = URL(string: url), ["http", "https"].contains(address.scheme?.lowercased()) else { return nil }
         guard let page = try? await Self.load(address, using: loader),

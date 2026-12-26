@@ -69,7 +69,7 @@ final class ConversationTools {
         self.strings = strings
         self.player = player
         typing = TypingReporter { [weak access] isTyping in
-            _ = await access?.attempt { try await $0.setTyping(isTyping, to: contactID) }
+            _ = await access?.attempt { try await $0.reportTyping(isTyping, to: contactID) }
         }
     }
 

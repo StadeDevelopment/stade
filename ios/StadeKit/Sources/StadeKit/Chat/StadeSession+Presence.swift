@@ -3,7 +3,7 @@ import Foundation
 extension StadeSession {
     public func preferences() throws -> ChatPreferences {
         let storage = try stored()
-        let profile = try storage.ownProfile
+        let profile = try storage.ownSettings
         var preferences = ChatPreferences()
         preferences.status = profile.status ?? ""
         preferences.bio = profile.bio ?? ""
@@ -29,16 +29,16 @@ extension StadeSession {
         try await push(.profile(ChatProfile(status: status.rawValue, bio: text)))
     }
 
-    public func setAvatar(_ contents: Data?) async throws {
+    public func setAvatar(picture contents: Data?) async throws {
         let prepared = try contents.map(PictureEditing.avatar)
         try stored().save(prepared, as: .avatar, SessionStorage.ownKey)
         changeFeed.yield()
         try await push(.avatar(prepared))
     }
 
-    public func setTyping(_ isTyping: Bool, to contactID: String) async throws {
+    public func reportTyping(_ isTyping: Bool, to contactID: String) async throws {
         let storage = try stored()
-        guard try storage.ownProfile.hidesTyping != true, hasConfirmedLink(to: contactID),
+        guard try storage.ownSettings.hidesTyping != true, hasConfirmedLink(to: contactID),
               let contact = try storage.contact(contactID), contact.hasSession
         else { return }
         try storage.records.transaction { try queue(.typing(isTyping), for: contact, in: storage) }
@@ -47,7 +47,7 @@ extension StadeSession {
 
     func queueOwnProfile(for contact: ContactRecord, in storage: SessionStorage) throws {
         if let avatar = try storage.blob(.avatar, SessionStorage.ownKey) { try queue(.avatar(avatar), for: contact, in: storage) }
-        let profile = try storage.ownProfile
+        let profile = try storage.ownSettings
         guard profile.status != nil || profile.bio != nil else { return }
         try queue(.profile(ChatProfile(status: profile.status ?? "", bio: profile.bio ?? "")), for: contact, in: storage)
     }
@@ -62,12 +62,16 @@ extension StadeSession {
                 $0.bio = bio.isEmpty ? nil : bio
             }
         case .typing(let isTyping):
-            typing.set(contactID, isTyping)
-            guard isTyping else { return }
-            Task { [changeFeed] in
-                try? await Task.sleep(for: TypingState.expiry)
-                changeFeed.yield()
-            }
+            noteTyping(isTyping, from: contactID)
+        }
+    }
+
+    func noteTyping(_ isTyping: Bool, from contactID: String) {
+        typing.set(contactID, isTyping)
+        guard isTyping else { return }
+        Task { [changeFeed] in
+            try? await Task.sleep(for: TypingState.expiry)
+            changeFeed.yield()
         }
     }
 
@@ -78,13 +82,13 @@ extension StadeSession {
 
     func noteReceived(from contactID: String, in storage: SessionStorage) throws {
         typing.set(contactID, false)
-        guard try storage.ownProfile.unarchivesOnMessage == true else { return }
+        guard try storage.ownSettings.unarchivesOnMessage == true else { return }
         try storage.change(chat: contactID) { $0.archivedAt = nil }
     }
 
     private func edit(_ body: (inout OwnProfileRecord) -> Void) throws {
         let storage = try stored()
-        var profile = try storage.ownProfile
+        var profile = try storage.ownSettings
         body(&profile)
         try storage.save(profile)
         changeFeed.yield()

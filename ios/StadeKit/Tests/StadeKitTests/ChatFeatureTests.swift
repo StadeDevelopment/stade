@@ -63,18 +63,18 @@ struct ChatFeatureTests {
     @Test func typingIsShownUntilItStopsAndCanBeTurnedOff() async throws {
         let pair = try await LinkedPair()
         func isTyping() async throws -> Bool { try await pair.bob.session.chatAttributes()[pair.aliceID]?.isTyping == true }
-        try await pair.alice.session.setTyping(true, to: pair.bobID)
+        try await pair.alice.session.reportTyping(true, to: pair.bobID)
         #expect(try await eventually { try await isTyping() })
-        try await pair.alice.session.setTyping(false, to: pair.bobID)
+        try await pair.alice.session.reportTyping(false, to: pair.bobID)
         #expect(try await eventually { try await !isTyping() })
-        try await pair.alice.session.setTyping(true, to: pair.bobID)
+        try await pair.alice.session.reportTyping(true, to: pair.bobID)
         #expect(try await eventually { try await isTyping() })
         try await pair.alice.session.send("done", to: pair.bobID)
         #expect(try await eventually { try await !isTyping() })
         try await pair.settled()
         let count = pair.wires.0.sent.count
         try await pair.alice.session.setSendsTyping(false)
-        try await pair.alice.session.setTyping(true, to: pair.bobID)
+        try await pair.alice.session.reportTyping(true, to: pair.bobID)
         #expect(pair.wires.0.sent.count == count)
         #expect(try await pair.alice.session.messages(with: pair.bobID).count == 1)
         #expect(try await pair.bob.session.snapshot().unread == 1)
@@ -84,7 +84,7 @@ struct ChatFeatureTests {
     @Test func profilesAndAvatarsReachOldAndNewContacts() async throws {
         let pair = try await LinkedPair()
         try await pair.alice.session.setProfile(status: .dnd, bio: "  çok\nmeşgul ")
-        try await pair.alice.session.setAvatar(sticker())
+        try await pair.alice.session.setAvatar(picture: sticker())
         try await pair.settled()
         let seen = try #require(try await pair.bob.session.chatAttributes()[pair.aliceID])
         #expect(seen.status == "dnd" && seen.bio == "çokmeşgul" && seen.everConnected)
@@ -104,7 +104,7 @@ struct ChatFeatureTests {
         for task in tasks { _ = await task.result }
         carol.remove()
 
-        try await pair.alice.session.setAvatar(nil)
+        try await pair.alice.session.setAvatar(picture: nil)
         try await pair.settled()
         #expect(try await pair.bob.session.chatAttributes()[pair.aliceID]?.avatar == nil)
         await pair.close()
@@ -309,7 +309,7 @@ struct ChatFeatureTests {
         try await session.schedule("later", to: contact, at: device.clock.now + 5000)
         try await session.setWallpaper(sticker(), in: contact)
         try await session.setProfile(status: .idle, bio: "bio")
-        try await session.setAvatar(sticker())
+        try await session.setAvatar(picture: sticker())
         try await session.setSendsTyping(false)
         _ = try await session.importStickers([("p.zip", StoredArchive.make([("1.png", sticker())]))])
         let passphrase = UUID().uuidString
