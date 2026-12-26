@@ -109,11 +109,14 @@ extension StadeSession {
         try storage.records.transaction {
             try fanOut(.kick(memberID), to: group, in: storage)
             var changed = group
-            changed.epoch += 1
+            changed.epoch += Int64(try storage.members(of: id).count)
             changed.token = try newID()
             try storage.removeMember(memberID, of: id)
             try storage.save(GroupRemovalRecord(groupID: id, memberID: memberID, epoch: changed.epoch))
             try storage.save(changed)
+            for member in try storage.members(of: id) where member.id != storage.owner.id {
+                if let contact = try storage.contact(member.id) { try announceRoster(of: changed, to: contact, in: storage) }
+            }
         }
         flushRecipients()
         changeFeed.yield()
@@ -425,7 +428,7 @@ extension StadeSession {
         if isNew {
             try storage.addMember(contact.id, to: group.id)
             try storage.clearRemoval(of: contact.id, in: group.id)
-            group.epoch += 1
+            group.epoch += Int64(try storage.members(of: group.id).count)
             try storage.save(group)
         }
         guard let roster = try roster(of: group, in: storage)?.encoded else { return }

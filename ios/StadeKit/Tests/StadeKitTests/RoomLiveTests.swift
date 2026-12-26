@@ -187,7 +187,7 @@ struct RoomLiveTests {
         try await sa.session.removeMember(kbID, fromGroup: second)
         #expect(try await soon { try await members(kbID, second).isEmpty })
         try await everyoneSees([sa.id, kaID], in: second)
-        #expect(try await epoch(kaID, second) == epoch(sa.id, second))
+        #expect(try await soon { try await epoch(kaID, second) == epoch(sa.id, second) })
         try await everyoneHears("üye çıktı", from: kaID, in: second, [sa.id, kaID])
         try await sa.session.invite([kbID], toGroup: second)
         try await everyoneSees(trio, in: second)

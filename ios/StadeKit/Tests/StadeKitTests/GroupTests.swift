@@ -145,7 +145,7 @@ struct GroupTests {
         try await circle[0].removeMember(circle.ids[2], fromGroup: group)
         #expect(try await eventually { try await circle[2].group(group) == nil })
         #expect(try await eventually { try await circle.members(1, group) == Set(circle.ids.prefix(2)) })
-        #expect(try await circle[0].group(group)?.epoch == circle[1].group(group)?.epoch)
+        #expect(try await eventually { try await circle[0].group(group)?.epoch == circle[1].group(group)?.epoch })
 
         _ = try await circle[2].joinGroup(oldCode)
         try await circle[0].send("after", toGroup: group)
@@ -213,6 +213,22 @@ struct GroupTests {
         try await circle[1].inject(frame.encoded, id: "k", from: circle.ids[0])
         try await circle[1].inject(frame.encoded, id: "k", from: circle.ids[0])
         #expect(try await circle[1].group(group)?.epoch == before + 1)
+        await circle.finish()
+    }
+
+    @Test func theCreatorOvertakesAMemberThatCountedARemovalTwice() async throws {
+        let circle = try await Circle(["Owner", "Member", "Other"])
+        for pair in [(0, 1), (0, 2), (1, 2)] { try await circle.befriend(pair.0, pair.1) }
+        let group = try await circle.group(0, [1, 2])
+        try await circle[0].removeMember(circle.ids[2], fromGroup: group)
+        #expect(try await eventually { try await circle[0].group(group)?.epoch == circle[1].group(group)?.epoch })
+        try await circle[1].edit { storage in
+            var ahead = try #require(try storage.group(group))
+            ahead.epoch += 1
+            try storage.save(ahead)
+        }
+        try await circle[0].invite([circle.ids[2]], toGroup: group)
+        for index in 0..<3 { #expect(try await eventually { try await circle.members(index, group) == Set(circle.ids) }) }
         await circle.finish()
     }
 
