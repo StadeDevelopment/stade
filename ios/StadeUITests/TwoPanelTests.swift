@@ -27,6 +27,24 @@ final class TwoPanelTests: XCTestCase {
             app.buttons["send"].tap()
             XCTAssertTrue(driver.message("Olur").waitForExistence(timeout: 5))
         }
+        for (kind, field, name, confirmation, title) in [
+            ("createGroup", "groupName", "Hafta sonu", "confirmCreateGroup", "groupMembers"),
+            ("createStadium", "stadiumName", "Mahalle Kütüphanesi", "confirmCreateStadium", "stadiumInfo")
+        ] {
+            app.buttons["create"].tap()
+            XCTAssertTrue(app.buttons[kind].waitForExistence(timeout: 5))
+            app.buttons[kind].tap()
+            driver.type(name, into: app.textFields[field])
+            if kind == "createGroup" { app.buttons.matching(identifier: "contactChoice").element(boundBy: 0).tap() }
+            app.buttons[confirmation].tap()
+            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["closeModal"].exists)
+            XCTAssertFalse(app.buttons["back"].exists)
+            driver.type("Sentetik duyuru", into: driver.element("composer"))
+            app.buttons["send"].tap()
+            XCTAssertTrue(driver.message("Sentetik duyuru").waitForExistence(timeout: 5))
+            XCTAssertTrue(room(name).exists)
+        }
         for theme in ["dark", "light"] {
             driver.launch("tr", theme: theme)
             driver.enterPin()
@@ -38,6 +56,11 @@ final class TwoPanelTests: XCTestCase {
                 XCTAssertTrue(app.buttons["contactInfo"].waitForExistence(timeout: 5))
                 XCTAssertTrue(driver.chat("Arda").exists)
                 capture("ipad-chat-" + name)
+                for (room, title) in [("Hafta sonu", "groupMembers"), ("Mahalle", "stadiumInfo")] {
+                    self.room(room).tap()
+                    XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+                    capture("ipad-" + (title == "stadiumInfo" ? "stadium-" : "group-") + name)
+                }
                 app.buttons["openSettings"].tap()
                 XCTAssertTrue(app.buttons["copyFingerprint"].waitForExistence(timeout: 5))
                 XCTAssertTrue(driver.chat("Mira").exists)
@@ -60,6 +83,10 @@ final class TwoPanelTests: XCTestCase {
             XCTAssertTrue(app.buttons["contactInfo"].waitForExistence(timeout: 5))
             XCTAssertTrue(driver.message("Olur").exists)
         }
+    }
+
+    private func room(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'room' AND label BEGINSWITH %@", name)).firstMatch
     }
 
     private func capture(_ name: String) {

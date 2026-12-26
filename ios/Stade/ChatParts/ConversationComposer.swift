@@ -59,7 +59,7 @@ struct ConversationComposer: View {
             .padding(.vertical, 8)
             if tools.showsStickers { panel.frame(height: 300) }
         }
-        .background(palette.background.color, ignoresSafeAreaEdges: .bottom)
+        .background(palette.surface.color, ignoresSafeAreaEdges: [])
         .onChange(of: isWriting) { if isWriting { tools.showsStickers = false } }
         .onChange(of: tools.replyTarget?.id) { if tools.replyTarget != nil { isWriting = true } }
         .onChange(of: tools.scheduled.isEmpty) { if tools.scheduled.isEmpty { listsScheduled = false } }

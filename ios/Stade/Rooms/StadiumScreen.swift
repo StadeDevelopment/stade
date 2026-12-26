@@ -33,7 +33,7 @@ struct StadiumScreen: View {
                 Spacer()
             }
         }
-        .background(palette.surface.color, ignoresSafeAreaEdges: .all)
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(stadium?.name ?? "")
         .chatNotice(Binding { tools?.notice } set: { tools?.notice = $0 })
         .dialog(isPresented: $invites) { if let stadium { StadiumInviteDialog(stadium: stadium) { invites = false } } }
