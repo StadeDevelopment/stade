@@ -23,13 +23,14 @@ class ChatService(
         owner: LocalIdentity,
         contact: Contact,
         body: String,
-        replyToId: String? = null
+        replyToId: String? = null,
+        messageId: String = messages.newId()
     ): SendResult =
         vanish.withLock(contact.id) {
             val session = vanish.currentSessionLocked(contact.id)
             val wireBody = if (replyToId != null) encodeReplyBody(replyToId, body) else body
             val now = Clock.System.now().toEpochMilliseconds()
-            val msg = messages.saveOutgoing(contact.id, wireBody, now, session?.sessionId)
+            val msg = messages.saveOutgoing(contact.id, wireBody, now, session?.sessionId, messageId)
             val sentBody = if (session != null) {
                 encodeVanishTag(session.sessionId, session.deadlineAtMs, wireBody)
             } else wireBody
@@ -38,6 +39,8 @@ class ChatService(
             }.getOrDefault(false)
             SendResult(msg, queued)
         }
+
+    fun isHandedOver(messageId: String): Boolean = messages.isHandedOver(messageId)
 
     fun discardUnsent(messageId: String) {
         messages.deleteMessages(listOf(messageId))

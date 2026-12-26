@@ -41,7 +41,12 @@ class ScheduledMessageService(
                 scheduled.delete(item.id)
                 continue
             }
-            val result = runCatching { chat.sendDetailed(owner, contact, item.body, item.replyToId) }.getOrNull()
+            if (chat.isHandedOver(item.id)) {
+                scheduled.delete(item.id)
+                continue
+            }
+            chat.discardUnsent(item.id)
+            val result = runCatching { chat.sendDetailed(owner, contact, item.body, item.replyToId, item.id) }.getOrNull()
             if (result == null) continue
             if (result.queued) {
                 scheduled.delete(item.id)
