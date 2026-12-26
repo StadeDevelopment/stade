@@ -15,8 +15,36 @@ class PlatformBindingKeySourceTest {
     private fun fixture(): Triple<Path, Path, Path> {
         val root = Files.createTempDirectory("stade-binding-")
         val store = Files.createDirectories(root.resolve("store"))
-        val script = JvmTestLauncher.create(root.toFile(), "secret-tool", FakeSecretTool::class.java, store.toString()).toPath()
+        val script = if (JvmTestLauncher.isWindows) {
+            JvmTestLauncher.create(root.toFile(), "secret-tool", FakeSecretTool::class.java, store.toString()).toPath()
+        } else {
+            shellSecretTool(root, store)
+        }
         return Triple(root.resolve("data"), store, script)
+    }
+
+    private fun shellSecretTool(root: Path, store: Path): Path {
+        val script = root.resolve("secret-tool")
+        Files.writeString(
+            script,
+            """
+            #!/bin/sh
+            store='$store'
+            [ -e "${'$'}store/unavailable" ] && exit 1
+            command=${'$'}1
+            [ ${'$'}# -gt 0 ] && shift
+            [ "${'$'}command" = store ] && shift
+            record="${'$'}store/${'$'}(printf '%s_' "${'$'}@" | tr -c 'A-Za-z0-9._-' '_')"
+            case "${'$'}command" in
+                store) cat > "${'$'}record" ;;
+                lookup) [ -f "${'$'}record" ] && cat "${'$'}record" && echo ;;
+                clear) rm -f "${'$'}record" ;;
+                *) exit 2 ;;
+            esac
+            """.trimIndent() + "\n"
+        )
+        check(script.toFile().setExecutable(true, true)) { "the fake secret-tool must be executable" }
+        return script
     }
 
     private fun records(store: Path) = Files.list(store).use { files -> files.filter { it.fileName.toString() != "unavailable" }.count() }
