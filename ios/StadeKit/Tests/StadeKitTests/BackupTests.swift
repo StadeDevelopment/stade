@@ -72,6 +72,20 @@ struct BackupTests {
         }
     }
 
+    @Test func aCheckReadsTheWholeFile() async throws {
+        let device = try await TestDevice("Ayşe"), backup = file()
+        defer { device.remove(); try? FileManager.default.removeItem(at: backup) }
+        _ = try await device.session.onionAddress()
+        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, pin: SyntheticPin.current) == .success)
+        let contents = try BackupFile.verify(backup, passphrase: Self.passphrase)
+        #expect(contents.bytes > 0 && contents.hasOnionAddress)
+        #expect(throws: BackupFailure.wrongPassphrase) { try BackupFile.verify(backup, passphrase: UUID().uuidString) }
+        let bytes = try Data(contentsOf: backup)
+        try bytes.dropLast().write(to: backup)
+        #expect(throws: BackupFailure.self) { try BackupFile.verify(backup, passphrase: Self.passphrase) }
+        #expect([500, 2048, 5 << 20, 3 << 30].map { BackupContents(bytes: $0, hasOnionAddress: true).size } == ["500 B", "2 KB", "5 MB", "3 GB"])
+    }
+
     @Test func sessionKeysAndVanishingMessagesStayBehind() async throws {
         let (left, right, peer, _) = try await pair()
         let fresh = try await TestDevice()
