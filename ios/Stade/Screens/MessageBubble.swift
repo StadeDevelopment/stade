@@ -57,6 +57,7 @@ struct MessageBubble: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.layoutDirection) private var direction
     @State private var showsPhoto = false
     @State private var drag: CGFloat = 0
     let message: BubbleMessage
@@ -85,7 +86,7 @@ struct MessageBubble: View {
         .frame(maxWidth: .infinity, alignment: isOutgoing ? .trailing : .leading)
         .offset(x: drag)
         .padding(.top, isTight ? 1 : 6)
-        .background(alignment: .leading) { replyHint }
+        .background(alignment: direction == .leftToRight ? .leading : .trailing) { replyHint }
         .background(tint)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { if selects { onSelect() } else { onReact(Self.doubleTapReaction) } }
@@ -188,7 +189,7 @@ struct MessageBubble: View {
             Icon(.reply, size: 20)
                 .foregroundStyle(palette.onSurfaceVariant.color)
                 .opacity(Double(min(drag / Self.replyDistance, 1)))
-                .padding(.leading, 12)
+                .padding(.horizontal, 12)
         }
     }
 

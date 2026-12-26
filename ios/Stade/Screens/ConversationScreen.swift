@@ -37,7 +37,7 @@ struct ConversationScreen: View {
         .background(palette.surface.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(nickname)
         .contactActions(selected: .constant(nil), deleting: $deletes)
-        .sheet(isPresented: $choosesDuration) { durations }
+        .bottomSheet(isPresented: $choosesDuration) { durations }
         .confirmation(
             model.strings(.vanishStopTitle), message: model.strings(.vanishStopBody), icon: .schedule,
             isPresented: $confirmsStop, confirm: model.strings(.vanishStop), cancel: model.strings(.cancel)
@@ -216,39 +216,31 @@ struct ConversationScreen: View {
     }
 
     private var durations: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(model.strings(.vanishTitle))
-                    .typography(.titleMedium)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(VanishDuration.options, id: \.self) { duration in
-                    Button {
-                        choosesDuration = false
-                        change { try await $0.startVanishing(in: contactID, for: duration) }
-                    } label: {
-                        HStack(spacing: 16) {
-                            Icon(.schedule, size: 24).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
-                            Text(model.strings.duration(duration)).typography(.bodyLarge).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.strings(.vanishTitle))
+                .typography(.titleMedium)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(VanishDuration.options, id: \.self) { duration in
+                Button {
+                    choosesDuration = false
+                    change { try await $0.startVanishing(in: contactID, for: duration) }
+                } label: {
+                    HStack(spacing: 16) {
+                        Icon(.schedule, size: 24).foregroundStyle(palette.onSurfaceVariant.color).accessibilityHidden(true)
+                        Text(model.strings.duration(duration)).typography(.bodyLarge).fixedSize(horizontal: false, vertical: true)
                     }
-                    .buttonStyle(StadePressStyle())
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(StadePressStyle())
             }
-            .padding(.top, 24)
-            .padding(.bottom, 12)
         }
-        .foregroundStyle(palette.onBackground.color)
-        .presentationDetents([.height(360), .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(28)
-        .presentationBackground(palette.surfaceContainerLow.color)
+        .padding(.bottom, 12)
     }
 
     private func scrolled(end: CGFloat, height: CGFloat) {

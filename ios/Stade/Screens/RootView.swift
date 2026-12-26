@@ -73,7 +73,7 @@ struct ResetButton: View {
             .buttonStyle(.action(.text))
             .accessibilityIdentifier("reset")
             .confirmation(
-                model.strings(.resetTitle), message: model.strings(.resetBody), icon: .reportProblem,
+                model.strings(.resetTitle), message: model.strings(.resetBody), icon: .warningAmber,
                 isPresented: $confirms, confirm: model.strings(.resetAndWipe), cancel: model.strings(.cancel)
             ) { Task { await model.wipe() } }
     }

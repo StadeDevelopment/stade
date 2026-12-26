@@ -215,7 +215,7 @@ struct SettingsGear: View {
     }
 
     private func open() {
-        guard !reduceMotion else { return model.open(.settings) }
-        withAnimation(.easeInOut(duration: 0.4)) { turns += 1 } completion: { if model.isUnlocked { model.open(.settings) } }
+        guard !reduceMotion else { return model.show(.settings) }
+        withAnimation(.easeInOut(duration: 0.4)) { turns += 1 } completion: { if model.isUnlocked { model.show(.settings) } }
     }
 }

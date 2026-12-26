@@ -109,7 +109,17 @@ struct OutlinedField<Trailing: View>: View {
         HStack(alignment: isMultiline ? .top : .center, spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
                 if floats { Text(title).typography(.labelMedium).foregroundStyle(accent).accessibilityHidden(true) }
-                field(floats ? placeholder : title)
+                field(floats ? placeholder : "")
+                    .overlay(alignment: .leading) {
+                        if !floats {
+                            Text(title)
+                                .foregroundStyle(palette.onSurfaceVariant.color)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.4)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .typography(.bodyLarge)
                     .focused($isFocused)
                     .textInputAutocapitalization(capitalization)

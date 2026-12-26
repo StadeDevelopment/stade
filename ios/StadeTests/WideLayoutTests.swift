@@ -32,9 +32,9 @@ final class WideLayoutTests: XCTestCase {
         await model.wipe()
     }
 
-    private func show(width: CGFloat, height: CGFloat, _ sizeClass: UIUserInterfaceSizeClass) throws -> [UIViewController] {
+    private func show(width: CGFloat, height: CGFloat, _ sizeClass: UIUserInterfaceSizeClass, _ direction: LayoutDirection = .leftToRight) throws -> [UIViewController] {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let root = UIHostingController(rootView: RootView().environment(model))
+        let root = UIHostingController(rootView: RootView().environment(model).environment(\.layoutDirection, direction))
         window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.traitOverrides.horizontalSizeClass = sizeClass
@@ -90,6 +90,22 @@ final class WideLayoutTests: XCTestCase {
     func testTheOriginalWidthDecidesBetweenOneAndTwoPanels() throws {
         for (width, stacked) in [(402.0, true), (599.0, true), (600.0, false), (744.0, false), (1024.0, false)] {
             XCTAssertEqual(isStacked(try show(width: width, height: 900, width < 700 ? .compact : .regular)), stacked, "\(width)")
+            window.isHidden = true
+        }
+    }
+
+    func testScreensInARightToLeftLayout() throws {
+        let id = try XCTUnwrap(model.snapshot.chats.first { $0.nickname == "Bora" }?.id)
+        for (name, width, height, sizeClass) in [("phone", 402.0, 874.0, UIUserInterfaceSizeClass.compact), ("tablet", 1194.0, 834.0, .regular)] {
+            model.show(nil)
+            _ = try show(width: width, height: height, sizeClass, .rightToLeft)
+            capture("rtl-" + name + "-chats")
+            for (route, title) in [(Route.chat(id), "conversation"), (.settings, "settings"), (.profile(id), "contact")] {
+                model.show(route)
+                settle()
+                capture("rtl-" + name + "-" + title)
+                XCTAssertEqual(model.path, [route])
+            }
             window.isHidden = true
         }
     }

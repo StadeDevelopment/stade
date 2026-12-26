@@ -39,15 +39,75 @@ private struct DialogPresenter<Card: View>: ViewModifier {
     }
 }
 
-struct DialogCard<Content: View>: View {
+private struct BottomSheet<Content: View>: View {
+    private static var dismissal: CGFloat { 100 }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.stadePalette) private var palette
+    @State private var visible = false
+    @State private var height: CGFloat = 0
+    @GestureState private var drag: CGFloat = 0
+    @Binding var isPresented: Bool
     @ViewBuilder let content: Content
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            stack
-            ScrollView { stack }
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(visible ? 0.45 : 0)
+                .ignoresSafeArea()
+                .onTapGesture { isPresented = false }
+                .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(palette.onSurfaceVariant.color.opacity(0.4))
+                    .frame(width: 32, height: 4)
+                    .padding(.vertical, 22)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture()
+                            .updating($drag) { value, state, _ in state = max(value.translation.height, 0) }
+                            .onEnded { if $0.translation.height > Self.dismissal { isPresented = false } }
+                    )
+                    .accessibilityHidden(true)
+                ScrollView {
+                    content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: height)
+            }
+            .foregroundStyle(palette.onBackground.color)
+            .tint(palette.primary.color)
+            .frame(maxWidth: 640)
+            .background {
+                UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28)
+                    .fill(palette.surfaceContainerLow.color)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .offset(y: drag)
+            .opacity(visible || !reduceMotion ? 1 : 0)
+            .offset(y: visible || reduceMotion ? 0 : height + 120)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("bottomSheet")
         }
+        .presentationBackground(.clear)
+        .onAppear { withAnimation(.easeOut(duration: 0.25)) { visible = true } }
+        .accessibilityAction(.escape) { isPresented = false }
+    }
+}
+
+struct DialogCard<Content: View>: View {
+    @Environment(\.stadePalette) private var palette
+    @State private var height: CGFloat?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) { content }
+                .padding(24)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: height)
         .foregroundStyle(palette.onBackground.color)
         .tint(palette.primary.color)
         .background(palette.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 28))
@@ -57,8 +117,6 @@ struct DialogCard<Content: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dialog")
     }
-
-    private var stack: some View { VStack(spacing: 16) { content }.padding(24) }
 }
 
 struct MessageDialog<Content: View, Actions: View>: View {
@@ -78,6 +136,7 @@ struct MessageDialog<Content: View, Actions: View>: View {
             }
             Text(title)
                 .typography(.headlineSmall)
+                .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(icon == nil ? .leading : .center)
                 .frame(maxWidth: .infinity, alignment: icon == nil ? .leading : .center)
                 .accessibilityAddTraits(.isHeader)
@@ -99,6 +158,11 @@ struct MessageDialog<Content: View, Actions: View>: View {
 extension View {
     func dialog(isPresented: Binding<Bool>, dismissable: Bool = true, @ViewBuilder card: @escaping () -> some View) -> some View {
         modifier(DialogPresenter(isPresented: isPresented, dismissable: dismissable, card: card))
+    }
+
+    func bottomSheet(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+        fullScreenCover(isPresented: isPresented) { BottomSheet(isPresented: isPresented, content: content) }
+            .transaction(value: isPresented.wrappedValue) { $0.disablesAnimations = true }
     }
 
     func confirmation(
