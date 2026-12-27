@@ -1,11 +1,14 @@
 package dev.stade.message
 
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import dev.stade.AppContainer
 import dev.stade.BootContext
 import dev.stade.contact.Contact
 import dev.stade.db.DriverFactory
 import dev.stade.identity.LocalIdentity
 import dev.stade.security.FileVault
+import dev.stade.ui.copyText
 import dev.stade.vanish.VanishDuration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -170,5 +173,102 @@ class ComposerSenderTest {
         runBlocking { container.composer.resume(owner) }
         assertEquals(emptyList(), left())
         assertEquals(null, container.messages.lastMessage(contact.id))
+    }
+
+    private val controlLikeTexts = listOf(
+        "STADE_TYP_V1:1", "STADE_IMG_V1:x", "STADE_RPL_V1:1:ab", "STADE_PAD_V1:x", "STADE_VTG_V1:x",
+        "STDX:0", "GRPR:x", "\u0002GRPK:a:b", "\u0002GRPL:a", "CTUP:hello", "\u0002K:x"
+    )
+
+    private fun conversation(scope: DraftScope): String = when (scope) {
+        DraftScope.DIRECT -> contact.id
+        DraftScope.GROUP -> container.groups.createGroup(owner.id, owner.stadeId, "Synthetic").id.also { container.groups.addMember(it, contact.id) }
+        DraftScope.STADIUM -> container.stadiums.createStadium(owner.id, owner.stadeId, "Synthetic").id
+    }
+
+    private fun storedBodies(scope: DraftScope, id: String): List<String> = when (scope) {
+        DraftScope.DIRECT -> container.db.stadeDbQueries.selectMessages(id).executeAsList().map { it.body }
+        DraftScope.GROUP -> container.db.stadeDbQueries.selectGroupMessages(id).executeAsList().map { it.body }
+        DraftScope.STADIUM -> container.db.stadeDbQueries.selectStadiumMessages(id).executeAsList().map { it.body }
+    }
+
+    @Test
+    fun typedTextThatLooksLikeAControlLineStaysTextInEveryScope() {
+        for (scope in DraftScope.entries) {
+            val id = conversation(scope)
+            controlLikeTexts.forEach {
+                assertEquals(emptyList(), runBlocking { container.composer.send(owner, scope, id, ComposerParts(it)) }.failed)
+            }
+            assertEquals(controlLikeTexts.map { "\u200B$it" }.toSet(), storedBodies(scope, id).toSet(), "$scope")
+            assertEquals(controlLikeTexts.size, storedBodies(scope, id).size, "$scope")
+        }
+    }
+
+    @Test
+    fun aTypedReplyIsMarkedInsideTheReply() {
+        for (scope in listOf(DraftScope.DIRECT, DraftScope.GROUP)) {
+            val id = conversation(scope)
+            runBlocking { container.composer.send(owner, scope, id, ComposerParts("STADE_TYP_V1:1", "parent")) }
+            assertEquals(listOf(encodeReplyBody("parent", "\u200BSTADE_TYP_V1:1")), storedBodies(scope, id), "$scope")
+        }
+    }
+
+    @Test
+    fun mediaCaptionsAndPlainTextAreNeverMarked() {
+        for (scope in DraftScope.entries) {
+            val id = conversation(scope)
+            val image = byteArrayOf(1, 2, 3)
+            val video = byteArrayOf(4, 5)
+            val voice = byteArrayOf(6)
+            val parts = ComposerParts("STDX:0", null, listOf(image), video, voice, 2_000)
+            runBlocking {
+                container.composer.send(owner, scope, id, parts)
+                container.composer.send(owner, scope, id, ComposerParts("plain"))
+                container.composer.send(owner, scope, id, ComposerParts("\u200BSTDX:0"))
+            }
+            val expected = setOf(
+                encodeImageBody(image, "STDX:0"), encodeVideoBody(video), encodeVoiceBody(voice, 2_000), "plain", "\u200BSTDX:0"
+            )
+            assertEquals(expected, storedBodies(scope, id).toSet(), "$scope")
+        }
+    }
+
+    @Test
+    fun stickersAndDirectMediaCallsAreNeverMarked() {
+        val group = checkNotNull(container.groups.getGroup(conversation(DraftScope.GROUP)))
+        val stadium = checkNotNull(container.stadiums.getStadium(conversation(DraftScope.STADIUM)))
+        val bytes = byteArrayOf(1, 2, 3)
+        runBlocking {
+            container.chat.sendSticker(owner, contact, bytes)
+            container.groupChat.sendSticker(owner, group.id, bytes)
+            container.stadiumChat.postSticker(owner, stadium, bytes)
+        }
+        val ids = listOf(DraftScope.DIRECT to contact.id, DraftScope.GROUP to group.id, DraftScope.STADIUM to stadium.id)
+        ids.forEach { (scope, id) -> assertEquals(listOf(encodeStickerBody(bytes)), storedBodies(scope, id), "$scope") }
+    }
+
+    @Test
+    fun previewsAndSearchResultsShowTheTextAsTyped() {
+        assertEquals("STADE_IMG_V1:x", previewBody("\u200BSTADE_IMG_V1:x", "photo"))
+        assertEquals("STDX:0", previewBody(encodeReplyBody("parent", "\u200BSTDX:0"), "photo"))
+        assertEquals("\u200Bplain", previewBody("\u200Bplain", "photo"))
+        val id = conversation(DraftScope.GROUP)
+        runBlocking { container.composer.send(owner, DraftScope.GROUP, id, ComposerParts("STADE_IMG_V1:needle")) }
+        assertEquals(listOf("STADE_IMG_V1:needle"), container.groups.searchMessages(owner.id, "needle").map { it.snippet })
+    }
+
+    @Test
+    fun aCopiedMessageIsTheTextAsTyped() {
+        var held = ""
+        val clipboard = object : ClipboardManager {
+            override fun getText(): AnnotatedString? = null
+            override fun setText(annotatedString: AnnotatedString) {
+                held = annotatedString.text
+            }
+        }
+        for ((stored, copied) in listOf("\u200BSTADE_IMG_V1:x" to "STADE_IMG_V1:x", "\u200Bplain" to "\u200Bplain", "plain" to "plain")) {
+            clipboard.copyText(stored)
+            assertEquals(copied, held)
+        }
     }
 }

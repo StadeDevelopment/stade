@@ -144,19 +144,22 @@ class ComposerSender(
         failed
     }
 
-    private suspend fun hand(owner: LocalIdentity, part: PartHeader, body: String): Boolean = when (part.scope) {
-        DraftScope.DIRECT -> {
-            val contact = contacts.get(part.conversationId)?.takeIf { it.ownerId == owner.id && it.kind != 2 }
-            val stillVanishing = part.vanishSessionId == null ||
-                vanish.currentSessionLocked(part.conversationId)?.sessionId == part.vanishSessionId
-            if (contact != null && stillVanishing && !chat.isHandedOver(part.messageId)) {
-                chat.discardUnsent(part.messageId)
-                chat.sendDetailed(owner, contact, body, part.replyToId, part.messageId)
+    private suspend fun hand(owner: LocalIdentity, part: PartHeader, content: String): Boolean {
+        val body = if (part.kind == PartKind.TEXT) asTypedText(content) else content
+        return when (part.scope) {
+            DraftScope.DIRECT -> {
+                val contact = contacts.get(part.conversationId)?.takeIf { it.ownerId == owner.id && it.kind != 2 }
+                val stillVanishing = part.vanishSessionId == null ||
+                    vanish.currentSessionLocked(part.conversationId)?.sessionId == part.vanishSessionId
+                if (contact != null && stillVanishing && !chat.isHandedOver(part.messageId)) {
+                    chat.discardUnsent(part.messageId)
+                    chat.sendDetailed(owner, contact, body, part.replyToId, part.messageId)
+                }
+                true
             }
-            true
+            DraftScope.GROUP -> groupChat.sendBody(owner, part.conversationId, body, part.replyToId, part.messageId)
+            DraftScope.STADIUM -> stadiums.getStadium(part.conversationId)
+                ?.let { stadiumChat.postBody(owner, it, body, part.messageId) } ?: false
         }
-        DraftScope.GROUP -> groupChat.sendMessage(owner, part.conversationId, body, part.replyToId, part.messageId)
-        DraftScope.STADIUM -> stadiums.getStadium(part.conversationId)
-            ?.let { stadiumChat.post(owner, it, body, part.messageId) } ?: false
     }
 }

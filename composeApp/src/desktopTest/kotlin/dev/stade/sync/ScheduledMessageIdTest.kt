@@ -85,4 +85,13 @@ class ScheduledMessageIdTest {
         assertEquals(1, waiting())
         assertEquals(null, queries.messageById(item.id).executeAsOneOrNull())
     }
+
+    @Test
+    fun aScheduledControlLineIsStoredAsTypedAndSentAsText() {
+        val item = scheduled.schedule(contact.id, "STADE_IMG_V1:x", "parent", 1_000, 1)
+        assertEquals("STADE_IMG_V1:x", scheduled.due(1_000).single().body)
+        dispatch()
+        assertEquals(encodeReplyBody("parent", "\u200BSTADE_IMG_V1:x"), assertNotNull(queries.messageById(item.id).executeAsOneOrNull()).body)
+        assertEquals(listOf(item.id), queued())
+    }
 }

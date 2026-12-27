@@ -8,6 +8,7 @@ import dev.stade.crypto.Encoding
 import dev.stade.group.GroupManager
 import dev.stade.identity.LocalIdentity
 import dev.stade.message.MessageManager
+import dev.stade.message.asTypedText
 import dev.stade.message.encodeImageBody
 import dev.stade.message.encodeStickerBody
 import dev.stade.message.encodeVideoBody
@@ -127,6 +128,13 @@ class StadiumChatService(
     suspend fun post(
         owner: LocalIdentity,
         stadium: StadiumInfo,
+        text: String,
+        messageId: String = Encoding.toHex(crypto.randomBytes(16))
+    ): Boolean = postBody(owner, stadium, asTypedText(text), messageId)
+
+    internal suspend fun postBody(
+        owner: LocalIdentity,
+        stadium: StadiumInfo,
         body: String,
         messageId: String = Encoding.toHex(crypto.randomBytes(16))
     ): Boolean {
@@ -145,18 +153,18 @@ class StadiumChatService(
     }
 
     suspend fun postImage(owner: LocalIdentity, stadium: StadiumInfo, imageBytes: ByteArray, caption: String = ""): Boolean =
-        post(owner, stadium, encodeImageBody(imageBytes, caption))
+        postBody(owner, stadium, encodeImageBody(imageBytes, caption))
 
     suspend fun postVoice(owner: LocalIdentity, stadium: StadiumInfo, opusBytes: ByteArray, durationMs: Int): Boolean {
         if (durationMs < MIN_VOICE_DURATION_MS || opusBytes.isEmpty()) return false
-        return post(owner, stadium, encodeVoiceBody(opusBytes, durationMs))
+        return postBody(owner, stadium, encodeVoiceBody(opusBytes, durationMs))
     }
 
     suspend fun postVideo(owner: LocalIdentity, stadium: StadiumInfo, videoBytes: ByteArray, caption: String = ""): Boolean =
-        post(owner, stadium, encodeVideoBody(videoBytes, caption))
+        postBody(owner, stadium, encodeVideoBody(videoBytes, caption))
 
     suspend fun postSticker(owner: LocalIdentity, stadium: StadiumInfo, stickerBytes: ByteArray): Boolean =
-        post(owner, stadium, encodeStickerBody(stickerBytes))
+        postBody(owner, stadium, encodeStickerBody(stickerBytes))
 
     suspend fun deleteAsOwner(owner: LocalIdentity, stadium: StadiumInfo) {
         if (!stadium.isOwner) return

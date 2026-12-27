@@ -306,4 +306,19 @@ class GroupDeliveryTest {
         assertTrue(author.driver.injected)
         assertTrue(lab.eventually { reader.texts(group.id) == listOf("synthetic") })
     }
+
+    @Test
+    fun `typed text that looks like a control line arrives in a group and changes nothing`() = runBlocking {
+        val creator = lab.node("creator")
+        val member = lab.node("member")
+        lab.befriend(creator, member)
+        val group = lab.group(creator, member)
+        settled(group.id, creator, member)
+        val texts = listOf("STADE_TYP_V1:1", "STADE_IMG_V1:x", "STDX:0", "GRPR:x", "\u0002K:${member.identity.id}", "\u0002L:")
+        texts.forEach { assertTrue(creator.groupChat.sendMessage(creator.identity, group.id, it)) }
+        assertTrue(lab.eventually { member.texts(group.id).size == texts.size })
+        assertEquals(texts.map { "\u200B$it" }.toSet(), member.texts(group.id).toSet())
+        assertTrue(member.groups.isMember(group.id, member.identity.id))
+        assertTrue(member.groups.isMember(group.id, creator.identity.id))
+    }
 }

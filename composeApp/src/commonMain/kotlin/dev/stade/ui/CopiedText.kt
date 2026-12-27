@@ -3,6 +3,7 @@ package dev.stade.ui
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import dev.stade.media.mediaCacheName
+import dev.stade.message.withoutTypedTextMark
 
 internal expect fun readClipboardText(): String?
 
@@ -30,6 +31,7 @@ internal class CopiedText(private val current: () -> String?, private val empty:
 internal val copiedText = CopiedText(::readClipboardText, ::emptyClipboard)
 
 fun ClipboardManager.copyText(text: String) {
-    copiedText.remember(text)
-    setText(AnnotatedString(text))
+    val shown = withoutTypedTextMark(text)
+    copiedText.remember(shown)
+    setText(AnnotatedString(shown))
 }

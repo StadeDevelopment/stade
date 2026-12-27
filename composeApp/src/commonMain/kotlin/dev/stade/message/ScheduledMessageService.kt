@@ -46,7 +46,7 @@ class ScheduledMessageService(
                 continue
             }
             chat.discardUnsent(item.id)
-            val result = runCatching { chat.sendDetailed(owner, contact, item.body, item.replyToId, item.id) }.getOrNull()
+            val result = runCatching { chat.sendDetailed(owner, contact, asTypedText(item.body), item.replyToId, item.id) }.getOrNull()
             if (result == null) continue
             if (result.queued) {
                 scheduled.delete(item.id)

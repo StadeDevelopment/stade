@@ -5,6 +5,7 @@ import dev.stade.contact.ContactManager
 import dev.stade.crypto.CryptoApi
 import dev.stade.crypto.Encoding
 import dev.stade.identity.LocalIdentity
+import dev.stade.message.asTypedText
 import dev.stade.message.encodeImageBody
 import dev.stade.message.encodeReactionBody
 import dev.stade.message.encodeReplyBody
@@ -130,6 +131,14 @@ class GroupChatService(
     suspend fun sendMessage(
         owner: LocalIdentity,
         groupId: String,
+        text: String,
+        replyToId: String? = null,
+        messageId: String = Encoding.toHex(crypto.randomBytes(16))
+    ): Boolean = sendBody(owner, groupId, asTypedText(text), replyToId, messageId)
+
+    internal suspend fun sendBody(
+        owner: LocalIdentity,
+        groupId: String,
         body: String,
         replyToId: String? = null,
         messageId: String = Encoding.toHex(crypto.randomBytes(16))
@@ -147,20 +156,20 @@ class GroupChatService(
     }
 
     suspend fun sendImage(owner: LocalIdentity, groupId: String, imageBytes: ByteArray, replyToId: String? = null, caption: String = ""): Boolean {
-        return sendMessage(owner, groupId, encodeImageBody(imageBytes, caption), replyToId)
+        return sendBody(owner, groupId, encodeImageBody(imageBytes, caption), replyToId)
     }
 
     suspend fun sendVoice(owner: LocalIdentity, groupId: String, opusBytes: ByteArray, durationMs: Int, replyToId: String? = null): Boolean {
         if (durationMs < MIN_VOICE_DURATION_MS || opusBytes.isEmpty()) return false
-        return sendMessage(owner, groupId, encodeVoiceBody(opusBytes, durationMs), replyToId)
+        return sendBody(owner, groupId, encodeVoiceBody(opusBytes, durationMs), replyToId)
     }
 
     suspend fun sendVideo(owner: LocalIdentity, groupId: String, videoBytes: ByteArray, replyToId: String? = null, caption: String = ""): Boolean {
-        return sendMessage(owner, groupId, encodeVideoBody(videoBytes, caption), replyToId)
+        return sendBody(owner, groupId, encodeVideoBody(videoBytes, caption), replyToId)
     }
 
     suspend fun sendSticker(owner: LocalIdentity, groupId: String, stickerBytes: ByteArray, replyToId: String? = null): Boolean {
-        return sendMessage(owner, groupId, encodeStickerBody(stickerBytes), replyToId)
+        return sendBody(owner, groupId, encodeStickerBody(stickerBytes), replyToId)
     }
 
     suspend fun kickMember(owner: LocalIdentity, group: GroupInfo, memberId: String): Boolean {
