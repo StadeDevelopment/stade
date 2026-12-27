@@ -365,6 +365,70 @@ class SessionAgreementTest {
         assertAgreement(readder, keeper, "crossing")
     }
 
+    private fun assertOnlyOneCrossingDialChangesKeys(readderOffers: Boolean) {
+        val (readder, keeper) = friends(readderOffers)
+        forget(readder, keeper)
+        keeper.engine.invitesOpenProvider = { true }
+        val first = wire(readder, keeper)
+        val second = wire(keeper, readder)
+        val firstAuth = Gate()
+        val secondAuth = Gate()
+        val answers = Gate()
+        fun held(end: HelloWireEnd, auth: Gate) = HeldReceiver(end) {
+            if (it == RecordType.AUTH) auth.pass() else if (it != RecordType.HELLO) answers.pass()
+        }
+        lab.scope.launch { runCatching { readder.engine.handleConnection(readder.identity, held(first.dialer, firstAuth), outbound = true) } }
+        lab.scope.launch { runCatching { keeper.engine.handleConnection(keeper.identity, first.listener) } }
+        assertTrue(waitUntil { RecordType.AUTH in typesSentBy(first.dialer) })
+        lab.scope.launch { runCatching { keeper.engine.handleConnection(keeper.identity, second.dialer, outbound = true) } }
+        lab.scope.launch { runCatching { readder.engine.handleConnection(readder.identity, held(second.listener, secondAuth)) } }
+        val decisive = if (readderOffers) RecordType.KEM_OFFER else RecordType.AUTH
+        fun decided() = listOf(first.dialer, second.listener).count { decisive in typesSentBy(it) }
+        if (readderOffers) assertTrue(waitUntil { RecordType.AUTH in typesSentBy(second.listener) })
+        else assertFalse(waitUntil(700) { decided() > 1 }, "a second connection must wait while the first one is being checked")
+        firstAuth.open()
+        secondAuth.open()
+        assertFalse(waitUntil(1_500) { decided() > 1 }, "only one connection may let the peer change its keys")
+        assertEquals(1, decided())
+        answers.open()
+        assertTrue(waitUntil { readder.connectedTo(keeper) && keeper.connectedTo(readder) })
+        assertAgreement(readder, keeper, "single")
+        disconnect(readder, keeper)
+    }
+
+    @Test
+    fun `only one of two crossing dials offers new keys to an older peer`() = assertOnlyOneCrossingDialChangesKeys(readderOffers = true)
+
+    @Test
+    fun `only one of two crossing dials asks an older peer for new keys`() = assertOnlyOneCrossingDialChangesKeys(readderOffers = false)
+
+    private fun assertSilentConnectionOnlyDelays(readderOffers: Boolean) {
+        val (readder, keeper) = friends(readderOffers)
+        forget(readder, keeper)
+        keeper.engine.invitesOpenProvider = { true }
+        val silent = wire(keeper, readder)
+        val real = wire(keeper, readder)
+        val stall = Gate()
+        val mute = FilteredConnection(silent.dialer) {
+            if (it != RecordType.HELLO) stall.pass()
+            true
+        }
+        lab.scope.launch { runCatching { keeper.engine.handleConnection(keeper.identity, mute, outbound = true) } }
+        lab.scope.launch { runCatching { readder.engine.handleConnection(readder.identity, silent.listener) } }
+        assertTrue(waitUntil { RecordType.AUTH in typesSentBy(silent.listener) })
+        lab.scope.launch { runCatching { keeper.engine.handleConnection(keeper.identity, real.dialer, outbound = true) } }
+        lab.scope.launch { runCatching { readder.engine.handleConnection(readder.identity, real.listener) } }
+        assertTrue(waitUntil { readder.connectedTo(keeper) && keeper.connectedTo(readder) }, "the real connection must get through")
+        assertAgreement(readder, keeper, "real")
+        disconnect(readder, keeper)
+    }
+
+    @Test
+    fun `a silent connection in the same name only delays the side that offers the key`() = assertSilentConnectionOnlyDelays(readderOffers = true)
+
+    @Test
+    fun `a silent connection in the same name only delays the side that accepts the key`() = assertSilentConnectionOnlyDelays(readderOffers = false)
+
     private fun assertUnansweredSessionKeepsItsKeys(readderOffers: Boolean) {
         val (readder, keeper) = friends(readderOffers)
         forget(readder, keeper)
