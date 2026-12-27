@@ -205,7 +205,6 @@ extension StadeSession {
         _ contents: [OutgoingContent], toGroup id: String, replyingTo target: String? = nil, clearingDraft: Bool = false
     ) throws {
         guard !contents.isEmpty else { throw MessageFailure.empty }
-        guard !contents.contains(where: { $0.body.hasPrefix("\u{2}") }) else { throw MessageFailure.reserved }
         let storage = try stored(), time = now()
         guard let group = try storage.group(id) else { throw RoomFailure.unknownRoom }
         if let target, try storage.groupMessage(target)?.groupID != id { throw RoomFailure.unknownMessage }

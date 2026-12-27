@@ -428,7 +428,7 @@ public actor StadeSession {
     }
 
     public func startVanishing(in contactID: String, for duration: Int64) async throws {
-        guard VanishDuration.options.contains(duration) else { throw MessageFailure.reserved }
+        guard VanishDuration.options.contains(duration) else { throw MessageFailure.invalidDuration }
         let storage = try stored()
         let contact = try knownContact(contactID, in: storage)
         let session = VanishSession(id: try newID(), contactID: contactID, startedAt: now(), duration: duration)

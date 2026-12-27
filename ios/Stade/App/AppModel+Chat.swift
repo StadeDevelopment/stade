@@ -154,7 +154,6 @@ extension AppModel {
     func reason(for failure: any Error) -> String {
         switch failure as? MessageFailure {
         case .tooLong: strings(.messageTooLong)
-        case .reserved: strings(.messageReserved)
         default: strings(.operationFailed)
         }
     }

@@ -265,7 +265,8 @@ struct ConversationTests {
         #expect(messages.map(\.body) == ["merhaba"])
         #expect(messages.map(\.state) == [.waitingForSession])
         await #expect(throws: MessageFailure.empty) { try await alice.session.send(" ", to: id) }
-        await #expect(throws: MessageFailure.reserved) { try await alice.session.send("STADE_IMG_V1:AAAA", to: id) }
+        try await alice.session.send("STADE_IMG_V1:AAAA", to: id)
+        #expect(try await alice.session.messages(with: id).last?.content.kind == .text)
         await #expect(throws: MessageFailure.unknownContact) { try await alice.session.send("a", to: "STADE-0000-0000-0000") }
     }
 

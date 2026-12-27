@@ -395,7 +395,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case messageNotificationsTitle
     case messagePhoto
     case messagePhotoOpen
-    case messageReserved
     case messageScheduled
     case messageSticker
     case messageVideo

@@ -25,6 +25,7 @@ public struct MessageBody: Equatable, Sendable {
         "STDJ:", "STDW:", "STDM:", "STDL:", "STDX:", "STDMX:", "STDI:", "STDC:", "STDQ:", "STDA:",
         "\u{2}GRP", "GRPR:"
     ]
+    private static let typedTextMark = "\u{200B}"
     private static let replyPrefix = "STADE_RPL_V1:"
 
     public init(_ body: String) {
@@ -44,6 +45,10 @@ public struct MessageBody: Equatable, Sendable {
     public static func isPlainText(_ text: String) -> Bool {
         let body = MessageBody(text)
         return body.kind == .text && body.replyTo == nil && !KotlinText.hasPrefix(text, replyPrefix)
+    }
+
+    static func typed(_ text: String) -> String {
+        isPlainText(text) && !KotlinText.hasPrefix(text, "\u{2}") ? text : typedTextMark + text
     }
 
     static func reply(to messageID: String, _ inner: String) -> String { LengthPrefixed.join(replyPrefix, messageID, inner) }

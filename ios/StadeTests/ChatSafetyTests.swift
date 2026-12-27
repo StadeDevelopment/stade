@@ -122,9 +122,9 @@ struct ChatSafetyTests {
         let tools = model.tools(for: .contact(contact)), texts = ChatStrings(model.language)
         await tools.open()
         let later = Int64(Date.now.timeIntervalSince1970 * 1000) + 3_600_000
-        tools.draft = "STADE_IMG_V1:x"
+        tools.draft = String(repeating: "x", count: 4_000_000)
         await tools.schedule(at: later)
-        #expect(tools.notice?.text == texts(.sendFailed, texts(.messageReserved)))
+        #expect(tools.notice?.text == texts(.sendFailed, texts(.messageTooLong)))
         tools.draft = "Hello"
         await tools.schedule(at: 1000)
         #expect(tools.notice?.text == texts(.scheduleTimeInPast))

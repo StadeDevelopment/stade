@@ -121,7 +121,7 @@ public struct Acceptance: Equatable, Sendable {
 
 public enum MessageFailure: Error, Equatable, Sendable {
     case empty
-    case reserved
+    case invalidDuration
     case tooLong
     case unknownContact
     case unknownMessage

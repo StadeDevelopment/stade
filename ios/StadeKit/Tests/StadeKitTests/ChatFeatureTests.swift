@@ -291,7 +291,6 @@ struct ChatFeatureTests {
         try await session.schedule(" later ", to: contact, at: time + 60_000)
         try await session.schedule("soon", to: contact, at: time + 1000)
         try await session.schedule("never", to: contact, at: time + 1000)
-        await #expect(throws: MessageFailure.reserved) { try await session.schedule("STADE_TYP_V1:1", to: contact, at: time) }
         let waiting = try await session.scheduledMessages(for: contact)
         #expect(waiting.map(\.text) == ["soon", "never", "later"])
         try await session.cancelScheduled(waiting[1].id)
