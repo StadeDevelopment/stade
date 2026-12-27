@@ -40,10 +40,12 @@ public protocol HandshakeDirectory: Sendable {
     func admission(of stadeID: String) async throws -> PeerAdmission
     func admitsSubscribers() async throws -> Bool
     func noteVersionMismatch(with stadeID: String, peerIsNewer: Bool) async
+    func noteRejection(of stadeID: String, _ reason: TextKey) async
 }
 
 extension HandshakeDirectory {
     public func noteVersionMismatch(with stadeID: String, peerIsNewer: Bool) async {}
+    public func noteRejection(of stadeID: String, _ reason: TextKey) async {}
 }
 
 public struct Negotiated: Sendable {
@@ -115,9 +117,9 @@ public struct HandshakeNegotiator: Sendable {
             if !outbound { try await send(greeting, over: connection) }
             let peerIsNewer = peer.protocolVersion > Hello.currentProtocol
             await directory.noteVersionMismatch(with: peer.stadeID, peerIsNewer: peerIsNewer)
-            throw ProtocolFailure.versionMismatch(peerIsNewer: peerIsNewer)
+            throw await rejection(of: peer, peerIsNewer ? .updateRequiredByYou : .updateRequiredByPeer, .versionMismatch(peerIsNewer: peerIsNewer))
         }
-        try check(peer, expected: expected, stored: stored)
+        try await check(peer, expected: expected, stored: stored)
         guard !intent.isForgotten || peer.requestsReAdd else { throw ProtocolFailure.notAdmitted }
         if !outbound {
             if stored == nil, try await admission(of: peer, expected: expected) == .refused { throw ProtocolFailure.notAdmitted }
@@ -131,20 +133,27 @@ public struct HandshakeNegotiator: Sendable {
         let authentication = Authentication(stadeID: owner.id, signature: try owner.sign(message), isStadiumJoin: intent.joinsStadium, lacksContact: stored == nil)
         try await send(WireRecord(type: .auth, payload: authentication.json), over: connection)
         guard let answer = Authentication(json: try await receive(.auth, over: connection)) else { throw ProtocolFailure.unexpectedRecord }
-        guard answer.stadeID == peer.stadeID else { throw ProtocolFailure.identityMismatch }
+        guard answer.stadeID == peer.stadeID else { throw await rejection(of: peer, .hsAuthStadeIdMismatch, .identityMismatch) }
         let answered = Authentication.message(
             nonce: hello.nonce, signer: peer.commitment, peer: hello.commitment,
             isStadiumJoin: answer.isStadiumJoin, lacksContact: answer.lacksContact, linkBinding: connection.linkBinding
         )
-        guard CoreCrypto.verifyEd25519(publicKey: peer.identity.signing, message: answered, signature: answer.signature.ed25519),
-              CoreCrypto.verifyMLDSA65(publicKey: peer.identity.dsa, message: answered, signature: answer.signature.dsa)
-        else { throw ProtocolFailure.signatureRejected }
+        let isClassicalValid = CoreCrypto.verifyEd25519(
+            publicKey: peer.identity.signing, message: answered, signature: answer.signature.ed25519
+        )
+        let isPostQuantumValid = CoreCrypto.verifyMLDSA65(
+            publicKey: peer.identity.dsa, message: answered, signature: answer.signature.dsa
+        )
+        guard isClassicalValid, isPostQuantumValid else {
+            let reason: TextKey = isPostQuantumValid ? .hsEdInvalid : isClassicalValid ? .hsMldsaInvalid : .hsSignaturesInvalid
+            throw await rejection(of: peer, reason, .signatureRejected)
+        }
 
         if stored != nil, !answer.lacksContact { return Negotiated(peer: peer, session: .resumed) }
         switch try await admission(of: peer, expected: expected) {
         case .granted: break
         case .subscribersOnly where answer.isStadiumJoin: break
-        case .subscribersOnly, .refused: throw ProtocolFailure.notAdmitted
+        case .subscribersOnly, .refused: throw await rejection(of: peer, .hsNoOpenInvite, .notAdmitted)
         }
         var isSubscriber = false
         if answer.isStadiumJoin, expected == nil { isSubscriber = try await directory.admitsSubscribers() }
@@ -157,14 +166,26 @@ public struct HandshakeNegotiator: Sendable {
         }
     }
 
-    private func check(_ peer: Hello, expected: ExpectedPeer?, stored: PublicIdentity?) throws {
+    private func check(_ peer: Hello, expected: ExpectedPeer?, stored: PublicIdentity?) async throws {
         guard peer.identity.hasExpectedSizes, peer.ephemeralKey.count == PublicIdentity.handshakeLength,
               peer.ephemeralKemKey.count == PublicIdentity.kemLength
-        else { throw ProtocolFailure.malformedIdentity }
-        guard peer.identity.signing != owner.signing.publicKey else { throw ProtocolFailure.connectedToSelf }
-        guard try peer.identity.stadeID() == peer.stadeID, expected?.matches(peer) ?? true, stored?.isSamePerson(as: peer.identity) ?? true
-        else { throw ProtocolFailure.identityMismatch }
-        guard try peer.transcriptCommitment() == peer.commitment else { throw ProtocolFailure.transcriptMismatch }
+        else { throw await rejection(of: peer, .hsKeySizeBad, .malformedIdentity) }
+        guard peer.identity.signing != owner.signing.publicKey else {
+            throw await rejection(of: peer, .hsSelfConnected, .connectedToSelf)
+        }
+        guard try peer.identity.stadeID() == peer.stadeID else { throw await rejection(of: peer, .hsStadeIdMismatch, .identityMismatch) }
+        guard expected?.matches(peer) ?? true else { throw await rejection(of: peer, .hsInviteIdentityMismatch, .identityMismatch) }
+        guard stored?.isSamePerson(as: peer.identity) ?? true else {
+            throw await rejection(of: peer, .hsIdentityKeyMismatch, .identityMismatch)
+        }
+        guard try peer.transcriptCommitment() == peer.commitment else {
+            throw await rejection(of: peer, .hsTranscriptMismatch, .transcriptMismatch)
+        }
+    }
+
+    private func rejection(of peer: Hello, _ reason: TextKey, _ failure: ProtocolFailure) async -> ProtocolFailure {
+        await directory.noteRejection(of: peer.stadeID, reason)
+        return failure
     }
 
     private func admission(of peer: Hello, expected: ExpectedPeer?) async throws -> PeerAdmission {
@@ -186,7 +207,12 @@ public struct HandshakeNegotiator: Sendable {
         } else {
             guard let offer = KemOffer(json: try await receive(.kemOffer, over: connection)) else { throw ProtocolFailure.unexpectedRecord }
             ciphertext = offer.ciphertext
-            secret = try CoreCrypto.decapsulateMLKEM768(privateKey: ephemeral.kem.privateKey, ciphertext: ciphertext)
+            do {
+                secret = try CoreCrypto.decapsulateMLKEM768(privateKey: ephemeral.kem.privateKey, ciphertext: ciphertext)
+            } catch {
+                await directory.noteRejection(of: peer.stadeID, .hsMlkemDecapFailed)
+                throw error
+            }
         }
         let root = try RootKey.derive(
             owner: owner,

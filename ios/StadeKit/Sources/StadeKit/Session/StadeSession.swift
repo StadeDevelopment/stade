@@ -451,6 +451,7 @@ public actor StadeSession {
             defer { pinger.cancel() }
             if negotiated.isNew { try await connection.send(WireRecord(type: .ping, payload: Data()).encoded()) }
             if let early { try await receive(early, over: link, from: contactID) }
+            eventFeed.yield(.contactConnected(id: contactID, isNew: negotiated.isNew))
             await offerOutgoing(to: contactID)
             while let frame = try await connection.receive() {
                 guard links[contactID]?.id == link.id else { break }
@@ -780,7 +781,10 @@ public actor StadeSession {
         let associated = try MessageEnvelope.associatedData(
             storage.owner.signing.publicKey, contact.identity.signing, messageID: envelope.messageID, timestamp: envelope.timestamp
         )
-        guard let plaintext = ratchet.decrypt(envelope.ratchetFrame, associatedData: associated) else { return false }
+        guard let plaintext = ratchet.decrypt(envelope.ratchetFrame, associatedData: associated) else {
+            announce(.decryptFailed(id: contactID))
+            return false
+        }
         try storage.records.transaction {
             try storage.save(ratchet, for: contactID)
             try storage.markProcessed(envelope.messageID, from: contactID, at: now())

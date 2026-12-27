@@ -23,6 +23,10 @@ extension StadeSession {
         changeFeed.yield()
     }
 
+    public func noteRejection(of stadeID: String, _ reason: TextKey) async {
+        eventFeed.yield(.handshakeRejected(id: stadeID, reason: reason))
+    }
+
     public func clearVersionMismatch() { versionMismatch = nil }
 
     public func addresses(of contactID: String) throws -> [String] { try stored().contact(contactID)?.addresses ?? [] }

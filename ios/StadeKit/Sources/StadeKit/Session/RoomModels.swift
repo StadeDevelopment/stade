@@ -37,6 +37,9 @@ public enum SessionEvent: Equatable, Sendable {
     case stadiumJoined(id: String, name: String)
     case stadiumMessage(id: String)
     case stadiumDeleted(id: String, name: String)
+    case contactConnected(id: String, isNew: Bool)
+    case decryptFailed(id: String)
+    case handshakeRejected(id: String?, reason: TextKey)
 }
 
 public struct OutgoingContent: Equatable, Sendable {
