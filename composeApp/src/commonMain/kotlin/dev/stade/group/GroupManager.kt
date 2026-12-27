@@ -15,6 +15,7 @@ import dev.stade.identity.sanitizeDisplayName
 import dev.stade.message.SearchFilter
 import dev.stade.message.SearchResult
 import dev.stade.message.previewBody
+import dev.stade.message.receivedTimestamp
 import dev.stade.notification.ShortcutEntityKind
 import dev.stade.notification.removeConversationShortcut
 import kotlinx.coroutines.Dispatchers
@@ -594,7 +595,7 @@ class GroupManager(
         timestamp: Long
     ): Boolean {
         if (db.stadeDbQueries.groupMessageExists(messageId).executeAsOne() > 0L) return false
-        db.stadeDbQueries.insertGroupMessage(messageId, groupId, senderId, body, timestamp, 0L, 0L)
+        db.stadeDbQueries.insertGroupMessage(messageId, groupId, senderId, body, receivedTimestamp(timestamp), 0L, 0L)
         return true
     }
 
