@@ -97,6 +97,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.stade.ui.components.KeepDraft
 import dev.stade.ui.components.rememberAttachmentBytes
 import dev.stade.AppContainer
 import dev.stade.audio.MIN_VOICE_DURATION_MS
@@ -129,11 +130,7 @@ import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
 import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
-import dev.stade.message.loadDraft
-import dev.stade.message.saveDraft
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.datetime.Clock
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.CompositionLocalProvider
@@ -212,21 +209,8 @@ fun StadiumScreen(
     }
 
     var draft by remember(stadiumId) { mutableStateOf(TextFieldValue("")) }
-    val draftRef = rememberUpdatedState(draft.text)
-    LaunchedEffect(stadiumId) {
-        val saved = withContext(Dispatchers.Default) { loadDraft(container.db, DraftScope.STADIUM, stadiumId) }
-        if (saved.isNotEmpty() && draft.text.isEmpty()) {
-            draft = TextFieldValue(saved, selection = TextRange(saved.length))
-        }
-    }
-    LaunchedEffect(stadiumId) {
-        snapshotFlow { draft.text }.collectLatest { text ->
-            delay(500)
-            withContext(Dispatchers.Default) { saveDraft(container.db, DraftScope.STADIUM, stadiumId, text) }
-        }
-    }
-    DisposableEffect(stadiumId) {
-        onDispose { saveDraft(container.db, DraftScope.STADIUM, stadiumId, draftRef.value) }
+    KeepDraft(container, DraftScope.STADIUM, stadiumId, { draft.text }) {
+        draft = TextFieldValue(it, selection = TextRange(it.length))
     }
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }

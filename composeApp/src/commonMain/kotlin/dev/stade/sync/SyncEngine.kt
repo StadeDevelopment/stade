@@ -92,6 +92,8 @@ private const val HANDSHAKE_STEP_MS = 45_000L
 private const val UNPROVEN_SERIAL = 0L
 private const val PING_INTERVAL_MS = 20_000L
 private const val WATCHDOG_TICK_MS = 10_000L
+private const val RECEIVE_ATTEMPTS = 4
+private const val RECEIVE_RETRY_MS = 200L
 private const val SILENCE_LIMIT_MS = 60_000L
 internal const val STALE_SESSION_MS = 40_000L
 
@@ -369,14 +371,14 @@ class SyncEngine(
             nonce = ourNonce,
             transcriptCommitment = ByteArray(0),
             addresses = selfAddressesFor(connection.remoteAddress),
-            reAddRequest = pendingReAdds.isNotEmpty(),
+            reAddRequest = outbound && reAddsPeerAt(connection.remoteAddress),
             groupProtocol = GROUP_PROTOCOL_VERSION,
             wireProtocol = WIRE_PROTOCOL_VERSION,
             ephemeralHandshakeKey = ourEphemeral.dh.publicKey,
             ephemeralMlKemKey = ourEphemeral.kem.publicKey
         )
-        val ourTc = transcriptCommitment(helloDraft)
-        val ourHello = helloDraft.copy(transcriptCommitment = ourTc)
+        var ourTc = transcriptCommitment(helloDraft)
+        var ourHello = helloDraft.copy(transcriptCommitment = ourTc)
         suspend fun sendOurHello(): Boolean = withTimeoutOrNull(HANDSHAKE_STEP_MS) {
             runCancellable {
                 sendActive(connection, FrameCodec.encode(SyncRecord(RecordType.HELLO, json.encodeToString(HelloPayload.serializer(), ourHello).encodeToByteArray())))
@@ -430,6 +432,11 @@ class SyncEngine(
         if (derivedPeerId != peerHello.stadeId) {
             _events.tryEmit(SyncEvent.HandshakeRejected(I18n.current.hsStadeIdMismatch, peerHello.stadeId))
             return null
+        }
+        if (!outbound && peerHello.stadeId in pendingReAdds) {
+            ourHello = helloDraft.copy(reAddRequest = true)
+            ourTc = transcriptCommitment(ourHello)
+            ourHello = ourHello.copy(transcriptCommitment = ourTc)
         }
         val expected = runCatching { expectedPeerProvider(connection.remoteAddress) }.getOrNull()
         if (expected != null &&
@@ -567,8 +574,16 @@ class SyncEngine(
         return Negotiated(established.contact, established.isNew, peerHello.wireProtocol, established.earlyRecord)
     }
 
+    private fun reAddsPeerAt(address: String): Boolean {
+        val expected = runCatching { expectedPeerProvider(address) }.getOrNull()
+        if (expected != null) return expected.stadeId in pendingReAdds
+        return pendingReAdds.any { address in contacts.get(it)?.addresses.orEmpty() }
+    }
+
     private val rosterPushedAhead = mutableSetOf<String>()
     private val followUpDelivery = Mutex()
+
+    @Volatile private var followUpsHeld = false
 
     suspend fun deliverFollowUps(owner: LocalIdentity) {
         if (retired) return
@@ -578,18 +593,22 @@ class SyncEngine(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
+                followUpsHeld = true
                 return
             }
+            val held = mutableSetOf<String>()
             for (item in items) {
                 if (retired) return
+                if (item.targetContactId in held) continue
                 try {
                     deliverFollowUp(owner, item)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
-                    return
+                    held += item.targetContactId
                 }
             }
+            followUpsHeld = held.isNotEmpty()
         }
     }
 
@@ -654,10 +673,7 @@ class SyncEngine(
 
     private suspend fun pushRosterAhead(owner: LocalIdentity, groups: GroupManager, member: Contact, groupId: String, settling: Boolean) {
         if (!markRosterPushed(member.id, groupId)) return
-        val group = groups.getGroup(groupId) ?: return
-        val entries = groups.rosterSnapshot(owner, groupId, ::rosterEntryFromContact)
-        if (entries.isEmpty()) return
-        val body = groups.encodeRoster(owner, group.id, group.name, entries) ?: return
+        val body = groups.currentRoster(owner, groupId, ::rosterEntryFromContact) ?: return
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         runCatching {
             queueOutgoing(owner, member, msgId, body, Clock.System.now().toEpochMilliseconds(), settling)
@@ -914,6 +930,7 @@ class SyncEngine(
                 manager.allStadiums(owner.id).any { it.creatorStadeId == current.id }
         } == true
         return when {
+            current?.kind == 0 -> 0
             weAreStadiumJoining || hasLocalStadiumRecord || admittedAsSubscriber -> 1
             renewing && current != null -> current.kind
             current?.kind == 2 && !reAdd -> 2
@@ -1072,11 +1089,15 @@ class SyncEngine(
 
         private suspend fun receiveRecord(record: SyncRecord) {
             liveness.authenticatedRecordReceived()
-            try {
-                handleRecord(record)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
+            repeat(RECEIVE_ATTEMPTS) { attempt ->
+                try {
+                    return handleRecord(record)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    if (retired) return
+                    if (attempt < RECEIVE_ATTEMPTS - 1) delay(RECEIVE_RETRY_MS shl attempt)
+                }
             }
         }
 
@@ -1100,6 +1121,7 @@ class SyncEngine(
             try {
                 while (true) {
                     delay(WATCHDOG_TICK_MS)
+                    if (followUpsHeld) runCancellable { deliverFollowUps(owner) }
                     if (liveness.quietForMs(connection) > SILENCE_LIMIT_MS) {
                         runCancellable { connection.close() }
                         return
@@ -1150,12 +1172,14 @@ class SyncEngine(
                 payload.startsWith(GRP_ACT_RECEIPT) -> {
                     val target = payload.removePrefix(GRP_ACT_RECEIPT)
                     if (target.isEmpty()) null else {
-                        bestEffort(false) { groups.recordDelivery(target, frame.senderId) }
+                        if (messages.isGroupMessageIn(target, frame.groupId)) {
+                            bestEffort(false) { groups.recordDelivery(target, frame.senderId) }
+                        }
                         NO_FOLLOW_UP
                     }
                 }
                 payload.startsWith(GRP_ACT_KICK) -> {
-                    groups.applyKick(frame.groupId, frame.senderId, payload.removePrefix(GRP_ACT_KICK), owner.stadeId)
+                    groups.applyKick(frame.groupId, frame.senderId, payload.removePrefix(GRP_ACT_KICK), owner.stadeId, frame.messageId)
                         ?.let { outcome ->
                             followUp {
                                 _events.tryEmit(
@@ -1333,8 +1357,10 @@ class SyncEngine(
                 groups != null && bodyStr.startsWith(GRP_RXN_PREFIX) -> {
                     val stripped = bodyStr.removePrefix(GRP_RXN_PREFIX)
                     val colonIdx = stripped.indexOf(':')
-                    val wrapper = if (colonIdx >= 0 && stripped.substring(0, colonIdx) in groups.groupsForContact(contact.id)) {
+                    val reactedGroupId = stripped.substring(0, colonIdx.coerceAtLeast(0))
+                    val wrapper = if (reactedGroupId in groups.groupsForContact(contact.id)) {
                         parseReactionWrapper(stripped.substring(colonIdx + 1))
+                            ?.takeIf { messages.isGroupMessageIn(it.targetMessageId, reactedGroupId) }
                     } else null
                     if (wrapper == null) NO_FOLLOW_UP else {
                         if (wrapper.add) messages.upsertReaction(wrapper.targetMessageId, contact.id, wrapper.emoji)
@@ -1352,11 +1378,7 @@ class SyncEngine(
                         val joinedGroupId = bodyStr.removePrefix(GRP_JOIN_PREFIX).substringBefore(':')
                         bestEffort(false) { groups.setMemberIdentity(joinedGroupId, groups.selfRosterEntry(owner)) }
                         groups.adoptIdentities(owner, joinedGroupId, ::rosterEntryFromContact)
-                        val rosterBody = groups.getGroup(joinedGroupId)?.let { joined ->
-                            val entries = groups.rosterSnapshot(owner, joined.id, ::rosterEntryFromContact)
-                            if (entries.isEmpty()) null
-                            else groups.encodeRoster(owner, joined.id, joined.name, entries)
-                        }
+                        val rosterBody = groups.currentRoster(owner, joinedGroupId, ::rosterEntryFromContact)
                         val joinerBody = if (rosterBody != null && peerGroupProto(contact.id) >= GROUP_PROTOCOL_VERSION) rosterBody else welcomeBody
                         val others = groups.getMembers(joinedGroupId).filter { it != contact.id }
                             .mapNotNull { memberId -> contacts.get(memberId)?.takeIf { it.ownerId == owner.id } }
@@ -1380,6 +1402,7 @@ class SyncEngine(
                 groups != null && bodyStr.startsWith(GRP_INV_PREFIX) -> {
                     val parsed = if (isDirectContact()) {
                         bestEffort(null) { groups.parseInviteLink(bodyStr.removePrefix(GRP_INV_PREFIX)) }
+                            ?.takeIf { it.creatorStadeId == contact.id }
                     } else null
                     val stored = parsed != null && bestEffort(false) {
                         groups.storePendingJoin(

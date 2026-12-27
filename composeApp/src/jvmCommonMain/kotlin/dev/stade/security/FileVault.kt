@@ -379,6 +379,10 @@ class FileVault(
 
     override fun isDuressPin(candidate: String): Boolean {
         val meta = cached ?: readMeta() ?: return false
+        if (!meta.hasDuress) {
+            runCatching { matchesMain(meta, candidate) }
+            return false
+        }
         if (!runCatching { matchesDuress(meta, candidate) }.getOrDefault(false)) return false
         if (!runCatching { matchesMain(meta, candidate) }.getOrDefault(false)) return true
         duressMatchesMain = true

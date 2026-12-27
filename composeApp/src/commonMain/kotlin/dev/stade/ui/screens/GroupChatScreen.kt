@@ -125,6 +125,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.stade.ui.components.KeepDraft
 import dev.stade.ui.components.rememberAttachmentBytes
 import dev.stade.AppContainer
 import dev.stade.audio.MIN_VOICE_DURATION_MS
@@ -150,10 +151,6 @@ import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
 import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
-import dev.stade.message.loadDraft
-import dev.stade.message.saveDraft
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.datetime.Clock
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.CompositionLocalProvider
@@ -247,21 +244,8 @@ fun GroupChatScreen(
     val listState = rememberLazyListState()
     val linkPreviewsEnabled = (container.rememberSessionRead(Unit) { getLinkPreviewsEnabled(this.db) } ?: return).value
     var draft by remember(groupId) { mutableStateOf(TextFieldValue("")) }
-    val draftRef = rememberUpdatedState(draft.text)
-    LaunchedEffect(groupId) {
-        val saved = withContext(Dispatchers.Default) { loadDraft(container.db, DraftScope.GROUP, groupId) }
-        if (saved.isNotEmpty() && draft.text.isEmpty()) {
-            draft = TextFieldValue(saved, selection = TextRange(saved.length))
-        }
-    }
-    LaunchedEffect(groupId) {
-        snapshotFlow { draft.text }.collectLatest { text ->
-            delay(500)
-            withContext(Dispatchers.Default) { saveDraft(container.db, DraftScope.GROUP, groupId, text) }
-        }
-    }
-    DisposableEffect(groupId) {
-        onDispose { saveDraft(container.db, DraftScope.GROUP, groupId, draftRef.value) }
+    KeepDraft(container, DraftScope.GROUP, groupId, { draft.text }) {
+        draft = TextFieldValue(it, selection = TextRange(it.length))
     }
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -953,14 +937,16 @@ fun GroupChatScreen(
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(strings.addMembersTitle) },
-                                    leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
-                                    onClick = {
-                                        menuOpen = false
-                                        showAddMembersDialog = true
-                                    }
-                                )
+                                if (isOwner) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.addMembersTitle) },
+                                        leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            showAddMembersDialog = true
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(strings.chatWallpaperTitle) },
                                     leadingIcon = { Icon(Icons.Default.Wallpaper, null) },

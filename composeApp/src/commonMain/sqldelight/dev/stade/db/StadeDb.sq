@@ -127,6 +127,10 @@ DELETE FROM PendingFollowUp WHERE sourceContactId = :contactId OR targetContactI
 deletePendingFollowUpsForGroup:
 DELETE FROM PendingFollowUp WHERE groupId = ?;
 
+deleteDirectFollowUpsForContact:
+DELETE FROM PendingFollowUp WHERE groupId IS NULL AND (targetContactId = :contactId OR sourceContactId = :contactId)
+AND (messageId != envelopeId OR messageId IN (SELECT id FROM Message WHERE Message.contactId = :contactId));
+
 deletePendingFollowUpsForGroupMember:
 DELETE FROM PendingFollowUp WHERE groupId = ? AND targetContactId = ?;
 
@@ -282,6 +286,10 @@ SELECT DISTINCT contactId FROM Message WHERE read = 0 AND direction = 'IN';
 messageExists:
 SELECT COUNT(*) FROM Message WHERE id = ?;
 
+deleteOutboxForDirectMessages:
+DELETE FROM Outbox WHERE contactId = :contactId
+AND messageId IN (SELECT id FROM Message WHERE Message.contactId = :contactId);
+
 enqueueOutbox:
 INSERT INTO Outbox(id, contactId, messageId, payload, attempts, createdAt) VALUES (?, ?, ?, ?, ?, ?);
 
@@ -420,6 +428,9 @@ INSERT INTO StadeGroup(id, ownerId, name, inviteToken, createdAt, creatorStadeId
 
 setGroupMembershipEpoch:
 UPDATE StadeGroup SET membershipEpoch = ? WHERE id = ?;
+
+setGroupInviteToken:
+UPDATE StadeGroup SET inviteToken = ? WHERE id = ?;
 
 recordGroupRemoval:
 INSERT OR REPLACE INTO GroupRemoval(groupId, memberId, epoch) VALUES (?, ?, ?);

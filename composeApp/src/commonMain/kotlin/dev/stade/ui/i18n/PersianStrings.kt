@@ -496,6 +496,12 @@ object PersianStrings : AppStrings() {
     override val editImageAction = "ویرایش"
     override val cropToolAction = "برش"
     override val drawToolAction = "نقاشی"
+    override val colorRed = "قرمز"
+    override val colorYellow = "زرد"
+    override val colorBlue = "آبی"
+    override val colorGreen = "سبز"
+    override val colorWhite = "سفید"
+    override val colorBlack = "سیاه"
     override val undoAction = "واگرد"
     override val resetCropAction = "بازنشانی"
     override val saveEditsAction = "ذخیره"
@@ -697,9 +703,9 @@ object PersianStrings : AppStrings() {
     override val stadeyFaqMediaQuestion = "پیام‌های صوتی، استیکرها و پیام‌های ناپدیدشونده چطور؟"
     override val stadeyFaqMediaAnswer = "می‌توانید پیام صوتی ضبط و ارسال کنید و درست از روی یک عکس، استیکر خودتان را بسازید. همچنین می‌توانید برای هر گفت‌وگو پیام‌های ناپدیدشونده را روشن کنید — زمان‌سنجی از ۳۰ دقیقه تا یک روز انتخاب کنید و پیام‌ها پس از پایان آن در هر دو طرف ناپدید می‌شوند."
     override val stadeyFaqNetworkingQuestion = "Stade بدون سرور مرکزی چطور وصل می‌شود؟"
-    override val stadeyFaqNetworkingAnswer = "Stade پیام‌های شما را به‌طور پیش‌فرض از روی Tor می‌فرستد و اگر شبکه‌تان محدود باشد، از پل‌ها هم پشتیبانی می‌کند. وقتی شما و یک مخاطب روی یک شبکهٔ محلی باشید، Stade می‌تواند برای مسیری سریع‌تر مستقیم هم وصل شود. وضعیت اتصال هر مخاطب را همان‌جا در فهرست گفت‌وگوها می‌بینید."
+    override val stadeyFaqNetworkingAnswer = "Stade پیام‌های شما را به‌طور پیش‌فرض از طریق Tor می‌فرستد و اگر شبکه‌تان محدود باشد، از پل‌ها هم پشتیبانی می‌کند. وقتی شما و یک مخاطب روی یک شبکهٔ محلی باشید، Stade می‌تواند برای مسیری سریع‌تر مستقیم هم وصل شود. وضعیت اتصال هر مخاطب را همان‌جا در فهرست گفت‌وگوها می‌بینید."
     override val stadeyFaqLockdownQuestion = "چطور حسابم را قفل کنم؟"
-    override val stadeyFaqLockdownAnswer = "به تنظیمات ← امنیت بروید. می‌توانید پینی با قفل خودکار بگذارید، یک پین اضطراری جداگانه اضافه کنید که اگر مجبور به باز کردن قفل شدید برنامه را پاک می‌کند، عکس و ضبط صفحه را مسدود کنید و کاری کنید که حتی باز کردن تنظیمات انتقال هم پین بخواهد."
+    override val stadeyFaqLockdownAnswer = "به تنظیمات ← امنیت بروید. می‌توانید پینی با قفل خودکار بگذارید، یک پین اضطراری جداگانه اضافه کنید که اگر مجبور به باز کردن قفل شدید داده‌های برنامه را پاک می‌کند، عکس و ضبط صفحه را مسدود کنید و کاری کنید که حتی باز کردن تنظیمات انتقال هم پین بخواهد."
 
     override val hideStadeyAction = "پنهان کردن Stadey"
     override val hideStadeyConfirm = "پنهان کردن"
@@ -835,7 +841,7 @@ object PersianStrings : AppStrings() {
     override val stadiumRoleSubscriber = "این Stadium را دنبال می‌کنی"
 
 
-    override val backupExportDetailTitle = "پیش از برون‌بری"
+    override val backupExportDetailTitle = "پیش از خروجی گرفتن"
     override val backupExportContentsIdentity = "هویت و Stade ID تو، همراه همه مخاطبان"
     override val backupExportContentsChats = "هر گفت‌وگو، گروه و Stadium با پیام‌ها و پیوست‌هایشان"
     override val backupExportContentsExtras = "برچسب‌ها، پیام‌های ستاره‌دار و تنظیمات برنامه"

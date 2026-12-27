@@ -351,7 +351,7 @@ fun StadeApp(boot: BootContext) {
                         onLockRequested = {
                             if (!locking) {
                                 lockTarget = container ?: boot.activeContainer()
-                                lockTarget?.stopUserAccess()
+                                lockTarget?.lockUserAccess()
                                 container = null
                                 boot.markLocked()
                                 unlocked = false

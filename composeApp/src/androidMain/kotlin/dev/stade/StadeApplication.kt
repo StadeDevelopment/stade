@@ -174,7 +174,7 @@ class StadeApplication : Application() {
     private val backgroundLockScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     private fun lockInBackground() {
-        boot.activeContainer()?.stopUserAccess()
+        boot.activeContainer()?.lockUserAccess()
         backgroundLockScope.launch { boot.lockDown() }
     }
 

@@ -196,8 +196,8 @@ class ContactManager(
     fun removeFromView(contactId: String) {
         db.transaction {
             db.forgetChat(contactId)
-            db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
-            db.stadeDbQueries.deleteOutboxForContact(contactId)
+            db.stadeDbQueries.deleteDirectFollowUpsForContact(contactId)
+            db.stadeDbQueries.deleteOutboxForDirectMessages(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)
             db.stadeDbQueries.setContactKind(2L, contactId)

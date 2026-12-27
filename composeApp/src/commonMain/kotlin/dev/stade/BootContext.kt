@@ -57,7 +57,7 @@ class BootContext(
         synchronized(lock) {
             if (active !== target) return
             markLocked()
-            target?.stopUserAccess()
+            target?.lockUserAccess()
         }
         try {
             target?.close()
@@ -80,9 +80,11 @@ class BootContext(
     }
 
     suspend fun eraseAccount(container: AppContainer? = null) {
+        val erased = container ?: activeContainer()
+        erased?.drafts?.discard()
         runCatching { vault.destroyKeys() }
         runCatching { dev.stade.security.clearBiometricUnlock() }
-        (container ?: activeContainer())?.let { runCatching { it.close() } }
+        erased?.let { runCatching { it.close() } }
         markLocked()
         synchronized(lock) { active }?.forgetPendingIntents()
         container?.forgetPendingIntents()

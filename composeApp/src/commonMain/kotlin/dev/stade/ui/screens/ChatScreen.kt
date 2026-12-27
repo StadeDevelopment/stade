@@ -140,6 +140,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.stade.ui.components.KeepDraft
 import dev.stade.ui.components.rememberAttachmentBytes
 import dev.stade.AppContainer
 import dev.stade.audio.MIN_VOICE_DURATION_MS
@@ -205,10 +206,6 @@ import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
 import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
-import dev.stade.message.loadDraft
-import dev.stade.message.saveDraft
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.stade.ui.components.LocalStarredIds
@@ -291,21 +288,8 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val linkPreviewsEnabled = (container.rememberSessionRead(Unit) { getLinkPreviewsEnabled(this.db) } ?: return).value
     var draft by remember(contactId) { mutableStateOf(TextFieldValue("")) }
-    val draftRef = rememberUpdatedState(draft.text)
-    LaunchedEffect(contactId) {
-        val saved = withContext(Dispatchers.Default) { loadDraft(container.db, DraftScope.DIRECT, contactId) }
-        if (saved.isNotEmpty() && draft.text.isEmpty()) {
-            draft = TextFieldValue(saved, selection = TextRange(saved.length))
-        }
-    }
-    LaunchedEffect(contactId) {
-        snapshotFlow { draft.text }.collectLatest { text ->
-            delay(500)
-            withContext(Dispatchers.Default) { saveDraft(container.db, DraftScope.DIRECT, contactId, text) }
-        }
-    }
-    DisposableEffect(contactId) {
-        onDispose { saveDraft(container.db, DraftScope.DIRECT, contactId, draftRef.value) }
+    KeepDraft(container, DraftScope.DIRECT, contactId, { draft.text }) {
+        draft = TextFieldValue(it, selection = TextRange(it.length))
     }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
