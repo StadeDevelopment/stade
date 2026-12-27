@@ -232,4 +232,45 @@ struct RoomRecoveryTests {
         #expect(try await circle[1].groupMessages(group).first?.deliveredCount == 0)
         await circle.finish()
     }
+
+    @Test func aListThatCouldNotBeStoredIsSentOnTheNextConnection() async throws {
+        let circle = try await Circle(["Creator", "Member", "Other"])
+        try await circle.befriend(0, 1)
+        try await circle.befriend(0, 2)
+        let group = try await circle.group(0, [1, 2]), other = circle.ids[2]
+        await circle.disconnectAll()
+        try await circle[1].edit { try $0.removeMember(other, of: group) }
+        try await circle.devices[0].refusing("INSERT", of: .parcel) {
+            let (dialer, listener) = try await circle.dial(0, 1)
+            _ = await dialer.result
+            _ = await listener.result
+        }
+        #expect(try await circle.members(1, group).count == 2)
+        try await circle.connect(0, 1)
+        #expect(try await eventually { try await circle.members(1, group) == Set(circle.ids) })
+        await circle.finish()
+    }
+
+    @Test func aGroupMessageThatCouldNotBeStoredIsNotLost() async throws {
+        let circle = try await Circle(["Writer", "Reader"])
+        try await circle.befriend(0, 1)
+        let group = try await circle.group(0, [1])
+        await circle.disconnectAll()
+        try await circle.devices[0].refusing("INSERT", of: .parcel) {
+            await #expect(throws: (any Error).self) { try await circle[0].send("yarım", toGroup: group) }
+        }
+        #expect(try await circle.texts(0, group).isEmpty)
+        try await circle[0].send("bütün", toGroup: group)
+        try await circle.devices[1].refusing("INSERT", of: .groupMessage) {
+            let (dialer, listener) = try await circle.dial(0, 1)
+            _ = await dialer.result
+            _ = await listener.result
+        }
+        #expect(try await circle.texts(1, group).isEmpty)
+        #expect(try await circle[0].groupMessages(group).first?.deliveredCount == 0)
+        try await circle.connect(0, 1)
+        #expect(try await eventually { try await circle.texts(1, group) == ["bütün"] })
+        #expect(try await eventually { try await circle[0].groupMessages(group).first?.deliveredCount == 1 })
+        await circle.finish()
+    }
 }

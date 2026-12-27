@@ -128,8 +128,14 @@ extension SessionStorage {
         try notes().filter { $0.key.hasPrefix(prefix) }.map { try JSONDecoder().decode(RoomInvitation.self, from: Data($0.value.utf8)) }
     }
 
+    private static let maximumJoins = 32
+
     func startGroupJoin(_ room: RoomInvitation) throws {
         try setNote(NoteKey.cancelledJoin(room.creatorID, room.id), nil)
+        try setNote(NoteKey.groupJoin(room.creatorID, room.id), nil)
+        for oldest in try groupJoins(from: room.creatorID).dropLast(Self.maximumJoins - 1) {
+            try setNote(NoteKey.groupJoin(room.creatorID, oldest.id), nil)
+        }
         try setNote(NoteKey.groupJoin(room.creatorID, room.id), encoding: room)
     }
 

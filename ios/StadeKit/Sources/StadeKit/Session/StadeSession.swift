@@ -814,18 +814,25 @@ public actor StadeSession {
         }
     }
 
+    func keepingPendingWork<Value>(_ change: () throws -> Value) throws -> Value {
+        let known = (recipients, announcements, announcedRosters, rostersAhead)
+        do {
+            return try change()
+        } catch {
+            (recipients, announcements, announcedRosters, rostersAhead) = known
+            throw error
+        }
+    }
+
     private func handle(_ record: WireRecord, from contactID: String) throws -> WireRecord? {
         let storage = try stored()
         if record.type != .ping { changeFeed.yield() }
         switch record.type {
         case .message, .binaryMessage:
             guard let envelope = MessageEnvelope(record: record) else { return nil }
-            let waiting = (recipients, announcements)
             do {
-                guard try receive(envelope, from: contactID, in: storage) else { return nil }
-            } catch {
-                (recipients, announcements) = waiting
-                guard error is DeferredEnvelope else { throw error }
+                guard try keepingPendingWork({ try receive(envelope, from: contactID, in: storage) }) else { return nil }
+            } catch is DeferredEnvelope {
                 return nil
             }
             return WireRecord(type: .acknowledgement, payload: Acknowledgement(messageID: envelope.messageID).json)
