@@ -33,7 +33,7 @@ struct BackupDialog: View {
     @State private var step = Step.details
     @State private var passphrase = ""
     @State private var repeated = ""
-    @State private var error: TextKey?
+    @State private var error: String?
     @State private var attempt = 0
     @State private var working = false
     @State private var file: URL?
@@ -48,7 +48,7 @@ struct BackupDialog: View {
             .task { contents = try? await model.session?.backupContents() }
             .fileMover(isPresented: $movesFile, file: file) { result in
                 model.forgetBackups()
-                if case .success = result { step = .saved } else { error = .operationFailed }
+                if case .success = result { step = .saved } else { error = model.strings(.operationFailed) }
             } onCancellation: {
                 model.forgetBackups()
                 step = .passphrase
@@ -61,11 +61,23 @@ struct BackupDialog: View {
         case .passphrase: secret
         case .pin:
             PinPrompt(
-                title: model.strings(.backupTitle), message: model.strings(.backupPinSubtitle), error: error.map { model.strings($0) },
+                title: model.strings(.backupTitle), message: model.strings(.backupPinSubtitle), error: error,
                 attempt: attempt, isBusy: working,
                 cancel: Keypad.Cancel(title: model.strings(.cancel), identifier: "cancel", action: close),
                 onEdit: { error = nil }, onSubmit: export
-            ) { EmptyView() }
+            ) {
+                if let biometrics = model.gateBiometrics {
+                    Button(action: exportWithBiometrics) { Label(biometrics.title, systemImage: biometrics.symbol) }
+                        .buttonStyle(.action(.text))
+                        .disabled(working)
+                        .accessibilityIdentifier("backupBiometrics")
+                        .padding(.top, 16)
+                }
+            }
+            .task {
+                guard model.canUseBiometrics, (try? await Task.sleep(for: .milliseconds(220))) != nil else { return }
+                exportWithBiometrics()
+            }
         case .saved:
             MessageDialog(icon: .checkCircle, title: model.strings(.backupTitle)) {
                 Text(model.strings(.backupSaved))
@@ -132,21 +144,30 @@ struct BackupDialog: View {
     private var differs: Bool { !repeated.isEmpty && passphrase != repeated }
 
     private func export(_ entered: String) {
+        finish { await model.exportBackup(passphrase: passphrase, pin: entered) }
+    }
+
+    private func exportWithBiometrics() { finish { await model.exportBackupWithBiometrics(passphrase: passphrase) } }
+
+    private func finish(_ export: @escaping () async -> AppModel.BackupExport) {
+        guard !working else { return }
         working = true
         error = nil
         Task {
-            switch await model.exportBackup(passphrase: passphrase, pin: entered) {
+            switch await export() {
             case .ready(let exported):
                 file = exported
                 movesFile = true
-            case .wrongPin: refuse(.currentPinWrong)
-            case .failed: refuse(.operationFailed)
+            case .wrongPin: refuse(model.strings(.currentPinWrong))
+            case .refused(let reason): refuse(reason)
+            case .cancelled: break
+            case .failed: refuse(model.strings(.operationFailed))
             }
             working = false
         }
     }
 
-    private func refuse(_ reason: TextKey) {
+    private func refuse(_ reason: String) {
         error = reason
         attempt += 1
     }

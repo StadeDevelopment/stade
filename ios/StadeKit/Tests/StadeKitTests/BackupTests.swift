@@ -126,6 +126,25 @@ struct BackupTests {
         }
     }
 
+    @Test func theDataKeyOfThisVaultExportsTheSameBackup() async throws {
+        let device = try await TestDevice("Ada")
+        let backup = file()
+        defer { device.remove(); try? FileManager.default.removeItem(at: backup) }
+        let key = try #require(try await device.session.confirm(pin: SyntheticPin.current).dataKey)
+        let foreign = SecretBytes(copying: Data(repeating: 9, count: 32))
+        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, dataKey: foreign) == false)
+        #expect(!FileManager.default.fileExists(atPath: backup.path))
+        await #expect(throws: BackupFailure.weakPassphrase) {
+            try await device.session.exportBackup(to: backup, passphrase: "1234567", dataKey: key)
+        }
+        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, dataKey: key))
+        #expect(try BackupFile.verify(backup, passphrase: Self.passphrase).hasOnionAddress == false)
+        await device.session.lock()
+        await #expect(throws: VaultFailure.locked) {
+            try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, dataKey: key)
+        }
+    }
+
     @Test func aRefusedFileLeavesNothingBehind() async throws {
         let (left, right, peer, _) = try await pair()
         let fresh = try await TestDevice()
