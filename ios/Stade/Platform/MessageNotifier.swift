@@ -146,14 +146,22 @@ enum NotificationPicture {
     private static let photoLimit = 1800 * 1024
 
     static func file(for chat: NotificationChat) -> URL? {
+        guard let data = Self.data(for: chat) else { return nil }
+        return try? write(data)
+    }
+
+    static func write(_ data: Data) throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-" + UUID().uuidString + ".png")
+        try data.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)
+        return file
+    }
+
+    static func data(for chat: NotificationChat) -> Data? {
         let picture = chat.avatar.flatMap(photo).map { AnyView(Image(uiImage: $0).resizable().scaledToFill()) }
             ?? AnyView(PlatformAvatar(name: chat.title, size: size, paletteIndex: chat.paletteIndex))
         let renderer = ImageRenderer(content: picture.frame(width: size, height: size).clipShape(Circle()))
         renderer.scale = 2
-        guard let data = renderer.uiImage?.pngData() else { return nil }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-" + UUID().uuidString + ".png")
-        guard (try? data.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)) != nil else { return nil }
-        return file
+        return renderer.uiImage?.pngData()
     }
 
     private static func photo(_ data: Data) -> UIImage? {

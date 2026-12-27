@@ -249,7 +249,7 @@ private struct PanelRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Capsule().fill(isSelected ? palette.primary.color : .clear).frame(width: 3, height: 36).padding(.trailing, 8)
-            Avatar(name: chat.nickname, key: chat.signingKey, size: 44, picture: model.attributes[chat.id]?.avatar)
+            Avatar(name: chat.nickname, key: chat.signingKey, size: 42, picture: model.attributes[chat.id]?.avatar)
                 .overlay(alignment: .bottomTrailing) {
                     ProfileStatusDot(status: model.presence(of: chat), size: 11, ring: palette.surfaceContainerLow)
                 }

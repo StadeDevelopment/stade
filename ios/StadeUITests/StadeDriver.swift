@@ -85,6 +85,7 @@ final class StadeDriver {
 
     func openInvitation(from name: String) throws {
         let owner = try LocalIdentity.generate(nickname: name, createdAt: 0)
+        if UIDevice.current.userInterfaceIdiom != .pad { openChats() }
         try open(Invitation.create(owner: owner, addresses: []))
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCTAssertTrue(element("notice").waitForExistence(timeout: 20))
