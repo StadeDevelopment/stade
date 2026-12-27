@@ -130,6 +130,7 @@ fun MediaEditorDialog(
     var strokes by remember { mutableStateOf(listOf<EditStroke>()) }
     var currentColor by remember { mutableStateOf(Color.Red) }
     var saving by remember { mutableStateOf(false) }
+    var saveFailed by remember { mutableStateOf(false) }
     var boxSizePx by remember { mutableStateOf(IntSize.Zero) }
 
     val aspect = bitmap.width.toFloat() / bitmap.height.toFloat()
@@ -176,6 +177,7 @@ fun MediaEditorDialog(
                     enabled = !saving,
                     onClick = {
                         saving = true
+                        saveFailed = false
                         scope.launch {
                             val result = withContext(Dispatchers.Default) {
                                 runCatching {
@@ -184,9 +186,10 @@ fun MediaEditorDialog(
                                         crop = if (crop.isFull) null else crop,
                                         strokes = strokes
                                     )
-                                }.getOrDefault(imageBytes)
+                                }.getOrNull()
                             }
-                            onSave(result)
+                            saving = false
+                            if (result == null) saveFailed = true else onSave(result)
                         }
                     }
                 ) {
@@ -196,6 +199,15 @@ fun MediaEditorDialog(
                         Icon(Icons.Default.Check, contentDescription = strings.saveEditsAction, tint = Color.White)
                     }
                 }
+            }
+
+            if (saveFailed) {
+                Text(
+                    strings.imageSaveFailed,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
 
             BoxWithConstraints(
