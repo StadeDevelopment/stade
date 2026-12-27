@@ -61,7 +61,7 @@ final class RoomJourneyTests: XCTestCase {
         XCTAssertTrue(driver.message("Synthetic answer").waitForNonExistence(timeout: 5))
 
         app.buttons["groupMembers"].tap()
-        XCTAssertTrue(app.staticTexts["Members"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Group members"].waitForExistence(timeout: 5))
         driver.back()
         choose("addMembers")
         XCTAssertTrue(app.buttons["contactChoice"].waitForExistence(timeout: 5))

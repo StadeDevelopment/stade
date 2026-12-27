@@ -80,14 +80,11 @@ extension StadeSession {
     }
 
     public func send(_ text: String, toGroup id: String, replyingTo target: String? = nil) async throws {
-        let body = KotlinText.trimmed(text)
-        guard !body.isEmpty else { throw MessageFailure.empty }
-        guard MessageBody.isPlainText(body), !body.hasPrefix("\u{2}") else { throw MessageFailure.reserved }
-        try deliver(body, toGroup: id, replyingTo: target)
+        try send([.text(text)], toGroup: id, replyingTo: target)
     }
 
     public func send(_ content: OutgoingContent, toGroup id: String, replyingTo target: String? = nil) async throws {
-        try deliver(content.body, toGroup: id, replyingTo: target)
+        try send([content], toGroup: id, replyingTo: target)
     }
 
     public func react(with emoji: String, toGroupMessage messageID: String) async throws {
@@ -112,7 +109,7 @@ extension StadeSession {
         try storage.records.transaction {
             try fanOut(.kick(memberID), to: group, in: storage)
             var changed = group
-            changed.epoch += Int64(try storage.members(of: id).count)
+            changed.epoch = GroupRoster.epoch(changed.epoch, raisedBy: try storage.members(of: id).count)
             changed.token = try newID()
             try storage.removeMember(memberID, of: id)
             try storage.save(GroupRemovalRecord(groupID: id, memberID: memberID, epoch: changed.epoch))
@@ -147,13 +144,14 @@ extension StadeSession {
 
     func groupSummaries(in storage: SessionStorage) throws -> [GroupSummary] {
         try storage.groups().map { group in
-            let last = try storage.groupMessages(in: group.id, newest: 20)
-                .filter { MessageBody($0.body).kind != .control && !$0.body.hasPrefix("\u{2}") }.max { $0.timestamp < $1.timestamp }
-            let sender = try last.flatMap { $0.isOutgoing ? nil : try names(in: group.id, storage)[$0.senderID] ?? Self.shortName($0.senderID) }
+            let last = try storage.latestBrief(of: GroupMessageRecord.self, in: group.id)
+            let sender = try last?.senderID.flatMap {
+                last?.isOutgoing == true ? nil : try names(in: group.id, storage)[$0] ?? Self.shortName($0)
+            }
             return GroupSummary(
                 id: group.id, name: DisplayName.sanitize(group.name), isCreator: group.creatorID == storage.owner.id,
                 isMuted: group.isMuted, memberCount: try storage.members(of: group.id).count, unread: group.unread,
-                preview: last.map { roomPreview($0.body, isOutgoing: $0.isOutgoing) }, previewSender: sender,
+                preview: last?.preview, previewSender: sender,
                 lastActivity: last?.timestamp ?? group.createdAt
             )
         }.sorted { $0.lastActivity > $1.lastActivity }
@@ -203,17 +201,24 @@ extension StadeSession {
         }
     }
 
-    private func deliver(_ body: String, toGroup id: String, replyingTo target: String?) throws {
-        let storage = try stored()
+    public func send(
+        _ contents: [OutgoingContent], toGroup id: String, replyingTo target: String? = nil, clearingDraft: Bool = false
+    ) throws {
+        guard !contents.isEmpty else { throw MessageFailure.empty }
+        guard !contents.contains(where: { $0.body.hasPrefix("\u{2}") }) else { throw MessageFailure.reserved }
+        let storage = try stored(), time = now()
         guard let group = try storage.group(id) else { throw RoomFailure.unknownRoom }
         if let target, try storage.groupMessage(target)?.groupID != id { throw RoomFailure.unknownMessage }
-        let body = target.map { MessageBody.reply(to: $0, body) } ?? body
-        let messageID = try newID(), time = now()
         try storage.records.transaction {
-            try storage.save(GroupMessageRecord(
-                id: messageID, groupID: id, senderID: storage.owner.id, body: body, timestamp: time, isOutgoing: true
-            ))
-            try fanOut(.message(body), id: messageID, at: time, to: group, in: storage)
+            for (index, content) in contents.enumerated() {
+                let body = target.map { MessageBody.reply(to: $0, content.body) } ?? content.body
+                let messageID = try newID(), sentAt = time + Int64(index)
+                try storage.save(GroupMessageRecord(
+                    id: messageID, groupID: id, senderID: storage.owner.id, body: body, timestamp: sentAt, isOutgoing: true
+                ))
+                try fanOut(.message(body), id: messageID, at: sentAt, to: group, in: storage)
+            }
+            if clearingDraft { try storage.change(chat: id) { $0.draft = nil } }
         }
         flushRecipients()
         changeFeed.yield()
@@ -376,7 +381,9 @@ extension StadeSession {
         _ body: String, id: String, at time: Int64, from senderID: String, group: GroupRecord, in storage: SessionStorage
     ) throws -> Bool {
         guard try storage.groupMessage(id) == nil else { return false }
-        try storage.save(GroupMessageRecord(id: id, groupID: group.id, senderID: senderID, body: body, timestamp: time, isOutgoing: false))
+        try storage.save(GroupMessageRecord(
+            id: id, groupID: group.id, senderID: senderID, body: body, timestamp: arrival(of: time), isOutgoing: false
+        ))
         var changed = group
         changed.unread += 1
         try storage.save(changed)
@@ -386,7 +393,7 @@ extension StadeSession {
     }
 
     private func apply(_ control: ControlBody, by memberID: String, in groupID: String, _ storage: SessionStorage) throws -> Bool {
-        guard case .reaction(let target, let adds, let emoji) = control else { return false }
+        guard case .reaction(let target, let adds, let emoji) = control, emoji.utf8.count <= Self.reactionLimit else { return false }
         guard var message = try storage.groupMessage(target), message.groupID == groupID else { return true }
         message.setReaction(adds ? emoji : nil, by: memberID)
         try storage.save(message)
@@ -401,7 +408,7 @@ extension StadeSession {
             return true
         }
         guard memberID != group.creatorID, try storage.isMember(memberID, of: groupID) else { return true }
-        group.epoch += 1
+        group.epoch = GroupRoster.epoch(group.epoch, raisedBy: 1)
         try storage.removeMember(memberID, of: groupID)
         try storage.save(GroupRemovalRecord(groupID: groupID, memberID: memberID, epoch: group.epoch))
         try storage.save(group)
@@ -431,7 +438,7 @@ extension StadeSession {
         if isNew {
             try storage.addMember(contact.id, to: group.id)
             try storage.clearRemoval(of: contact.id, in: group.id)
-            group.epoch += Int64(try storage.members(of: group.id).count)
+            group.epoch = GroupRoster.epoch(group.epoch, raisedBy: try storage.members(of: group.id).count)
             try storage.save(group)
         }
         guard let roster = try roster(of: group, in: storage)?.encoded else { return }

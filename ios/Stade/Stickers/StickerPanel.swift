@@ -125,8 +125,8 @@ struct StickerPanel: View {
         AnimatedPictureView(contents: sticker.contents, size: 88, moves: false)
             .aspectRatio(1, contentMode: .fit)
             .contentShape(Rectangle())
-            .onTapGesture { onSend(sticker) }
             .onLongPressGesture { doomedSticker = sticker }
+            .onTapGesture { onSend(sticker) }
             .accessibilityElement()
             .accessibilityLabel(strings(.stickerMessage))
             .accessibilityAddTraits(.isButton)

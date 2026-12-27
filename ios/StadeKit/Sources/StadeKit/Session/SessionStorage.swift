@@ -75,7 +75,7 @@ final class SessionStorage {
     }
 
     func save(_ message: ChatMessage) throws {
-        try put(.message, id: Self.join(message.contactID, message.id), parent: message.contactID, message)
+        try save(message, id: Self.join(message.contactID, message.id), parent: message.contactID)
     }
 
     func removeMessage(_ id: String, with contactID: String) throws {
@@ -93,8 +93,8 @@ final class SessionStorage {
     }
 
     func endVanishSession(_ session: VanishSession) throws {
-        let messages = try messages(with: session.contactID)
-        let ended = messages.filter { $0.vanishing?.sessionID == session.id }
+        let messages = try briefs(of: ChatMessage.self, in: session.contactID)
+        let ended = messages.filter { $0.vanishID == session.id }
         for message in ended { try removeMessage(message.id, with: session.contactID) }
         try records.delete(.vanishing, id: Self.join(session.contactID, session.id))
         let received = messages.count { !$0.isOutgoing } - ended.count { !$0.isOutgoing }
@@ -113,6 +113,11 @@ final class SessionStorage {
     private func vanishSessions() throws -> [VanishSession] { try values(.vanishing) }
 
     func outgoing(to contactID: String) throws -> [OutgoingRecord] { try values(.outgoing, parent: contactID) }
+
+    func nextOutgoing(to contactID: String, after sequence: Int64) throws -> (sequence: Int64, record: OutgoingRecord)? {
+        try records.next(.outgoing, parent: contactID, after: sequence)
+            .map { ($0.sequence, try JSONDecoder().decode(OutgoingRecord.self, from: $0.contents)) }
+    }
 
     func save(_ outgoing: OutgoingRecord, to contactID: String) throws {
         try put(.outgoing, id: Self.join(contactID, outgoing.messageID), parent: contactID, outgoing)

@@ -86,7 +86,7 @@ extension StadeSession {
         guard var contact = try storage.contact(contactID) else { throw MessageFailure.unknownContact }
         try storage.records.transaction {
             for id in ids { try storage.removeMessage(id, with: contactID) }
-            let received = try storage.messages(with: contactID).count { !$0.isOutgoing }
+            let received = try storage.receivedCount(of: ChatMessage.self, in: contactID)
             if contact.unread > received {
                 contact.unread = received
                 try storage.save(contact)
@@ -95,48 +95,45 @@ extension StadeSession {
         changeFeed.yield()
     }
 
-    public func search(_ query: String, filter: SearchFilter = .all, scope: StarScope = .direct, in chat: String) throws -> [String] {
+    public func search(
+        _ query: String, filter: SearchFilter = .all, scope: StarScope = .direct, in chat: String
+    ) async throws -> [String] {
         let wanted = KotlinText.trimmed(query)
         guard filter != .all || !wanted.isEmpty else { return [] }
-        switch scope {
-        case .direct:
-            let storage = try stored()
-            try storage.endExpiredVanishSessions(now: now())
-            return try storage.messages(with: chat).reversed()
-                .filter { Self.matches($0, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
-        case .group:
-            return try groupMessages(chat).reversed()
-                .filter { Self.matches($0.content, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
-        case .stadium:
-            return try stadiumMessages(chat).reversed()
-                .filter { Self.matches($0.content, wanted, filter) }.prefix(Self.searchLimit).map(\.id)
-        }
+        try stored().endExpiredVanishSessions(now: now())
+        return try await matches(scope, in: chat, for: wanted, filter).prefix(Self.searchLimit).map(\.id)
     }
 
-    public func searchEverywhere(_ query: String) throws -> [MessageMatch] {
+    public func searchEverywhere(_ query: String) async throws -> [MessageMatch] {
         let wanted = KotlinText.trimmed(query)
         guard !wanted.isEmpty else { return [] }
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
-        func matches(_ scope: StarScope, _ id: String, _ name: String, _ messages: [FoundMessage]) -> [MessageMatch] {
-            messages.filter { Self.matches($0.content, wanted, .all) }
-                .map { MessageMatch(scope: scope, chatID: id, nickname: name, message: $0) }
+        var chats: [(scope: StarScope, id: String, name: String)] = try storage.directContacts().map { (.direct, $0.id, $0.nickname) }
+        chats += try storage.groups().map { (.group, $0.id, $0.name) }
+        chats += try storage.stadiums().map { (.stadium, $0.id, $0.name) }
+        var found = [MessageMatch]()
+        for chat in chats {
+            found += try await matches(chat.scope, in: chat.id, for: wanted, .all).map {
+                let message = FoundMessage(id: $0.id, body: $0.body, timestamp: $0.timestamp)
+                return MessageMatch(scope: chat.scope, chatID: chat.id, nickname: chat.name, message: message)
+            }
+            found = Array(found.sorted { $0.message.timestamp > $1.message.timestamp }.prefix(Self.globalSearchLimit))
         }
-        let direct = try storage.directContacts().flatMap { contact in
-            try matches(.direct, contact.id, contact.nickname, storage.messages(with: contact.id).map(FoundMessage.init))
-        }
-        let groups = try storage.groups().flatMap { group in
-            try matches(.group, group.id, group.name, storage.groupMessages(in: group.id).map(FoundMessage.init))
-        }
-        let stadiums = try storage.stadiums().flatMap { stadium in
-            try matches(.stadium, stadium.id, stadium.name, storage.stadiumMessages(in: stadium.id).map(FoundMessage.init))
-        }
-        return Array(
-            (direct + groups + stadiums).sorted { $0.message.timestamp > $1.message.timestamp }.prefix(Self.globalSearchLimit)
-        )
+        return found
     }
 
-    public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil) throws {
+    private func matches(
+        _ scope: StarScope, in chat: String, for query: String, _ filter: SearchFilter
+    ) async throws -> [MessageBrief] {
+        switch scope {
+        case .direct: try await scan(ChatMessage.self, in: chat, for: query, filter)
+        case .group: try await scan(GroupMessageRecord.self, in: chat, for: query, filter).sorted { $0.timestamp > $1.timestamp }
+        case .stadium: try await scan(StadiumMessageRecord.self, in: chat, for: query, filter).sorted { $0.timestamp > $1.timestamp }
+        }
+    }
+
+    public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil, clearingDraft: Bool = false) throws {
         let body = KotlinText.trimmed(text)
         guard !body.isEmpty else { throw MessageFailure.empty }
         guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
@@ -144,9 +141,11 @@ extension StadeSession {
         guard sent.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
         let storage = try stored()
         _ = try knownContact(contactID, in: storage)
-        try storage.save(ScheduledMessage(
-            id: newID(), contactID: contactID, text: body, replyTo: target, scheduledAt: time, createdAt: now()
-        ))
+        let message = ScheduledMessage(id: try newID(), contactID: contactID, text: body, replyTo: target, scheduledAt: time, createdAt: now())
+        try storage.records.transaction {
+            try storage.save(message)
+            if clearingDraft { try storage.change(chat: contactID) { $0.draft = nil } }
+        }
         changeFeed.yield()
     }
 
@@ -162,8 +161,7 @@ extension StadeSession {
         for message in try stored().scheduled() where message.scheduledAt <= time {
             let storage = try stored()
             guard (try? sendDue(message, from: storage)) == true else { continue }
-            changeFeed.yield()
-            await offerOutgoing(to: message.contactID)
+            offerSoon(to: message.contactID)
         }
     }
 
@@ -179,6 +177,10 @@ extension StadeSession {
     }
 
     public func wallpaper(in chat: String) throws -> Data? { try stored().blob(.wallpaper, chat) }
+
+    public func wallpaperStamp() throws -> Data {
+        try stored().records.versions(.wallpaper, parent: "").reduce(into: Data()) { $0 += $1.nonce }
+    }
 
     public func setWallpaper(_ contents: Data?, in chat: String) throws {
         let prepared = try contents.map { try MessageImage(preparing: $0).data }
@@ -210,15 +212,6 @@ extension StadeSession {
             defer { group.cancelAll() }
             return try await group.next() ?? nil
         }
-    }
-
-    private static func matches(_ message: ChatMessage, _ query: String, _ filter: SearchFilter) -> Bool {
-        !message.isOutgoingControl && matches(message.content, query, filter)
-    }
-
-    private static func matches(_ content: MessageBody, _ query: String, _ filter: SearchFilter) -> Bool {
-        guard filter.includes(content.kind) else { return false }
-        return filter != .all || KotlinText.contains(content.content, query)
     }
 
     private func edit(_ chat: String, _ body: (inout ChatRecord) -> Void) throws {

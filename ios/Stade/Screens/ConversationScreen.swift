@@ -63,7 +63,12 @@ struct ConversationScreen: View {
         .chatNotice(Binding { tools?.notice } set: { tools?.notice = $0 })
         .onAppear { if tools == nil { tools = model.tools(for: .contact(contactID)) } }
         .task { await tools?.open() }
-        .onDisappear { Task { [tools] in await tools?.leave() } }
+        .onDisappear {
+            Task { [tools] in
+                await tools?.leave()
+                await model.perform { try await $0.closeRoom(contactID) }
+            }
+        }
         .task(id: model.revision) { await reload() }
         .task(id: conversation.vanishing?.deadline) { await expire() }
     }
@@ -182,7 +187,7 @@ struct ConversationScreen: View {
                     show(wanted, scroll)
                     sought = nil
                 }
-                .onChange(of: tools.search.current) { _, hit in if let hit { show(hit, scroll) } }
+                .onChange(of: tools.search.current) { _, hit in if let hit { withAnimation { scroll.scrollTo(hit, anchor: .center) } } }
             }
         }
         .background { ChatWallpaper(picture: tools.wallpaper) }
@@ -195,8 +200,8 @@ struct ConversationScreen: View {
     private func row(_ message: ChatMessage, after previous: ChatMessage?, _ tools: ConversationTools, _ scroll: ScrollViewProxy) -> some View {
         MessageBubble(
             message: BubbleMessage(message, from: nickname), author: nickname, quote: quote(for: message),
-            isTight: previous.map { $0.isOutgoing == message.isOutgoing && message.timestamp - $0.timestamp < 60_000 } ?? false,
-            isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id,
+            isTight: previous.map { $0.isOutgoing == message.isOutgoing && ChatText.isClose(message.timestamp, after: $0.timestamp) } ?? false,
+            isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id || tools.search.marks(message.id),
             isStarred: tools.starred.contains(message.id), selects: !selection.isEmpty, player: tools.player,
             onSelect: { selection.formSymmetricDifference([message.id]) },
             onReply: {

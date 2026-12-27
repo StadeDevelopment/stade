@@ -155,6 +155,7 @@ struct GroupRoster: Equatable {
     }
 
     static let nameLimit = 120
+    static let maximumEpoch = Int64.max / 2
     private static let separator = "\u{1}"
 
     let groupID: String
@@ -163,6 +164,8 @@ struct GroupRoster: Equatable {
     let entries: [Entry]
     var signature = Data()
     var postQuantumSignature = Data()
+
+    static func epoch(_ epoch: Int64, raisedBy count: Int) -> Int64 { min(epoch, maximumEpoch - Int64(count)) + Int64(count) }
 
     static func sanitize(_ name: String) -> String { DisplayName.sanitize(name, limit: nameLimit) }
 
@@ -204,7 +207,7 @@ extension GroupRoster {
         let stripped = KotlinText.dropping(GroupWire.roster, from: body)
         let (header, rest) = KotlinText.cut(stripped, at: 0x0a) ?? (stripped, "")
         let parts = KotlinText.split(header, at: 0x3a, limit: 5)
-        guard parts.count == 5, let epoch = Int64(parts[1]), epoch >= 0,
+        guard parts.count == 5, let epoch = Int64(parts[1]), (0...Self.maximumEpoch).contains(epoch),
               let classical = StrictBase64.decode(parts[2]), let postQuantum = StrictBase64.decode(parts[3])
         else { return nil }
         var entries = [Entry]()

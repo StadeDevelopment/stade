@@ -13,6 +13,8 @@ final class OpenRoom {
     private var room: String?
     private var messages = [RecordStore.Version: Any]()
 
+    func close(_ id: String) { if room == id { close() } }
+
     func close() {
         room = nil
         messages = [:]
@@ -46,6 +48,6 @@ extension SessionStorage {
 }
 
 extension StadeSession {
-    public func closeRoom() throws { try stored().openRoom.close() }
+    public func closeRoom(_ id: String) throws { try stored().openRoom.close(id) }
     public func isLinked(to contactID: String) -> Bool { hasConfirmedLink(to: contactID) }
 }

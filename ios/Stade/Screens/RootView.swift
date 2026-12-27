@@ -148,8 +148,8 @@ struct RouteScreen: View {
         case .groupMembers(let id): GroupMembersScreen(groupID: id)
         case .stadiumInfo(let id): StadiumInfoScreen(stadiumID: id)
         case .manageStadium(let id): ManageStadiumScreen(stadiumID: id)
-        case .group(let id, let message): GroupScreen(groupID: id, isPanel: isPanel, target: message)
-        case .stadium(let id, let message): StadiumScreen(stadiumID: id, isPanel: isPanel, target: message)
+        case .group(let id, let message): GroupScreen(groupID: id, target: message)
+        case .stadium(let id, let message): StadiumScreen(stadiumID: id, target: message)
         }
     }
 }

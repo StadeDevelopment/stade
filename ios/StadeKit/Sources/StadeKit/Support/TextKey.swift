@@ -231,6 +231,12 @@ public enum TextKey: String, CaseIterable, Sendable {
     case dialUnreachableTimeout
     case digitsEntered
     case drawToolAction
+    case colorRed
+    case colorYellow
+    case colorBlue
+    case colorGreen
+    case colorWhite
+    case colorBlack
     case duressPinInfoBody
     case duressPinInfoTitle
     case duressPinManageBody
@@ -614,6 +620,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case securitySettingsTitle
     case selectContactHint
     case selectMediaTitle
+    case selectMessage
     case selectMembersHint
     case selectedCount
     case selfInviteError

@@ -62,13 +62,10 @@ extension StadeSession {
     }
 
     public func post(_ text: String, toStadium id: String) async throws {
-        let body = KotlinText.trimmed(text)
-        guard !body.isEmpty else { throw MessageFailure.empty }
-        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
-        try broadcast(body, in: id)
+        try post([.text(text)], toStadium: id)
     }
 
-    public func post(_ content: OutgoingContent, toStadium id: String) async throws { try broadcast(content.body, in: id) }
+    public func post(_ content: OutgoingContent, toStadium id: String) async throws { try post([content], toStadium: id) }
 
     public func renameStadium(_ id: String, to name: String) throws {
         let storage = try stored()
@@ -122,6 +119,7 @@ extension StadeSession {
         guard !stadium.isOwner else { throw RoomFailure.ownerCannotLeave }
         try storage.records.transaction {
             try storage.removeStadium(id)
+            if id == officialRoom?.id { try storage.setNote(NoteKey.official, "0") }
             guard let creator = try storage.contact(stadium.creatorID) else { return }
             try resign(fromStadium: id, of: creator, in: storage)
         }
@@ -185,12 +183,12 @@ extension StadeSession {
     }
 
     private func summary(of stadium: StadiumRecord, in storage: SessionStorage) throws -> StadiumSummary {
-        let last = try storage.stadiumMessages(in: stadium.id, newest: 20).max { $0.timestamp < $1.timestamp }
+        let last = try storage.latestBrief(of: StadiumMessageRecord.self, in: stadium.id)
         return StadiumSummary(
             id: stadium.id, name: DisplayName.sanitize(stadium.name), creatorID: stadium.creatorID, isOwner: stadium.isOwner,
             isMuted: stadium.isMuted, isOfficial: officialRoom?.creatorID == stadium.creatorID,
             subscriberCount: stadium.isOwner ? Int64(try storage.subscribers(of: stadium.id).count) : stadium.count,
-            about: stadium.about, preview: last.map { roomPreview($0.body, isOutgoing: $0.isOutgoing) },
+            about: stadium.about, preview: last?.preview,
             lastActivity: last?.timestamp ?? stadium.createdAt, createdAt: stadium.createdAt
         )
     }
@@ -228,14 +226,18 @@ extension StadeSession {
         return PendingJoin(id: room.id, name: DisplayName.sanitize(room.name), creatorID: creator.id, isStadium: true)
     }
 
-    private func broadcast(_ body: String, in id: String) throws {
-        let storage = try stored()
+    public func post(_ contents: [OutgoingContent], toStadium id: String, clearingDraft: Bool = false) throws {
+        guard !contents.isEmpty else { throw MessageFailure.empty }
+        let storage = try stored(), time = now()
         _ = try ownedStadium(id, in: storage)
-        let messageID = try newID(), time = now()
         let count = Int64(try storage.subscribers(of: id).count)
         try storage.records.transaction {
-            try storage.save(StadiumMessageRecord(id: messageID, stadiumID: id, body: body, timestamp: time, isOutgoing: true))
-            _ = try tellSubscribers(of: id, .message(id: id, count: count, body: body), id: messageID, at: time, in: storage)
+            for (index, content) in contents.enumerated() {
+                let messageID = try newID(), sentAt = time + Int64(index), body = content.body
+                try storage.save(StadiumMessageRecord(id: messageID, stadiumID: id, body: body, timestamp: sentAt, isOutgoing: true))
+                _ = try tellSubscribers(of: id, .message(id: id, count: count, body: body), id: messageID, at: sentAt, in: storage)
+            }
+            if clearingDraft { try storage.change(chat: id) { $0.draft = nil } }
         }
         flushRecipients()
         changeFeed.yield()
@@ -303,7 +305,7 @@ extension StadeSession {
         case .message(let id, let count, let text):
             guard var stadium = try followed(id), try storage.stadiumMessage(envelope.messageID, in: id) == nil else { return }
             try storage.save(StadiumMessageRecord(
-                id: envelope.messageID, stadiumID: id, body: text, timestamp: envelope.timestamp, isOutgoing: false
+                id: envelope.messageID, stadiumID: id, body: text, timestamp: arrival(of: envelope.timestamp), isOutgoing: false
             ))
             stadium.count = max(count, 0)
             try storage.save(stadium)

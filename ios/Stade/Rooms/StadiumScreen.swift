@@ -15,7 +15,6 @@ struct StadiumScreen: View {
     @State private var invites = false
     @State private var confirmsLeaving = false
     let stadiumID: String
-    var isPanel = false
     var target: String?
 
     private var stadium: StadiumSummary? { model.stadium(stadiumID) }
@@ -47,7 +46,7 @@ struct StadiumScreen: View {
         .onDisappear {
             Task { [tools, model] in
                 await tools?.leave()
-                await model.perform { try await $0.closeRoom() }
+                await model.perform { try await $0.closeRoom(stadiumID) }
             }
         }
         .task(id: model.revision) { await reload() }
@@ -55,7 +54,7 @@ struct StadiumScreen: View {
     }
 
     private func topBar(_ tools: ConversationTools) -> some View {
-        TopBar(tone: palette.primaryContainer, onBack: isPanel ? nil : { model.back() }) {
+        TopBar(tone: palette.primaryContainer, onBack: { model.back() }) {
             Button { model.open(.stadiumInfo(stadiumID)) } label: {
                 HStack(spacing: 10) {
                     if let stadium { Avatar(stadium: stadium, size: 36) }

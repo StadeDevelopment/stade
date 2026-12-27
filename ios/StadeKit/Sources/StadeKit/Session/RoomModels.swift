@@ -37,6 +37,9 @@ public enum SessionEvent: Equatable, Sendable {
     case stadiumJoined(id: String, name: String)
     case stadiumMessage(id: String)
     case stadiumDeleted(id: String, name: String)
+    case contactConnected(id: String, isNew: Bool)
+    case decryptFailed(id: String)
+    case handshakeRejected(id: String?, reason: TextKey)
 }
 
 public struct OutgoingContent: Equatable, Sendable {
@@ -44,6 +47,13 @@ public struct OutgoingContent: Equatable, Sendable {
     public static let maximumBytes = 1800 * 1024
 
     let body: String
+
+    public static func text(_ text: String) throws -> OutgoingContent {
+        let body = KotlinText.trimmed(text)
+        guard !body.isEmpty else { throw MessageFailure.empty }
+        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
+        return OutgoingContent(body: body)
+    }
 
     public static func image(_ image: MessageImage, caption: String = "") -> OutgoingContent {
         OutgoingContent(body: image.body(caption: KotlinText.trimmed(caption)))

@@ -74,11 +74,13 @@ struct MessageBubble: View {
     private static let replyDistance: CGFloat = 48
     private static let maximumDrag: CGFloat = 64
 
+    @Environment(\.openURL) private var openURL
     @Environment(AppModel.self) private var model
     @Environment(\.chatStrings) private var strings
     @Environment(\.stadePalette) private var palette
     @Environment(\.layoutDirection) private var direction
     @State private var showsPhoto = false
+    @State private var isReadable = false
     @State private var showsSticker = false
     @State private var preview: LinkPreview?
     @State private var drag: CGFloat = 0
@@ -121,6 +123,14 @@ struct MessageBubble: View {
     private var kindHasPicture: Bool { kind == .image }
     private var link: Color { isOutgoing ? tone : palette.primary.color }
 
+    private var accessLinks: [LinkSpan] { Self.links(in: message.content) }
+
+    static func links(in content: MessageBody) -> [LinkSpan] {
+        guard content.kind == .text else { return [] }
+        var known = Set<String>()
+        return LinkFinder.links(in: content.content).filter { URL(string: $0.url) != nil && known.insert($0.url).inserted }
+    }
+
     private var payment: MoneroPayment? {
         message.scope == .direct && kind == .text ? MoneroPayment(in: message.content.content) : nil
     }
@@ -160,7 +170,7 @@ struct MessageBubble: View {
     }
 
     private func open() {
-        if kind == .image { showsPhoto = true }
+        if kind == .image, isReadable { showsPhoto = true }
         if kind == .sticker { showsSticker = true }
     }
 
@@ -177,7 +187,10 @@ struct MessageBubble: View {
 
     @ViewBuilder private var actions: some View {
         if let onReply { Button(model.strings(.reply), action: onReply) }
-        if kind == .image { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
+        ForEach(accessLinks, id: \.url) { link in if let address = URL(string: link.url) { Button(link.url) { openURL(address) } } }
+        if let quote, let target = quote.id { Button(model.strings(.answered, quote.author, quote.text)) { onQuote(target) } }
+        Button(strings(.selectMessage), action: onSelect)
+        if kind == .image, isReadable { Button(model.strings(.messagePhotoOpen)) { showsPhoto = true } }
         if kind == .sticker, onKeepSticker != nil { Button(strings(.saveStickerToPackAction)) { onKeepSticker?(message.content) } }
         if let copied = model.copyableText(message.content) { Button(model.strings(.copyMessage)) { model.copy(copied) } }
         if let onReact {
@@ -250,7 +263,7 @@ struct MessageBubble: View {
         VStack(alignment: .leading, spacing: 0) {
             senderName.padding(.horizontal, 6).padding(.vertical, 2)
             if let quote { quoted(quote).padding(.bottom, 4) }
-            PhotoView(content: message.content, maximumEdge: PhotoView.bubbleEdge)
+            PhotoView(content: message.content, maximumEdge: PhotoView.bubbleEdge) { isReadable = $0 }
                 .frame(maxWidth: 232, maxHeight: 220)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             Group {
@@ -394,7 +407,7 @@ private struct DeliveryDots: View {
 
 extension AppModel {
     func copyableText(_ content: MessageBody) -> String? {
-        let text = content.isPicture ? content.caption : strings.body(of: content)
+        let text = content.kind == .text ? content.content : content.caption
         return text.isEmpty ? nil : text
     }
 

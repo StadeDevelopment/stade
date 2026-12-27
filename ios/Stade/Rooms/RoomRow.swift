@@ -29,7 +29,7 @@ struct RoomRow: View {
                     if room.isMuted { mark(.volumeOff) }
                 }
                 HStack(spacing: 6) {
-                    Text(line).typography(.bodySmall).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(model.line(of: room)).typography(.bodySmall).frame(maxWidth: .infinity, alignment: .leading)
                     if isPanel, case .group(let group) = room, group.preview != nil {
                         Text(model.time(of: group.lastActivity)).typography(.labelSmall).layoutPriority(1)
                     }
@@ -49,33 +49,21 @@ struct RoomRow: View {
         .padding(.horizontal, isPanel ? 8 : 0)
         .padding(.vertical, isPanel ? 2 : 0)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary)
+        .accessibilityLabel(model.summary(of: room, attributes))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, onOpen)
+        .accessibilityActions {
+            ForEach(RoomAction.all(for: room, attributes, model)) { action in
+                Button(strings(action.title)) { Task { await action.run() } }
+            }
+            if let onAvatar { Button(model.strings(.selected, 1), action: onAvatar) }
+        }
         .accessibilityIdentifier("room")
     }
 
     private var background: Color {
         guard isSelected else { return .clear }
         return isPanel ? palette.surfaceContainerHigh.color : palette.primary.color.opacity(0.1)
-    }
-
-    private var line: String {
-        switch room {
-        case .group(let group):
-            guard let preview = group.preview else { return strings(.noMessages) }
-            let text = model.strings.preview(preview)
-            return group.previewSender.map { "\($0): \(text)" } ?? text
-        case .stadium(let stadium): return strings(.stadiumSubscriberCount, stadium.subscriberCount)
-        }
-    }
-
-    private var summary: String {
-        var parts = [room.name]
-        if room.isMuted { parts.append(strings(.muteChatAction)) }
-        if room.unread > 0 { parts.append(model.strings.plural(.unread, room.unread)) }
-        parts.append(line)
-        return parts.joined(separator: ", ")
     }
 
     private func mark(_ icon: StadeIcon) -> some View {
@@ -100,7 +88,7 @@ private struct RoomHold: ViewModifier {
     }
 }
 
-private struct RoomAction: Identifiable {
+struct RoomAction: Identifiable {
     let id: String
     let icon: StadeIcon
     let title: AppText
@@ -150,7 +138,6 @@ struct RoomActions: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.appStrings) private var strings
     @Binding var selected: RoomSummary?
-    @State private var attributes = ChatAttributes()
     @State private var leaving: RoomSummary?
     @State private var confirms = false
 
@@ -176,7 +163,7 @@ struct RoomActions: ViewModifier {
             Avatar(room: room, size: 56)
             Text(room.name).typography(.titleLarge).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             VStack(spacing: 12) {
-                ForEach(RoomAction.all(for: room, attributes, model)) { action in
+                ForEach(RoomAction.all(for: room, model.attributes[room.id] ?? ChatAttributes(), model)) { action in
                     Button {
                         selected = nil
                         Task { await action.run() }
@@ -197,7 +184,6 @@ struct RoomActions: ViewModifier {
                 }
             }
         }
-        .task(id: room.id) { attributes = await model.perform { try await $0.chatAttributes() }?[room.id] ?? ChatAttributes() }
     }
 
     private func canLeave(_ room: RoomSummary) -> Bool {
