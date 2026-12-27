@@ -1,5 +1,6 @@
 ﻿package dev.stade.ui.screens
 
+import dev.stade.ui.copyText
 import dev.stade.ui.expectedPeer
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedContent
@@ -131,7 +132,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -203,6 +203,7 @@ import dev.stade.ui.components.HIGHLIGHT_FLASH_MS
 import dev.stade.ui.components.centerOnChatMessage
 import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
+import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
 import dev.stade.message.loadDraft
 import dev.stade.message.saveDraft
@@ -241,9 +242,11 @@ import dev.stade.sticker.StickerImporter
 import dev.stade.ui.rememberStickerImportLauncher
 import dev.stade.ui.components.StickerImportResultDialog
 import dev.stade.ui.i18n.LocalStrings
+import dev.stade.ui.components.partSendFailed
 import dev.stade.ui.rememberMediaPickerLauncher
 import dev.stade.ui.saveImageToGallery
 import dev.stade.ui.theme.StadeColors
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -813,20 +816,16 @@ fun ChatScreen(
             onConfirm = { scheduledAt ->
                 showScheduleDialog = false
                 val text = draft.text.trim()
-                val replyId = replyTarget?.id
+                val target = replyTarget
                 if (text.isNotEmpty()) {
                     draft = TextFieldValue("")
                     replyTarget = null
                     scope.launch {
-                        withContext(Dispatchers.Default) {
-                            runCatching {
-                                container.scheduledMessages.schedule(
-                                    contactId, text, replyId, scheduledAt,
-                                    Clock.System.now().toEpochMilliseconds()
-                                )
-                            }
-                        }
-                        showNotification(
+                        if (!container.composer.schedule(contactId, text, target?.id, scheduledAt)) {
+                            if (draft.text.isEmpty()) draft = TextFieldValue(text, selection = TextRange(text.length))
+                            if (replyTarget == null) replyTarget = target
+                            showNotification(strings.sendFailed(""), NotificationKind.Error)
+                        } else showNotification(
                             strings.messageScheduled(formatScheduledTime(scheduledAt)),
                             NotificationKind.Success
                         )
@@ -971,7 +970,7 @@ fun ChatScreen(
                         }
                         if (singleSelectedTextMsg != null) {
                             IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(singleSelectedTextMsg.displayBody))
+                                clipboard.copyText(singleSelectedTextMsg.displayBody)
                                 clearSelection()
                                 showNotification(strings.messageCopied, NotificationKind.Success)
                             }) {
@@ -1502,36 +1501,31 @@ fun ChatScreen(
                     onRemoveVoiceClip = { pendingVoiceClip = null },
                     onCancelReply = { replyTarget = null },
                     onSend = {
-                        val c = contact ?: return@ChatComposerBar
+                        if (contact == null) return@ChatComposerBar
                         val text = draft.text.trim()
                         val images = pendingImages
                         val video = pendingVideo
                         val voiceClip = pendingVoiceClip
-                        val replyId = replyTarget?.id
+                        val target = replyTarget
+                        val replyId = target?.id
                         if (text.isEmpty() && images.isEmpty() && video == null && voiceClip == null) return@ChatComposerBar
                         draft = TextFieldValue("")
                         pendingImages = emptyList()
                         pendingVideo = null
                         pendingVoiceClip = null
                         replyTarget = null
-                        val hasMedia = images.isNotEmpty() || video != null
-                        scope.launch {
-                            if (!hasMedia && text.isNotEmpty()) {
-                                runCatching { container.chat.send(owner, c, text, replyId) }
-                                    .onFailure { showNotification(strings.sendFailed(it.message ?: ""), NotificationKind.Error) }
+                        val parts = ComposerParts(text, replyId, images, video, voiceClip?.opusBytes, voiceClip?.durationMs ?: 0)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            val outcome = container.composer.send(owner, DraftScope.DIRECT, contactId, parts)
+                            if (!outcome.stored) {
+                                if (draft.text.isEmpty()) draft = TextFieldValue(text, selection = TextRange(text.length))
+                                if (pendingImages.isEmpty()) pendingImages = images
+                                if (pendingVideo == null) pendingVideo = video
+                                if (pendingVoiceClip == null) pendingVoiceClip = voiceClip
+                                if (replyTarget == null) replyTarget = target
+                                showNotification(strings.sendFailed(outcome.reason), NotificationKind.Error)
                             }
-                            images.forEachIndexed { idx, imageBytes ->
-                                runCatching { container.chat.sendImage(owner, c, imageBytes, replyId, if (idx == 0) text else "") }
-                                    .onFailure { showNotification(strings.photoSendFailed, NotificationKind.Error) }
-                            }
-                            if (video != null) {
-                                runCatching { container.chat.sendVideo(owner, c, video, replyId, if (images.isEmpty()) text else "") }
-                                    .onFailure { showNotification(strings.videoSendFailed, NotificationKind.Error) }
-                            }
-                            if (voiceClip != null) {
-                                runCatching { container.chat.sendVoice(owner, c, voiceClip.opusBytes, voiceClip.durationMs, replyId) }
-                                    .onFailure { showNotification(strings.voiceSendFailed, NotificationKind.Error) }
-                            }
+                            outcome.failed.forEach { showNotification(strings.partSendFailed(it), NotificationKind.Error) }
                         }
                     },
                     onLongPressSend = {
@@ -2353,7 +2347,7 @@ private fun MoneroPaymentCard(payment: MoneroPaymentRequest, outgoing: Boolean, 
             }
             FilledTonalButton(
                 onClick = {
-                    clipboard.setText(AnnotatedString(payment.address))
+                    clipboard.copyText(payment.address)
                     status = strings.addressCopied
                 },
                 modifier = Modifier.weight(1f)

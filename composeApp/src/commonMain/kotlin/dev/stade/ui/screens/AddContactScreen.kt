@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.copyText
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +53,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -250,7 +250,7 @@ fun AddContactScreen(
                         scope.launch {
                             val opened = withContext(Dispatchers.Default) { container.personalInvites.open() }
                             if (opened) {
-                                clipboard.setText(AnnotatedString(invite.display))
+                                clipboard.copyText(invite.display)
                                 status = strings.inviteCodeCopied(invite.display.length)
                             } else {
                                 status = strings.inviteWindowOpenFailed

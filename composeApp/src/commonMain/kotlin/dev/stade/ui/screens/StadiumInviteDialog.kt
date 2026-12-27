@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.copyText
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.stade.AppContainer
 import dev.stade.identity.LocalIdentity
@@ -102,7 +102,7 @@ fun StadiumInviteDialog(
                     onClick = {
                         scope.launch {
                             buildInvite()?.let {
-                                clipboard.setText(AnnotatedString(it))
+                                clipboard.copyText(it)
                                 status = strings.inviteCodeCopied(it.length)
                             }
                         }

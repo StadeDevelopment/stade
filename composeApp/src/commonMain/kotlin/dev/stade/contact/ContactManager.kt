@@ -117,7 +117,7 @@ class ContactManager(
     }
 
     fun markSeen(contactId: String, timestamp: Long) {
-        db.stadeDbQueries.setContactSeen(timestamp, contactId)
+        db.stadeDbQueries.setContactSeen(dev.stade.message.receivedTimestamp(timestamp), contactId)
     }
 
     fun rename(contactId: String, nickname: String) {

@@ -375,7 +375,7 @@ object BackupArchive {
                 }
                 val stream = current
                 if (stream != null && currentRemaining > 0) {
-                    val n = stream.read(target, written, minOf(count - written, currentRemaining.toInt()))
+                    val n = stream.read(target, written, minOf((count - written).toLong(), currentRemaining).toInt())
                     if (n <= 0) throw EOFException("backup source ended early")
                     currentRemaining -= n
                     written += n

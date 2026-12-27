@@ -31,6 +31,10 @@ fun saveDraft(db: StadeDb, scope: DraftScope, id: String, text: String) {
     }
 }
 
+internal fun forgetDraft(db: StadeDb, scope: DraftScope, id: String) {
+    db.stadeDbQueries.deleteKv(draftKey(scope, id))
+}
+
 private fun isRemovedChat(db: StadeDb, contactId: String): Boolean =
     db.stadeDbQueries.selectContact(contactId).executeAsOneOrNull().let { it == null || it.kind == 2L }
 

@@ -202,7 +202,7 @@ fun parseReactionWrapper(body: String): ReactionWrapper? {
     if (sep < 0) return null
     val len = rest.substring(0, sep).toIntOrNull() ?: return null
     val afterSep = rest.substring(sep + 1)
-    if (len < 0 || len + 1 > afterSep.length) return null
+    if (len < 0 || len >= afterSep.length) return null
     val id = afterSep.substring(0, len)
     val action = afterSep[len]
     if (action != 'A' && action != 'R') return null

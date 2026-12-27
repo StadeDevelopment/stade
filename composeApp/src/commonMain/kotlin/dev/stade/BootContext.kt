@@ -12,8 +12,17 @@ class BootContext(
     val driverFactory: DriverFactory,
     val transportFactory: (StadeDb) -> List<TransportPlugin>,
     val onContainerCreated: (AppContainer) -> Unit = {},
-    elapsedMillis: () -> Long = vault::nowMillis
+    elapsedMillis: () -> Long = vault::nowMillis,
+    private val onAccountErased: () -> Unit = {}
 ) {
+    init {
+        if (vault.wipeInterrupted()) {
+            runCatching { dev.stade.security.clearBiometricUnlock() }
+            forgetTraces()
+            runCatching { vault.wipe() }
+        }
+    }
+
     private val lock = Any()
     private var active: AppContainer? = null
 
@@ -68,6 +77,18 @@ class BootContext(
 
     fun lockDownBlocking() {
         runBlocking { lockDown() }
+    }
+
+    suspend fun eraseAccount(container: AppContainer? = null) {
+        runCatching { vault.destroyKeys() }
+        runCatching { dev.stade.security.clearBiometricUnlock() }
+        (container ?: activeContainer())?.let { runCatching { it.close() } }
+        markLocked()
+        synchronized(lock) { active }?.forgetPendingIntents()
+        container?.forgetPendingIntents()
+        onAccountErased()
+        forgetTraces()
+        runCatching { vault.wipe() }
     }
 
     fun activeContainer(): AppContainer? =

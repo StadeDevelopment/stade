@@ -335,6 +335,9 @@ SELECT value FROM KeyValue WHERE key = ?;
 deleteKv:
 DELETE FROM KeyValue WHERE key = ?;
 
+selectKvKeysPrefixed:
+SELECT key FROM KeyValue WHERE key LIKE ? ORDER BY key;
+
 selectKvPrefixed:
 SELECT key, value FROM KeyValue WHERE key LIKE ? ORDER BY key;
 

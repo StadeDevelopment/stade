@@ -32,6 +32,8 @@ class FileVault(
     private val encryptedDb: File = File(rootDir, "stade.db.enc")
     private val plaintextDb: File = File(rootDir, "stade.db")
     private val sessionFile: File = File(rootDir, "stade.session")
+    private val wipeMarker: File = File(rootDir, "stade.wiping")
+    private val doomedMeta: File = File(rootDir, "stade.vault.erased")
 
     private val dbSidecarFiles: List<File>
         get() = DB_SIDECAR_SUFFIXES.map { File(rootDir, plaintextDb.name + it) }
@@ -44,10 +46,12 @@ class FileVault(
     @Volatile private var cached: Meta? = null
     @Volatile private var duressMatchesMain: Boolean = false
     @Volatile private var duressPinRemoved: Boolean = false
+    @Volatile private var wipeResumed: Boolean = false
 
     init {
         if (!rootDir.exists()) rootDir.mkdirs()
         restrictToOwner(rootDir, directory = true)
+        if (wipeMarker.exists()) resumeWipe()
     }
 
     private data class Meta(
@@ -106,6 +110,7 @@ class FileVault(
     override fun setup(password: String) {
         check(isPinProvisioningAvailable()) { "Secure platform storage is unavailable" }
         require(password.isNotEmpty()) { "password" }
+        wipeMarker.delete()
         if (!metaFile.exists() && plaintextDb.exists() && !isValidSqliteFile(plaintextDb)) discardPlaintextDb()
         val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
         val iters = ARGON_TIME_COST
@@ -475,17 +480,60 @@ class FileVault(
         }
     }
 
+    override fun wipeInterrupted(): Boolean = wipeResumed
+
+    private fun metaFingerprint(): String? =
+        if (!metaFile.exists()) null
+        else toHex(java.security.MessageDigest.getInstance("SHA-256").digest(metaFile.readBytes()))
+
+    private fun markWipeStarted() {
+        val fingerprint = metaFingerprint() ?: return
+        val draft = File(rootDir, wipeMarker.name + ".new")
+        java.io.FileOutputStream(draft).use { out ->
+            out.write(fingerprint.encodeToByteArray())
+            out.fd.sync()
+        }
+        if (!draft.renameTo(wipeMarker)) {
+            wipeMarker.delete()
+            draft.renameTo(wipeMarker)
+        }
+    }
+
+    private fun resumeWipe() {
+        val current = runCatching { metaFingerprint() }.getOrDefault("")
+        if (current != null && current != runCatching { wipeMarker.readText() }.getOrNull()) {
+            wipeMarker.delete()
+            return
+        }
+        wipeResumed = true
+        eraseKeys()
+        eraseData()
+    }
+
     override fun destroyKeys() {
+        runCatching { markWipeStarted() }
+        eraseKeys()
+    }
+
+    private fun eraseKeys() {
         clearSessionKeys()
         cached = null
         duressMatchesMain = false
         duressPinRemoved = false
+        runCatching { metaFile.renameTo(doomedMeta) }
         runCatching { if (metaFile.exists()) secureDelete(metaFile) }
+        runCatching { if (doomedMeta.exists()) secureDelete(doomedMeta) }
         runCatching { keyBinding?.wipe() }
     }
 
     override fun wipe() {
         destroyKeys()
+        eraseData()
+        wipeMarker.delete()
+        wipeResumed = false
+    }
+
+    private fun eraseData() {
         runCatching { if (plaintextDb.exists()) secureDelete(plaintextDb) }
         deleteDbSidecars()
         runCatching { if (encryptedDb.exists()) secureDelete(encryptedDb) }

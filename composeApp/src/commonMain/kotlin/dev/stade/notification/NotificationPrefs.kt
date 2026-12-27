@@ -41,5 +41,7 @@ expect fun getConversationShortcutsEnabled(): State<Boolean>
 
 expect fun setConversationShortcutsEnabled(value: Boolean)
 
+expect fun clearConversationShortcuts()
+
 expect fun removeConversationShortcut(kind: ShortcutEntityKind, id: String)
 

@@ -99,6 +99,11 @@ class AppContainer(
     val archiveService = ArchiveService(archivedChats, sync)
     val avatars = AvatarService(identities, sync, contacts, crypto)
     val stadiumChat = StadiumChatService(stadiums, sync, contacts, crypto, messages, groups)
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + backgroundFailures)
+
+    val composer = dev.stade.message.ComposerSender(
+        db, crypto, appScope, chat, groupChat, stadiumChat, contacts, stadiums, scheduledMessages, vanish
+    )
     val personalInvites = dev.stade.contact.personalInviteWindow(db)
     val stadiumAdmission = dev.stade.contact.stadiumAdmissionWindow(db)
     val radarExchange = dev.stade.contact.RadarExchangeWindow()
@@ -134,8 +139,6 @@ class AppContainer(
     val pendingGoHome = MutableStateFlow(false)
 
     val pendingStickerImport = MutableStateFlow<List<dev.stade.ui.PickedStickerFile>>(emptyList())
-
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + backgroundFailures)
 
     @Volatile var isClosed = false
         private set
@@ -175,6 +178,15 @@ class AppContainer(
         }
     }
 
+    internal fun forgetPendingIntents() {
+        pendingInvite.value = null
+        pendingOpenChat.value = null
+        pendingOpenStadium.value = null
+        pendingOpenGroup.value = null
+        pendingGoHome.value = false
+        pendingStickerImport.value = emptyList()
+    }
+
     suspend fun wipeAllData() {
         sessionGate.beginClose()
         stopUserAccess()
@@ -183,10 +195,7 @@ class AppContainer(
         runCatching { vault.destroyKeys() }
         runCatching { dev.stade.security.clearBiometricUnlock() }
         quiesce()
-        pendingInvite.value = null
-        pendingOpenChat.value = null
-        pendingGoHome.value = false
-        pendingStickerImport.value = emptyList()
+        forgetPendingIntents()
         activeContactId = null
         runCatching {
             driver.wipeTransaction {
@@ -215,8 +224,7 @@ class AppContainer(
             }
         }
         releaseDatabase()
-        runCatching { dev.stade.media.clearMediaCaches() }
-        runCatching { dev.stade.media.clearCopiedPictures() }
+        forgetTraces()
         runCatching { vault.wipe() }
     }
 
