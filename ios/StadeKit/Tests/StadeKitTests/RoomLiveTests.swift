@@ -143,7 +143,7 @@ struct RoomLiveTests {
         #expect(try await sa.session.group(first)?.name == "Kotlin kurdu")
         for (index, person) in everyone.enumerated() { try await everyoneHears("ilk tur \(index) 🧅", from: person, in: first, everyone) }
         #expect(try await soon { try await sa.session.groupMessages(first).first { $0.isOutgoing }?.deliveredCount == 3 })
-        for (writer, text) in [(kaID, "STADE_TYP_V1:1"), (sa.id, "\u{2}GRPK:" + first + ":" + sb.id), (sb.id, "GRPR:x")] {
+        for (writer, text) in [(sa.id, "STADE_TYP_V1:1"), (sa.id, "\u{2}GRPK:" + first + ":" + sb.id), (sb.id, "GRPR:x")] {
             try await say(text, as: writer, first)
             for listener in everyone { #expect(try await soon { try await texts(listener, first).contains("\u{200B}" + text) }, "\(listener) \(text)") }
         }
