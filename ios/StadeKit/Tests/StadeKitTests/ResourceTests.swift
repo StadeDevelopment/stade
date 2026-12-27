@@ -40,7 +40,7 @@ struct ResourceTests {
         let english = StadeTexts(.english), turkish = StadeTexts(.turkish)
         #expect(english.plural(.unread, 1) == "1 unread message")
         #expect(turkish.plural(.unread, 3) == "3 okunmamış mesaj")
-        #expect(turkish(.setPinSubtitle, 6, 16) == "6-16 haneli bir şifre belirle.")
+        #expect(turkish(.setPinSubtitle, 6, 16) == "6-16 haneli bir PIN belirle.")
     }
 
     @Test func licencesAreComplete() throws {

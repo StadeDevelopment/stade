@@ -108,6 +108,18 @@ public actor StadeSession {
         let confirmed = try confirm(pin: pin)
         guard let dataKey = confirmed.dataKey else { return confirmed.outcome }
         dataKey.erase()
+        try writeBackup(to: file, passphrase: passphrase)
+        return .success
+    }
+
+    public func exportBackup(to file: URL, passphrase: String, dataKey: SecretBytes) throws -> Bool {
+        guard BackupFile.accepts(passphrase: passphrase) else { throw BackupFailure.weakPassphrase }
+        guard try confirm(dataKey: dataKey) else { return false }
+        try writeBackup(to: file, passphrase: passphrase)
+        return true
+    }
+
+    private func writeBackup(to file: URL, passphrase: String) throws {
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
         do {
@@ -119,7 +131,6 @@ public actor StadeSession {
             try? FileManager.default.removeItem(at: file)
             throw error
         }
-        return .success
     }
 
     public func restoreBackup(from file: URL, passphrase: String, pin: String) throws {
