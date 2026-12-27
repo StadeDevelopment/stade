@@ -430,4 +430,50 @@ struct SessionAgreementTests {
             for task in tasks { _ = await task.result }
         }
     }
+
+    @Test(arguments: [true, false])
+    func onlyOneOfTwoCrossingDialsLetsAnOlderPeerChangeItsKeys(restoredOffers: Bool) async throws {
+        let people = try await restored(offeringKey: restoredOffers)
+        defer { people.remove() }
+        try await people.peer.session.openInvitationWindow()
+        let decisive: RecordType = restoredOffers ? .kemOffer : .auth
+        let gate = Gate()
+        let first = LoopbackConnection.pair(), second = LoopbackConnection.pair()
+        let held = SelectiveConnection(wire: first.0, beforeReceiving: { if ![.hello, .auth].contains($0) { await gate.pass() } })
+        let dialer = Task { try await people.fresh.session.serve(held, outbound: true) }
+        let listener = Task { try await people.peer.session.serve(first.1, outbound: false) }
+        #expect(await eventually { first.0.sent.contains { $0.type == decisive } && first.1.sent.contains { $0.type == .auth } })
+        try await Task.sleep(for: .milliseconds(100))
+
+        let crossing = Task { try await people.peer.session.serve(second.0, outbound: true) }
+        let answering = Task { try await people.fresh.session.serve(second.1, outbound: false, stepLimit: .seconds(2)) }
+        _ = await (crossing.result, answering.result)
+        #expect(!second.1.sent.contains { $0.type == decisive })
+        gate.open()
+        #expect(try await eventually { try await isLinked(people) })
+        try await expectAgreement(people.fresh.session, people.peer.session, ids: (people.ownerID, people.peerID), "crossing")
+        for device in [people.fresh, people.peer] { await device.session.disconnect() }
+        _ = await (dialer.result, listener.result)
+    }
+
+    @Test(arguments: [true, false])
+    func aSilentConnectionInTheSameNameOnlyDelaysTheRealOne(restoredOffers: Bool) async throws {
+        let people = try await restored(offeringKey: restoredOffers)
+        defer { people.remove() }
+        try await people.peer.session.openInvitationWindow()
+        let silent = LoopbackConnection.pair(), real = LoopbackConnection.pair()
+        let gate = Gate()
+        let mute = SelectiveConnection(wire: silent.0, beforeSending: { if $0 != .hello { await gate.pass() } })
+        let impostor = Task { try await people.peer.session.serve(mute, outbound: true) }
+        let waiting = Task { try await people.fresh.session.serve(silent.1, outbound: false) }
+        #expect(await eventually { silent.1.sent.contains { $0.type == .auth } })
+        let dialer = Task { try await people.peer.session.serve(real.0, outbound: true) }
+        let listener = Task { try await people.fresh.session.serve(real.1, outbound: false) }
+        #expect(try await eventually { try await isLinked(people) })
+        try await expectAgreement(people.fresh.session, people.peer.session, ids: (people.ownerID, people.peerID), "real")
+        await silent.0.close()
+        gate.open()
+        for device in [people.fresh, people.peer] { await device.session.disconnect() }
+        _ = await (impostor.result, waiting.result, dialer.result, listener.result)
+    }
 }
