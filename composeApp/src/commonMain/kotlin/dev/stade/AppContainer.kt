@@ -101,8 +101,10 @@ class AppContainer(
     val stadiumChat = StadiumChatService(stadiums, sync, contacts, crypto, messages, groups)
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + backgroundFailures)
 
+    val drafts = dev.stade.message.OpenDrafts(db)
+
     val composer = dev.stade.message.ComposerSender(
-        db, crypto, appScope, chat, groupChat, stadiumChat, contacts, stadiums, scheduledMessages, vanish
+        db, crypto, appScope, chat, groupChat, stadiumChat, contacts, stadiums, scheduledMessages, vanish, drafts
     )
     val personalInvites = dev.stade.contact.personalInviteWindow(db)
     val stadiumAdmission = dev.stade.contact.stadiumAdmissionWindow(db)
@@ -166,6 +168,14 @@ class AppContainer(
         connections.retire()
     }
 
+    internal fun lockUserAccess() {
+        try {
+            if (!sessionGate.isClosed) drafts.saveBeforeLock()
+        } finally {
+            stopUserAccess()
+        }
+    }
+
     private fun retireFailedSession() {
         if (!sessionGate.beginClose()) return
         stopUserAccess()
@@ -188,6 +198,7 @@ class AppContainer(
     }
 
     suspend fun wipeAllData() {
+        drafts.discard()
         sessionGate.beginClose()
         stopUserAccess()
         isClosed = true

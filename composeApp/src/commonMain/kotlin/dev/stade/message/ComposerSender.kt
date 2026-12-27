@@ -63,36 +63,43 @@ class ComposerSender(
     private val contacts: ContactManager,
     private val stadiums: StadiumManager,
     private val scheduled: ScheduledMessageManager,
-    private val vanish: VanishManager
+    private val vanish: VanishManager,
+    private val drafts: OpenDrafts
 ) {
     private val delivery = Mutex()
 
-    suspend fun send(owner: LocalIdentity, scope: DraftScope, conversationId: String, parts: ComposerParts): ComposerOutcome =
-        work.async {
+    suspend fun send(owner: LocalIdentity, scope: DraftScope, conversationId: String, parts: ComposerParts): ComposerOutcome {
+        val sending = drafts.sending(scope, conversationId, parts.text)
+        return work.async {
             try {
-                store(owner, scope, conversationId, parts)
+                store(owner, scope, conversationId, parts, sending)
             } catch (failure: Throwable) {
+                drafts.settled(sending)
                 currentCoroutineContext().ensureActive()
                 return@async ComposerOutcome(false, reason = failure.message.orEmpty())
             }
             ComposerOutcome(true, deliver(owner))
         }.await()
+    }
 
     suspend fun resume(owner: LocalIdentity) {
         deliver(owner)
     }
 
-    suspend fun schedule(contactId: String, text: String, replyToId: String?, scheduledAt: Long): Boolean =
-        work.async {
+    suspend fun schedule(contactId: String, text: String, replyToId: String?, scheduledAt: Long): Boolean {
+        val sending = drafts.sending(DraftScope.DIRECT, contactId, text)
+        return work.async {
             runCatching {
                 db.transaction {
                     forgetDraft(db, DraftScope.DIRECT, contactId)
                     scheduled.schedule(contactId, text, replyToId, scheduledAt, Clock.System.now().toEpochMilliseconds())
+                    drafts.settled(sending)
                 }
-            }.isSuccess
+            }.onFailure { drafts.settled(sending) }.isSuccess
         }.await()
+    }
 
-    private fun store(owner: LocalIdentity, scope: DraftScope, conversationId: String, parts: ComposerParts) {
+    private fun store(owner: LocalIdentity, scope: DraftScope, conversationId: String, parts: ComposerParts, sending: OpenDrafts.Sending) {
         val stamp = Clock.System.now().toEpochMilliseconds().toString().padStart(13, '0')
         db.transaction {
             forgetDraft(db, scope, conversationId)
@@ -106,6 +113,7 @@ class ComposerSender(
                     (Json.encodeToString(PartHeader.serializer(), header) + "\n" + body).encodeToByteArray()
                 )
             }
+            drafts.settled(sending)
         }
     }
 

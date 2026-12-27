@@ -271,7 +271,7 @@ fun main(args: Array<String>) {
                     backgroundLockDue = { boot.backgroundLockDue() },
                     foregroundLockDue = { boot.foregroundLockDue() },
                     lockNow = {
-                        boot.activeContainer()?.stopUserAccess()
+                        boot.activeContainer()?.lockUserAccess()
                         desktopLockScope.launch { boot.lockDown() }
                     },
                     setForeground = { foreground -> desktopContainer()?.isAppInForeground?.value = foreground }
