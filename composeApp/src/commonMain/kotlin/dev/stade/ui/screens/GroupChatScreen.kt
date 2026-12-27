@@ -937,14 +937,16 @@ fun GroupChatScreen(
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text(strings.addMembersTitle) },
-                                    leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
-                                    onClick = {
-                                        menuOpen = false
-                                        showAddMembersDialog = true
-                                    }
-                                )
+                                if (isOwner) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.addMembersTitle) },
+                                        leadingIcon = { Icon(Icons.Default.PersonAdd, null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            showAddMembersDialog = true
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(strings.chatWallpaperTitle) },
                                     leadingIcon = { Icon(Icons.Default.Wallpaper, null) },

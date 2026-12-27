@@ -32,6 +32,8 @@ expect class SessionGate() {
     fun close(release: () -> Unit)
 }
 
+private const val CLAIM_WRITE = "DELETE FROM KeyValue WHERE 0"
+
 class SessionBoundDriver(
     private val delegate: SqlDriver,
     private val gate: SessionGate,
@@ -68,11 +70,15 @@ class SessionBoundDriver(
         transaction: ((() -> R) -> R) -> R
     ): R = gate.withTransaction(wipe) {
         check(!noEnclosing || delegate.currentTransaction() == null) { "Already in a transaction" }
+        val outermost = delegate.currentTransaction() == null
         var bodyFailure: Throwable? = null
         try {
             transaction { runBody ->
                 try {
-                    gate.withTransactionBody(runBody)
+                    gate.withTransactionBody {
+                        if (outermost) delegate.execute(null, CLAIM_WRITE, 0)
+                        runBody()
+                    }
                 } catch (failure: Throwable) {
                     bodyFailure = failure
                     throw failure
