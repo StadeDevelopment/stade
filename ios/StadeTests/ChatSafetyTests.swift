@@ -177,9 +177,9 @@ struct ChatPieceTests {
     }
 
     @Test func everyColourHasAName() {
-        let names = [UInt32(0xff0000), 0xffc107, 0x2196f3, 0x4caf50, 0xffffff, 0x000000].map(PictureEditor.name)
-        #expect(Set(names).count == 6)
-        #expect(names.allSatisfy { !$0.isEmpty && !$0.contains("#") })
+        #expect(PictureEditor.swatches.map(\.color) == [0xff0000, 0xffc107, 0x2196f3, 0x4caf50, 0xffffff, 0x000000])
+        let names = PictureEditor.swatches.map { ChatStrings(.turkish)($0.name) }
+        #expect(names == ["Kırmızı", "Sarı", "Mavi", "Yeşil", "Beyaz", "Siyah"])
     }
 
     @Test func everyLinkIsOfferedOnce() {

@@ -8,14 +8,17 @@ struct PictureEditor: View {
         case draw
     }
 
-    private static let swatches: [UInt32] = [0xff0000, 0xffc107, 0x2196f3, 0x4caf50, 0xffffff, 0x000000]
+    static let swatches: [(color: UInt32, name: ChatTextKey)] = [
+        (0xff0000, .colorRed), (0xffc107, .colorYellow), (0x2196f3, .colorBlue), (0x4caf50, .colorGreen), (0xffffff, .colorWhite),
+        (0x000000, .colorBlack)
+    ]
     private static let space = "picture"
 
     @Environment(\.chatStrings) private var strings
     @State private var mode = Mode.crop
     @State private var crop: CropArea
     @State private var strokes = [PictureStroke]()
-    @State private var color = swatches[0]
+    @State private var color = swatches[0].color
     @State private var isDrawing = false
     @State private var isSaving = false
     @State private var dragStart: CropArea?
@@ -79,7 +82,7 @@ struct PictureEditor: View {
 
     private var swatches: some View {
         HStack(spacing: 10) {
-            ForEach(Self.swatches, id: \.self) { swatch in
+            ForEach(Self.swatches, id: \.color) { swatch, name in
                 Button { color = swatch } label: {
                     Circle().fill(TonePair(swatch, swatch).color)
                         .overlay { Circle().stroke(.white.opacity(0.4)) }
@@ -87,7 +90,7 @@ struct PictureEditor: View {
                         .frame(width: 36, height: 44)
                 }
                 .buttonStyle(StadePressStyle())
-                .accessibilityLabel(Self.name(of: swatch))
+                .accessibilityLabel(strings(name))
                 .accessibilityAddTraits(swatch == color ? .isSelected : [])
             }
             ChatIconButton(icon: StadeIcon(symbol: "arrow.uturn.backward"), title: strings(.undoAction)) { _ = strokes.popLast() }.disabled(strokes.isEmpty)
@@ -203,6 +206,4 @@ struct PictureEditor: View {
     static func edited(_ contents: Data, crop: CropArea, strokes: [PictureStroke]) async -> Data? {
         await Task.detached(priority: .userInitiated) { try? PictureEditing.apply(crop: crop, strokes: strokes, to: contents) }.value
     }
-
-    static func name(of swatch: UInt32) -> String { UIColor(TonePair(swatch, swatch).color).accessibilityName }
 }

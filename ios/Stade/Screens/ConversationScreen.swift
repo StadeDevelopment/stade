@@ -63,7 +63,12 @@ struct ConversationScreen: View {
         .chatNotice(Binding { tools?.notice } set: { tools?.notice = $0 })
         .onAppear { if tools == nil { tools = model.tools(for: .contact(contactID)) } }
         .task { await tools?.open() }
-        .onDisappear { Task { [tools] in await tools?.leave() } }
+        .onDisappear {
+            Task { [tools] in
+                await tools?.leave()
+                await model.perform { try await $0.closeRoom(contactID) }
+            }
+        }
         .task(id: model.revision) { await reload() }
         .task(id: conversation.vanishing?.deadline) { await expire() }
     }
