@@ -127,6 +127,7 @@ import dev.stade.ui.components.rememberChatSearchState
 import dev.stade.ui.components.centerOnChatMessage
 import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
+import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
 import dev.stade.message.loadDraft
 import dev.stade.message.saveDraft
@@ -154,6 +155,7 @@ import dev.stade.sticker.StickerImporter
 import dev.stade.ui.rememberStickerImportLauncher
 import dev.stade.ui.components.StickerImportResultDialog
 import dev.stade.ui.i18n.LocalStrings
+import dev.stade.ui.components.partSendFailed
 import dev.stade.ui.PlatformBackHandler
 import dev.stade.ui.components.Avatar
 import org.jetbrains.compose.resources.painterResource
@@ -168,6 +170,7 @@ import dev.stade.ui.components.formatChatTime
 import dev.stade.ui.components.formatVoiceDuration
 import dev.stade.ui.rememberMediaPickerLauncher
 import dev.stade.ui.saveImageToGallery
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -909,24 +912,17 @@ fun StadiumScreen(
                                 pendingImages = emptyList()
                                 pendingVideo = null
                                 pendingVoiceClip = null
-                                val hasMedia = images.isNotEmpty() || video != null
-                                scope.launch {
-                                    if (!hasMedia && text.isNotEmpty()) {
-                                        runCatching { container.stadiumChat.post(owner, current, text) }
-                                            .onFailure { notify(strings.sendFailed(it.message ?: ""), StadiumBannerKind.Error) }
+                                val parts = ComposerParts(text, null, images, video, voiceClip?.opusBytes, voiceClip?.durationMs ?: 0)
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    val outcome = container.composer.send(owner, DraftScope.STADIUM, stadiumId, parts)
+                                    if (!outcome.stored) {
+                                        if (draft.text.isEmpty()) draft = TextFieldValue(text, selection = TextRange(text.length))
+                                        if (pendingImages.isEmpty()) pendingImages = images
+                                        if (pendingVideo == null) pendingVideo = video
+                                        if (pendingVoiceClip == null) pendingVoiceClip = voiceClip
+                                        notify(strings.sendFailed(outcome.reason), StadiumBannerKind.Error)
                                     }
-                                    images.forEachIndexed { idx, imageBytes ->
-                                        runCatching { container.stadiumChat.postImage(owner, current, imageBytes, if (idx == 0) text else "") }
-                                            .onFailure { notify(strings.photoSendFailed, StadiumBannerKind.Error) }
-                                    }
-                                    if (video != null) {
-                                        runCatching { container.stadiumChat.postVideo(owner, current, video, if (images.isEmpty()) text else "") }
-                                            .onFailure { notify(strings.videoSendFailed, StadiumBannerKind.Error) }
-                                    }
-                                    if (voiceClip != null) {
-                                        runCatching { container.stadiumChat.postVoice(owner, current, voiceClip.opusBytes, voiceClip.durationMs) }
-                                            .onFailure { notify(strings.voiceSendFailed, StadiumBannerKind.Error) }
-                                    }
+                                    outcome.failed.forEach { notify(strings.partSendFailed(it), StadiumBannerKind.Error) }
                                 }
                             },
                             onPickMedia = { mediaPicker.launch() },

@@ -500,6 +500,7 @@ private fun UnlockedApp(
             container.stadiumChat.start(current, this)
             container.avatars.start(current, this)
             container.typing.start(container.sync, this)
+            container.appScope.launch { container.composer.resume(current) }
             container.scheduler.start(current, container.appScope)
             if (officialStadiumChoiceMade(container)) {
                 launch { runCatching { joinOfficialStadiumIfNeeded(container, current) } }

@@ -124,10 +124,14 @@ class StadiumChatService(
         }
     }
 
-    suspend fun post(owner: LocalIdentity, stadium: StadiumInfo, body: String): Boolean {
+    suspend fun post(
+        owner: LocalIdentity,
+        stadium: StadiumInfo,
+        body: String,
+        messageId: String = Encoding.toHex(crypto.randomBytes(16))
+    ): Boolean {
         if (!stadium.isOwner) return false
         val members = stadiums.getMemberContactIds(stadium.id)
-        val messageId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         val encodedBody = "$STD_MSG_PREFIX${stadium.id}:${members.size}\n$body"
         stadiums.saveOutgoing(messageId, stadium.id, body, timestamp)

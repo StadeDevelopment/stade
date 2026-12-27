@@ -148,6 +148,7 @@ import dev.stade.ui.components.rememberChatSearchState
 import dev.stade.ui.components.centerOnChatMessage
 import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
+import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
 import dev.stade.message.loadDraft
 import dev.stade.message.saveDraft
@@ -203,8 +204,10 @@ import dev.stade.sticker.StickerImporter
 import dev.stade.ui.rememberStickerImportLauncher
 import dev.stade.ui.components.StickerImportResultDialog
 import dev.stade.ui.i18n.LocalStrings
+import dev.stade.ui.components.partSendFailed
 import dev.stade.ui.rememberMediaPickerLauncher
 import dev.stade.ui.saveImageToGallery
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1333,31 +1336,26 @@ fun GroupChatScreen(
                         val images = pendingImages
                         val video = pendingVideo
                         val voiceClip = pendingVoiceClip
-                        val replyId = replyTarget?.id
+                        val target = replyTarget
+                        val replyId = target?.id
                         if (text.isEmpty() && images.isEmpty() && video == null && voiceClip == null) return@ChatComposerBar
                         draft = TextFieldValue("")
                         pendingImages = emptyList()
                         pendingVideo = null
                         pendingVoiceClip = null
                         replyTarget = null
-                        val hasMedia = images.isNotEmpty() || video != null
-                        scope.launch {
-                            if (!hasMedia && text.isNotEmpty()) {
-                                runCatching { container.groupChat.sendMessage(owner, groupId, text, replyId) }
-                                    .onFailure { notify(strings.sendFailed(it.message ?: ""), GroupBannerKind.Error) }
+                        val parts = ComposerParts(text, replyId, images, video, voiceClip?.opusBytes, voiceClip?.durationMs ?: 0)
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            val outcome = container.composer.send(owner, DraftScope.GROUP, groupId, parts)
+                            if (!outcome.stored) {
+                                if (draft.text.isEmpty()) draft = TextFieldValue(text, selection = TextRange(text.length))
+                                if (pendingImages.isEmpty()) pendingImages = images
+                                if (pendingVideo == null) pendingVideo = video
+                                if (pendingVoiceClip == null) pendingVoiceClip = voiceClip
+                                if (replyTarget == null) replyTarget = target
+                                notify(strings.sendFailed(outcome.reason), GroupBannerKind.Error)
                             }
-                            images.forEachIndexed { idx, imageBytes ->
-                                runCatching { container.groupChat.sendImage(owner, groupId, imageBytes, replyId, if (idx == 0) text else "") }
-                                    .onFailure { notify(strings.photoSendFailed, GroupBannerKind.Error) }
-                            }
-                            if (video != null) {
-                                runCatching { container.groupChat.sendVideo(owner, groupId, video, replyId, if (images.isEmpty()) text else "") }
-                                    .onFailure { notify(strings.videoSendFailed, GroupBannerKind.Error) }
-                            }
-                            if (voiceClip != null) {
-                                runCatching { container.groupChat.sendVoice(owner, groupId, voiceClip.opusBytes, voiceClip.durationMs, replyId) }
-                                    .onFailure { notify(strings.voiceSendFailed, GroupBannerKind.Error) }
-                            }
+                            outcome.failed.forEach { notify(strings.partSendFailed(it), GroupBannerKind.Error) }
                         }
                     },
                     onPickMedia = { mediaPicker.launch() },
