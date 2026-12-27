@@ -79,6 +79,19 @@ public struct NotificationPlanner: Sendable {
         return actions
     }
 
+    public static func stadiumMessage(
+        _ chat: NotificationChat, unread: Int, settings: PlatformSettings, strings: AppStrings
+    ) -> LocalNotification? {
+        guard settings.notificationsEnabled else { return nil }
+        guard settings.notificationsHideContent else {
+            return LocalNotification(
+                id: LocalNotification.id(of: chat.key), title: chat.title, body: strings.notificationBody(chat.preview), chat: chat
+            )
+        }
+        guard unread > 0 else { return nil }
+        return LocalNotification(id: LocalNotification.hiddenID, title: "Stade", body: strings(.notifNewMessages, unread))
+    }
+
     public static func removedFromGroup(
         _ name: String, key: String, isArchived: Bool, settings: PlatformSettings, strings: AppStrings
     ) -> LocalNotification? {

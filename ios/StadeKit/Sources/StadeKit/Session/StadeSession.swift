@@ -88,6 +88,13 @@ public actor StadeSession {
         opened = storage
     }
 
+    public func backupContents() throws -> BackupContents {
+        let size = try FileManager.default.attributesOfItem(atPath: storeFile.path)[.size] as? NSNumber
+        var seed = try stored().records.get(.onion, id: SessionStorage.onionID)
+        defer { seed?.erase() }
+        return BackupContents(bytes: size?.int64Value ?? 0, hasOnionAddress: seed != nil)
+    }
+
     public func exportBackup(to file: URL, passphrase: String, pin: String) throws -> UnlockOutcome {
         guard BackupFile.accepts(passphrase: passphrase) else { throw BackupFailure.weakPassphrase }
         let confirmed = try confirm(pin: pin)
@@ -157,6 +164,14 @@ public actor StadeSession {
         case .wrong, .duress: return (.wrong, nil)
         case .lockedOut(let until): return (.lockedOut(untilMillis: until), nil)
         }
+    }
+
+    public func confirm(dataKey: SecretBytes) throws -> Bool {
+        guard opened != nil else { throw VaultFailure.locked }
+        do {
+            try RecordStore(file: storeFile, dataKey: dataKey, creating: false).erase()
+            return true
+        } catch StoreFailure.wrongKey { return false }
     }
 
     public func changePin(current: String, new: String) throws -> UnlockOutcome {

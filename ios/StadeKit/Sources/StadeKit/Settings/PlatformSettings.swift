@@ -9,6 +9,7 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
     public var transportsLocked = false
     public var torEnabled = true
     public var stadeyVisible = true
+    public var locksWithPhone = true
 
     public init() {}
 
@@ -25,6 +26,7 @@ public struct PlatformSettings: Codable, Equatable, Sendable {
         try read(.transportsLocked, into: &transportsLocked)
         try read(.torEnabled, into: &torEnabled)
         try read(.stadeyVisible, into: &stadeyVisible)
+        try read(.locksWithPhone, into: &locksWithPhone)
     }
 }
 

@@ -184,6 +184,35 @@ struct VaultTests {
         #expect(await device.session.lockedUntil == until)
     }
 
+    @Test func aWrongPinTakesTheSameWorkWithAndWithoutADuressPin() async throws {
+        func work(duress: Bool) async throws -> [Int] {
+            let device = try await TestDevice("a")
+            defer { device.remove() }
+            if duress { #expect(try await device.session.setDuressPin(SyntheticPin.duress, current: SyntheticPin.current) == .success) }
+            await device.session.lock()
+            var steps = [Int]()
+            for _ in 0..<4 {
+                let before = device.secret.reads
+                _ = try await device.session.unlock(pin: SyntheticPin.wrong)
+                steps.append(device.secret.reads - before)
+            }
+            return steps
+        }
+        let plain = try await work(duress: false)
+        #expect(try await work(duress: true) == plain && !plain.contains(0))
+    }
+
+    @Test func aDataKeyIsConfirmedOnlyForThisVault() async throws {
+        let device = try await TestDevice("a")
+        defer { device.remove() }
+        let own = try #require(try await device.session.confirm(pin: SyntheticPin.current).dataKey)
+        #expect(try await device.session.confirm(dataKey: own))
+        #expect(try await device.session.confirm(dataKey: SecretBytes(copying: Data(repeating: 9, count: 32))) == false)
+        #expect(try await device.session.snapshot().identity?.nickname == "a")
+        await device.session.lock()
+        await #expect(throws: VaultFailure.locked) { try await device.session.confirm(dataKey: own) }
+    }
+
     @Test func aDuressWipeLeavesNoTrace() async throws {
         let device = try await TestDevice("a")
         defer { device.remove() }
