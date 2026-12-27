@@ -236,4 +236,36 @@ class GroupMembershipRulesTest {
         member.groups.renewInvitesAfterRemovals(member.owner.id)
         assertEquals(copy, member.groups.getGroup(group.id))
     }
+
+    @Test
+    fun `a list with an unreasonable epoch changes nothing`() {
+        val group = joinedByAll()
+        val before = memberEpoch(group.id)
+        listOf(MAX_GROUP_EPOCH + 1, Long.MAX_VALUE).forEach { epoch ->
+            creator.db.stadeDbQueries.setGroupMembershipEpoch(epoch, group.id)
+            assertNull(receive(roster(group.id, creator.owner, member.owner)))
+            assertEquals(before, memberEpoch(group.id))
+            assertTrue(member.groups.isMember(group.id, guest.id))
+        }
+        creator.db.stadeDbQueries.setGroupMembershipEpoch(MAX_GROUP_EPOCH, group.id)
+        assertNotNull(receive(roster(group.id, creator.owner, member.owner)))
+        assertEquals(MAX_GROUP_EPOCH, memberEpoch(group.id))
+    }
+
+    @Test
+    fun `an epoch never passes its limit`() {
+        val group = joinedByAll()
+        listOf(MAX_GROUP_EPOCH, Long.MAX_VALUE).forEach { epoch ->
+            creator.db.stadeDbQueries.setGroupMembershipEpoch(epoch, group.id)
+            member.db.stadeDbQueries.setGroupMembershipEpoch(epoch, group.id)
+            creator.groups.setMemberIdentity(group.id, entry(guest))
+            member.groups.setMemberIdentity(group.id, entry(guest))
+            kickEverywhere(group.id, 1)
+            assertEquals(MAX_GROUP_EPOCH, creatorEpoch(group.id))
+            assertEquals(MAX_GROUP_EPOCH, memberEpoch(group.id))
+        }
+        creator.db.stadeDbQueries.wipeKeyValue()
+        creator.groups.renewInvitesAfterRemovals(creator.owner.id)
+        assertEquals(MAX_GROUP_EPOCH, creatorEpoch(group.id))
+    }
 }

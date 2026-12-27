@@ -36,6 +36,10 @@ private fun sanitizeRosterField(value: String): String =
         MAX_ROSTER_FIELD_LEN
     )
 
+internal const val MAX_GROUP_EPOCH = Long.MAX_VALUE / 2
+
+private const val MAX_COUNTED_REMOVALS = 1L shl 30
+
 class GroupManager(
     private val db: StadeDb,
     private val crypto: CryptoApi,
@@ -199,8 +203,11 @@ class GroupManager(
         }
     }
 
+    private fun raised(epoch: Long, count: Long): Long = minOf(epoch, MAX_GROUP_EPOCH - count) + count
+
     private fun advanceEpoch(groupId: String, step: Int): Long {
-        val epoch = db.stadeDbQueries.selectGroup(groupId).executeAsOne().membershipEpoch + step.coerceAtLeast(1)
+        val current = db.stadeDbQueries.selectGroup(groupId).executeAsOne().membershipEpoch
+        val epoch = raised(current, step.coerceAtLeast(1).toLong())
         db.stadeDbQueries.setGroupMembershipEpoch(epoch, groupId)
         return epoch
     }
@@ -219,8 +226,9 @@ class GroupManager(
             if (group.membershipEpoch == 0L) {
                 db.stadeDbQueries.putKv(renewedInviteKey(group.id), byteArrayOf(1))
             } else db.transaction {
-                val copies = group.membershipEpoch * (group.memberIds.size + group.membershipEpoch)
-                db.stadeDbQueries.setGroupMembershipEpoch(group.membershipEpoch + copies, group.id)
+                val removals = group.membershipEpoch.coerceIn(0L, MAX_COUNTED_REMOVALS)
+                val copies = removals * (group.memberIds.size + removals)
+                db.stadeDbQueries.setGroupMembershipEpoch(raised(group.membershipEpoch, copies), group.id)
                 renewInvite(group.id)
             }
         }
@@ -437,7 +445,7 @@ class GroupManager(
         if (headerParts.size != 5) return null
         val groupId = headerParts[0]
         val epoch = headerParts[1].toLongOrNull() ?: return null
-        if (epoch < 0) return null
+        if (epoch !in 0..MAX_GROUP_EPOCH) return null
         val edSig = runCatching { Base64.Default.decode(headerParts[2]) }.getOrNull() ?: return null
         val dsaSig = runCatching { Base64.Default.decode(headerParts[3]) }.getOrNull() ?: return null
         val groupName = headerParts[4]
