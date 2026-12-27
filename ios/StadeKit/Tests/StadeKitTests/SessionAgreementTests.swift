@@ -427,6 +427,7 @@ struct SessionAgreementTests {
             try await expectAgreement(one.session, two.session, ids: (oneID, twoID), "crossing \(round)")
             await one.session.disconnect()
             await two.session.disconnect()
+            for wire in [first.0, first.1, second.0, second.1] { await wire.close() }
             for task in tasks { _ = await task.result }
         }
     }
@@ -453,6 +454,7 @@ struct SessionAgreementTests {
         #expect(try await eventually { try await isLinked(people) })
         try await expectAgreement(people.fresh.session, people.peer.session, ids: (people.ownerID, people.peerID), "crossing")
         for device in [people.fresh, people.peer] { await device.session.disconnect() }
+        for wire in [first.0, first.1, second.0, second.1] { await wire.close() }
         _ = await (dialer.result, listener.result)
     }
 
@@ -474,6 +476,7 @@ struct SessionAgreementTests {
         await silent.0.close()
         gate.open()
         for device in [people.fresh, people.peer] { await device.session.disconnect() }
+        for wire in [silent.0, silent.1, real.0, real.1] { await wire.close() }
         _ = await (impostor.result, waiting.result, dialer.result, listener.result)
     }
 }
