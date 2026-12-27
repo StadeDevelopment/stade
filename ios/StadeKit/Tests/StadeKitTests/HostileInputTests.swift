@@ -6,7 +6,6 @@ import Testing
 @Suite("Values chosen by a peer")
 struct HostileInputTests {
     private static let extremes = [Int64.min, 1, .max, -1, .max - 1]
-    private static let passphrase = UUID().uuidString
 
     private func acquaintance() async throws -> (device: TestDevice, peer: String) {
         let device = try await TestDevice("Ayşe"), other = try await TestDevice("Bora")
@@ -120,21 +119,6 @@ struct HostileInputTests {
         #expect(try await device.session.messages(with: peer).first?.peerReaction == family)
     }
 
-    @Test func aBackupHoldsTheLargestTextAPeerCanSend() async throws {
-        let (device, peer) = try await acquaintance()
-        let fresh = try await TestDevice()
-        let backup = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".stadeios")
-        defer { device.remove(); fresh.remove(); try? FileManager.default.removeItem(at: backup) }
-        let body = String(repeating: "\u{1}", count: WireRecord.maximumPayload)
-        try await device.session.inject(body, from: peer)
-        try await device.session.inject("after", from: peer)
-        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, pin: SyntheticPin.current) == .success)
-        _ = try BackupFile.verify(backup, passphrase: Self.passphrase)
-        try await fresh.session.restoreBackup(from: backup, passphrase: Self.passphrase, pin: SyntheticPin.replacement)
-        let restored = try await fresh.session.allRecords(with: peer).map(\.body)
-        #expect(restored.count == 2 && restored.first == body && restored.last == "after")
-    }
-
     @Test func theFirstQueuedMessageLeavesEvenIfALaterRecordCannotBeRead() async throws {
         let pair = try await LinkedPair()
         try await pair.settled()
@@ -202,5 +186,33 @@ struct HostileInputTests {
         #expect(await device.session.attemptsBeforeLockout == full - 1)
         #expect(try await device.session.unlock(dataKey: key) == .success)
         #expect(await device.session.attemptsBeforeLockout == full)
+    }
+}
+
+extension ChatHardeningTests {
+    @Test func aBackupHoldsTheLargestTextAPeerCanSend() async throws {
+        let (device, other) = (try await TestDevice("Ayşe"), try await TestDevice("Bora"))
+        let fresh = try await TestDevice()
+        let passphrase = UUID().uuidString
+        let peer = try await device.session.accept(other.session.invitation(), alias: "").contactID
+        let backup = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".stadeios")
+        defer { device.remove(); other.remove(); fresh.remove(); try? FileManager.default.removeItem(at: backup) }
+        let body = String(repeating: "\u{1}", count: WireRecord.maximumPayload)
+        try await device.session.inject(body, from: peer)
+        try await device.session.inject("after", from: peer)
+        #expect(try await device.session.exportBackup(to: backup, passphrase: passphrase, pin: SyntheticPin.current) == .success)
+        _ = try BackupFile.verify(backup, passphrase: passphrase)
+        try await fresh.session.restoreBackup(from: backup, passphrase: passphrase, pin: SyntheticPin.replacement)
+        let restored = try await fresh.session.allRecords(with: peer).map(\.body)
+        #expect(restored.count == 2 && restored.first == body && restored.last == "after")
+    }
+
+    @Test func aBackupRefusesARecordItCouldNotReadBack() throws {
+        let backup = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".stadeios")
+        defer { try? FileManager.default.removeItem(at: backup) }
+        let writer = try BackupWriter(backup, passphrase: UUID().uuidString, parameters: fastParameters)
+        defer { writer.close() }
+        let contents = Data(count: BackupItem.maximumLength + 1)
+        #expect(throws: BackupFailure.damaged) { try writer.append(BackupItem(kind: .message, contents: contents)) }
     }
 }
