@@ -292,4 +292,18 @@ class GroupDeliveryTest {
         assertTrue(guest.contacts.get(hub.identity.id) != null)
         assertTrue(hub.driver.failures.isEmpty(), hub.driver.failures.toString())
     }
+
+    @Test
+    fun `one failed write while sending does not leave a member out`() = runBlocking {
+        val author = lab.node("author")
+        val reader = lab.node("reader")
+        lab.befriend(reader, author)
+        val group = lab.group(author, reader)
+        settled(group.id, author, reader)
+        assertTrue(lab.eventually { author.outbox.pendingIds(reader.identity.id).isEmpty() })
+        author.driver.failAt("INSERT INTO Outbox")
+        assertTrue(author.groupChat.sendMessage(author.identity, group.id, "synthetic"))
+        assertTrue(author.driver.injected)
+        assertTrue(lab.eventually { reader.texts(group.id) == listOf("synthetic") })
+    }
 }

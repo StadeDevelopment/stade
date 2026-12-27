@@ -12,10 +12,15 @@ import dev.stade.message.encodeStickerBody
 import dev.stade.message.encodeVideoBody
 import dev.stade.message.encodeVoiceBody
 import dev.stade.sync.SyncEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.datetime.Clock
+
+private const val QUEUE_ATTEMPTS = 4
+private const val QUEUE_RETRY_MS = 200L
 
 class GroupChatService(
     private val groups: GroupManager,
@@ -90,6 +95,19 @@ class GroupChatService(
         groups.adoptIdentities(owner, groupId, contactIdentityLookup)
     }
 
+    private suspend fun queueCopy(queue: suspend () -> Boolean) {
+        repeat(QUEUE_ATTEMPTS) { attempt ->
+            try {
+                queue()
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                if (attempt < QUEUE_ATTEMPTS - 1) delay(QUEUE_RETRY_MS shl attempt)
+            }
+        }
+    }
+
     private suspend fun fanOut(
         owner: LocalIdentity,
         group: GroupInfo,
@@ -105,7 +123,7 @@ class GroupChatService(
             if (memberId == owner.stadeId) return@forEach
             val contact = contacts.get(memberId) ?: return@forEach
             val body = if (contact.groupProto >= GROUP_PROTOCOL_VERSION) signed else legacyBody ?: return@forEach
-            runCatching { sync.queueOutgoing(owner, contact, messageId, body, timestamp) }
+            queueCopy { sync.queueOutgoing(owner, contact, messageId, body, timestamp) }
         }
     }
 
@@ -173,9 +191,7 @@ class GroupChatService(
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         val body = "$GRP_JOIN_PREFIX${pending.groupId}:${pending.inviteToken}"
-        runCatching {
-            sync.queueOutgoing(owner, creator, msgId, body, timestamp)
-        }
+        queueCopy { sync.queueOutgoing(owner, creator, msgId, body, timestamp) }
     }
 
     suspend fun sendReaction(owner: LocalIdentity, group: GroupInfo, targetMessageId: String, add: Boolean, emoji: String) {
@@ -199,9 +215,7 @@ class GroupChatService(
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         val body = "$GRP_INV_PREFIX$inviteCode"
-        runCatching {
-            sync.queueOutgoing(owner, contact, msgId, body, timestamp)
-        }
+        queueCopy { sync.queueOutgoing(owner, contact, msgId, body, timestamp) }
     }
 
     fun importGroupInvite(owner: LocalIdentity, code: String, onCreatorAlreadyContact: (PendingJoinData, String) -> Unit): GroupInviteData? {
