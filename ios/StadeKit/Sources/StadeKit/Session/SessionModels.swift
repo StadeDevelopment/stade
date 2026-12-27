@@ -37,7 +37,7 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let contactID: String
     public let body: String
-    public let timestamp: Int64
+    public internal(set) var timestamp: Int64
     public internal(set) var state: State
     var vanishing: VanishMark?
     public internal(set) var ownReaction: String?

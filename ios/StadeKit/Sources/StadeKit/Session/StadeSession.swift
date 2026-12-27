@@ -4,8 +4,9 @@ import StadeStorage
 
 public actor StadeSession {
     public static let invitationWindow: Int64 = 24 * 60 * 60 * 1000
-    private static let previewDepth = 20
     private static let previewLength = 200
+    static let clockTolerance: Int64 = 5 * 60 * 1000
+    static let reactionLimit = 256
 
     private static let pingInterval = Duration.seconds(20)
     private static let staleAfter = Duration.seconds(40)
@@ -17,7 +18,8 @@ public actor StadeSession {
         let outbound: Bool
         let wireProtocol: Int
         var awaitsProof = false
-        var offered = Set<String>()
+        var offered: Int64 = 0
+        var isOffering = false
         var lastHeard = ContinuousClock.now
     }
 
@@ -144,6 +146,7 @@ public actor StadeSession {
         guard until <= now() else { return .lockedOut(untilMillis: until) }
         do {
             try open(with: dataKey)
+            vault.forgetFailures()
             return .success
         } catch StoreFailure.wrongKey {
             return .wrong
@@ -383,6 +386,7 @@ public actor StadeSession {
     ) throws {
         let session = try currentVanishSession(with: contact.id, in: storage)
         var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, id: id, at: time, to: contact.id)
+        message.timestamp = try following(message.timestamp, in: contact.id, storage)
         message.vanishing = session.map { VanishMark(sessionID: $0.id, deadline: $0.deadline) }
         try queue(message, for: contact, in: storage)
     }
@@ -465,6 +469,7 @@ public actor StadeSession {
             try greet(contactID)
             await replaced?.close()
             onConnected()
+            eventFeed.yield(.contactConnected(id: contactID, isNew: negotiated.isNew))
             let pinger = Task { await self.keepAlive(link, of: contactID) }
             defer { pinger.cancel() }
             if negotiated.isNew { try await connection.send(WireRecord(type: .ping, payload: Data()).encoded()) }
@@ -617,7 +622,7 @@ public actor StadeSession {
     }
 
     private func summary(of contact: ContactRecord, in storage: SessionStorage) throws -> ChatSummary {
-        let last = try storage.messages(with: contact.id, newest: Self.previewDepth).last { !$0.isOutgoingControl }
+        let last = try storage.lastVisibleMessage(with: contact.id)
         return ChatSummary(
             id: contact.id, nickname: contact.nickname, isVerified: contact.isVerified, hasSession: contact.hasConfirmedSession,
             isConnected: hasConfirmedLink(to: contact.id), unread: contact.unread,
@@ -634,6 +639,17 @@ public actor StadeSession {
 
     func newMessage(_ body: String, id: String? = nil, at time: Int64? = nil, to contactID: String) throws -> ChatMessage {
         ChatMessage(id: try id ?? newID(), contactID: contactID, body: body, timestamp: time ?? now(), state: .waitingForSession)
+    }
+
+    func arrival(of time: Int64) -> Int64 {
+        let present = now()
+        return time > present + Self.clockTolerance ? present : max(time, 0)
+    }
+
+    private func following(_ time: Int64, in contactID: String, _ storage: SessionStorage) throws -> Int64 {
+        guard let last = try storage.lastVisibleMessage(with: contactID)?.timestamp, last <= now() + 2 * Self.clockTolerance
+        else { return time }
+        return max(time, last + 1)
     }
 
     func knownContact(_ id: String, in storage: SessionStorage) throws -> ContactRecord {
@@ -744,11 +760,14 @@ public actor StadeSession {
     }
 
     func offerOutgoing(to contactID: String) async {
-        while let link = links[contactID], let storage = opened,
-              let next = try? storage.outgoing(to: contactID).first(where: { !link.offered.contains($0.messageID) }) {
-            links[contactID]?.offered.insert(next.messageID)
+        guard let link = links[contactID], !link.isOffering else { return }
+        links[contactID]?.isOffering = true
+        defer { if links[contactID]?.id == link.id { links[contactID]?.isOffering = false } }
+        while let current = links[contactID], current.id == link.id, let storage = opened,
+              let next = try? storage.nextOutgoing(to: contactID, after: current.offered) {
+            links[contactID]?.offered = next.sequence
             do {
-                try await link.connection.send(next.envelope.record(wireProtocol: link.wireProtocol).encoded())
+                try await link.connection.send(next.record.envelope.record(wireProtocol: link.wireProtocol).encoded())
             } catch {
                 await link.connection.close()
                 return
@@ -798,7 +817,10 @@ public actor StadeSession {
         let associated = try MessageEnvelope.associatedData(
             storage.owner.signing.publicKey, contact.identity.signing, messageID: envelope.messageID, timestamp: envelope.timestamp
         )
-        guard let plaintext = ratchet.decrypt(envelope.ratchetFrame, associatedData: associated) else { return false }
+        guard let plaintext = ratchet.decrypt(envelope.ratchetFrame, associatedData: associated) else {
+            announce(.decryptFailed(id: contactID))
+            return false
+        }
         try storage.records.transaction {
             try storage.save(ratchet, for: contactID)
             try storage.markProcessed(envelope.messageID, from: contactID, at: now())
@@ -817,13 +839,14 @@ public actor StadeSession {
             return try apply(ControlBody(body), from: contact.id, in: storage)
         }
         guard try storage.message(envelope.messageID, with: contact.id) == nil else { return }
+        let time = try following(arrival(of: envelope.timestamp), in: contact.id, storage)
         var message = ChatMessage(
-            id: envelope.messageID, contactID: contact.id, body: body, timestamp: envelope.timestamp, state: .received
+            id: envelope.messageID, contactID: contact.id, body: body, timestamp: time, state: .received
         )
         if let tagged = VanishMark.unwrap(body) {
             guard try adopt(tagged.mark, from: contact.id, in: storage) else { return }
             message = ChatMessage(
-                id: envelope.messageID, contactID: contact.id, body: tagged.inner, timestamp: envelope.timestamp, state: .received,
+                id: envelope.messageID, contactID: contact.id, body: tagged.inner, timestamp: time, state: .received,
                 vanishing: tagged.mark
             )
         }
@@ -836,7 +859,9 @@ public actor StadeSession {
     private func apply(_ control: ControlBody?, from contactID: String, in storage: SessionStorage) throws {
         switch control {
         case .reaction(let target, let adds, let emoji):
-            guard var message = try storage.message(target, with: contactID), !message.isOutgoingControl else { return }
+            guard emoji.utf8.count <= Self.reactionLimit,
+                  var message = try storage.message(target, with: contactID), !message.isOutgoingControl
+            else { return }
             message.peerReaction = adds ? emoji : nil
             try storage.save(message)
         case .vanishStart(let id, let startedAt, let duration):

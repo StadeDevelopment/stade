@@ -148,6 +148,13 @@ final class PinVault {
         return .success(dataKey)
     }
 
+    func forgetFailures() {
+        guard var metadata = try? read(), metadata.failedAttempts > 0 || metadata.lockedUntil > 0 else { return }
+        metadata.failedAttempts = 0
+        metadata.lockedUntil = 0
+        try? write(metadata)
+    }
+
     func destroy() -> Bool {
         let secretGone = (try? deviceSecret.delete()) != nil
         guard isInitialized else { return secretGone }

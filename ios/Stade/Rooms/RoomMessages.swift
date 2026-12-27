@@ -127,7 +127,7 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
         return MessageBubble(
             message: message, author: entry.author, quote: quote(for: entry),
             isTight: !isStadium && (previous.map {
-                $0.senderID == entry.senderID && $0.message.isOutgoing == message.isOutgoing && message.timestamp - $0.message.timestamp < 60_000
+                $0.senderID == entry.senderID && $0.message.isOutgoing == message.isOutgoing && ChatText.isClose(message.timestamp, after: $0.message.timestamp)
             } ?? false),
             isSelected: selection.contains(entry.id), isHighlighted: highlighted == entry.id || tools.search.marks(entry.id),
             isStarred: tools.starred.contains(entry.id),

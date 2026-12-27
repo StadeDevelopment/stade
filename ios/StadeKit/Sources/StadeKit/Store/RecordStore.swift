@@ -129,6 +129,16 @@ final class RecordStore {
         return rows.reversed()
     }
 
+    func next(_ kind: RecordKind, parent: String, after sequence: Int64) throws -> (sequence: Int64, contents: Data)? {
+        try database.query(
+            """
+            SELECT sequence, tag, parent, payload FROM record \
+            WHERE kind = ? AND parent = ? AND sequence > ? ORDER BY sequence LIMIT 1
+            """,
+            [.integer(kind.rawValue), .blob(tag(kind, "parent\0" + parent)), .integer(sequence)]
+        ) { ($0.integer(0), try open(kind, tag: $0.blob(1), parent: $0.blob(2), payload: $0.blob(3))) }.first
+    }
+
     func delete(_ kind: RecordKind, id: String) throws {
         try database.execute("DELETE FROM record WHERE kind = ? AND tag = ?", [.integer(kind.rawValue), .blob(tag(kind, id))])
     }
