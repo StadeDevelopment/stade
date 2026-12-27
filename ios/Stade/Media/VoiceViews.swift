@@ -150,12 +150,12 @@ struct VoiceSendButton: View {
             .background(mode == .send ? palette.primary.color : palette.surfaceContainerHigh.color, in: Circle())
             .contentShape(Circle())
             .offset(x: drag)
-            .onTapGesture(perform: onTap)
             .onLongPressGesture {
                 guard mode == .send, let onSchedule else { return }
                 cancels += 1
                 onSchedule()
             }
+            .onTapGesture(perform: onTap)
             .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged(move).onEnded { _ in reset() })
             .sensoryFeedback(.impact, trigger: cancels)
             .onChange(of: mode) { reset() }
