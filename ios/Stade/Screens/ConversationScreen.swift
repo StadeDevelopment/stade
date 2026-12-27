@@ -416,7 +416,7 @@ struct PullObserver: UIViewRepresentable {
 }
 
 private struct VanishPull: View {
-    static let threshold: CGFloat = 120
+    static let threshold: CGFloat = 90
 
     @Environment(\.stadePalette) private var palette
     let progress: CGFloat
