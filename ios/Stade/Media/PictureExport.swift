@@ -20,7 +20,7 @@ enum PictureExport {
         guard let source = CGImageSourceCreateWithData(contents as CFData, nil), let type = CGImageSourceGetType(source) as String? else {
             return .imageCopyFailed
         }
-        UIPasteboard.general.setItems([[type: contents]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+        Clipboard.shared.copy(contents, type: type, expiresAfter: 120)
         return .imageCopied
     }
 }

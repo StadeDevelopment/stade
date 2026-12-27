@@ -277,7 +277,7 @@ struct OfficialStadiumQuestion: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { await check() }
+            .task(id: model.restoredWithoutOnion) { if !model.restoredWithoutOnion { await check() } }
             .dialog(isPresented: $asks, dismissable: false) {
                 MessageDialog(title: strings(.officialStadiumPromptTitle)) { Text(strings(.officialStadiumPromptBody)) } actions: {
                     Button(strings(.officialStadiumSkipAction)) { choose(false) }

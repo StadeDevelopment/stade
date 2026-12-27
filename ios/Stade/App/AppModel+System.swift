@@ -52,11 +52,12 @@ extension AppModel {
         let attributes = (try? await session.chatAttributes()) ?? [:]
         guard snapshot.identity != nil else { return }
         notifier.update(
-            notificationChats(attributes), settings: snapshot.settings.platform, openChat: path.last?.chatKey, strings: strings
+            notificationChats(attributes), settings: snapshot.settings.platform, openChat: path.last?.chatKey, strings: strings,
+            otherKeys: Set(snapshot.stadiums.map { ChatKey.stadium($0.id) })
         )
     }
 
-    private func notificationChats(_ attributes: [String: ChatAttributes]) -> [NotificationChat] {
+    func notificationChats(_ attributes: [String: ChatAttributes]) -> [NotificationChat] {
         let mutes = SnapshotMutes(keys: Set(
             snapshot.chats.filter(\.isMuted).map { ChatKey.contact($0.id) } + snapshot.groups.filter(\.isMuted).map { ChatKey.group($0.id) }
         ))
@@ -66,7 +67,7 @@ extension AppModel {
             let key = ChatKey.group(group.id)
             var chat = NotificationChat(key: key, title: group.name, unread: group.unread, preview: group.preview)
             chat.isMuted = mutes.isMuted(key)
-            chat.isArchived = attributes[key]?.isArchived == true
+            chat.isArchived = attributes[group.id]?.isArchived == true
             return chat
         }
     }
@@ -77,14 +78,32 @@ extension AppModel {
         }
     }
 
-    private func announce(_ event: SessionEvent) async {
-        guard case .removedFromGroup(let id, let name) = event else { return }
-        let key = ChatKey.group(id)
-        let isArchived = (try? await session?.chatAttributes()[key]?.isArchived) ?? false
-        let notification = NotificationPlanner.removedFromGroup(
-            name, key: key, isArchived: isArchived, settings: snapshot.settings.platform, strings: strings
-        )
+    func announce(_ event: SessionEvent) async {
+        let notification: LocalNotification?
+        switch event {
+        case .removedFromGroup(let id, let name):
+            notification = NotificationPlanner.removedFromGroup(
+                name, key: ChatKey.group(id), isArchived: await isArchived(id), settings: snapshot.settings.platform, strings: strings
+            )
+        case .stadiumMessage(let id): notification = await announcement(ofStadium: id)
+        default: notification = nil
+        }
         if isUnlocked, let notification { notifier?.show(notification) }
+    }
+
+    private func isArchived(_ id: String) async -> Bool { (try? await session?.chatAttributes()[id]?.isArchived) ?? false }
+
+    private func announcement(ofStadium id: String) async -> LocalNotification? {
+        guard let current = try? await session?.snapshot(), let stadium = current.stadiums.first(where: { $0.id == id }) else { return nil }
+        let archived = Set(((try? await session?.chatAttributes()) ?? [:]).filter(\.value.isArchived).keys)
+        guard !stadium.isMuted, !archived.contains(id) else { return nil }
+        let key = ChatKey.stadium(id)
+        guard UIApplication.shared.applicationState == .background || path.last?.chatKey != key else { return nil }
+        let unread = current.chats.filter { !archived.contains($0.id) }.reduce(0) { $0 + $1.unread }
+            + current.groups.filter { !archived.contains($0.id) }.reduce(0) { $0 + $1.unread }
+        var chat = NotificationChat(key: key, title: stadium.name, unread: unread, preview: stadium.preview)
+        chat.avatar = attributes[id]?.avatar
+        return NotificationPlanner.stadiumMessage(chat, unread: unread, settings: current.settings.platform, strings: strings)
     }
 
     func openNotifiedChat() {
@@ -104,6 +123,8 @@ extension AppModel {
         notifier?.wiped()
         PlatformPreferences(defaults: defaults).eraseAfterWipe()
         SharedInbox.shared.clear()
+        clipboard.forget()
+        NotificationPicture.clear()
         dials.clear()
     }
 

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Observation
 import StadeCrypto
@@ -71,6 +72,7 @@ final class AppModel {
     }
 
     static let clipboardSeconds: TimeInterval = 60
+    private static let phoneLockWait = Duration.seconds(20)
 
     private(set) var stage = Stage.loading
     private(set) var snapshot = SessionSnapshot()
@@ -86,6 +88,7 @@ final class AppModel {
     private(set) var lockoutUntil: Date?
     private(set) var suggestsBiometrics = false
     private(set) var biometricsEnabled = false
+    var restoredWithoutOnion = false
     private(set) var copies = 0
     private(set) var pendingInvitation: PendingInvitation?
     var showsFailure = false
@@ -108,6 +111,7 @@ final class AppModel {
     @ObservationIgnored let events = EventHub<AppEvent>()
     @ObservationIgnored let notifier: MessageNotifier?
     @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored let clipboard: Clipboard
     @ObservationIgnored private(set) var link: OnionLink?
     @ObservationIgnored private var refreshes = 0
     @ObservationIgnored private var shownRefresh = 0
@@ -116,12 +120,15 @@ final class AppModel {
     @ObservationIgnored private let biometrics: any BiometricVault
     @ObservationIgnored private let deviceSecret: any DeviceSecretStore
     @ObservationIgnored private let network: any Transport
+    @ObservationIgnored private var phoneLock: AnyCancellable?
     @ObservationIgnored private let onion: (any OnionNetwork)?
     @ObservationIgnored private let backups = BackupFiles()
     @ObservationIgnored private let directory: @Sendable () throws -> URL
     @ObservationIgnored private(set) var session: StadeSession?
     @ObservationIgnored private var appLock: AppLock
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var finishesWipe = true
+    @ObservationIgnored private var afterLeaving: Task<Void, Never>?
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var changes: Task<Void, Never>?
     @ObservationIgnored private var locking: Task<Void, Never>?
@@ -138,10 +145,12 @@ final class AppModel {
         onion: (any OnionNetwork)? = nil,
         defaults: UserDefaults = .standard,
         notifier: MessageNotifier? = nil,
+        clipboard: Clipboard = .shared,
         clock: LockClock = .system
     ) {
         self.defaults = defaults
         self.notifier = notifier
+        self.clipboard = clipboard
         self.directory = directory
         self.deviceSecret = deviceSecret ?? KeychainDeviceSecretStore(namespace: Self.keychain)
         self.biometrics = biometrics ?? KeychainBiometricVault(namespace: Self.keychain, account: "data-key")
@@ -153,6 +162,8 @@ final class AppModel {
         strings = StadeTexts(preferences.language)
         appLock = AppLock(timeout: .immediately, clock: clock)
         shield = PrivacyShield { StadePrivacyCover(mark: .stade) }
+        phoneLock = NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.phoneLocks() } }
     }
 
     static var keychain: KeychainNamespace {
@@ -204,6 +215,7 @@ final class AppModel {
         stage = .loading
         backups.clear()
         MediaFiles.clear()
+        NotificationPicture.clear()
         if session == nil {
             let directory = directory, deviceSecret = deviceSecret
             session = await Task.detached { try? StadeSession(directory: directory(), deviceSecret: deviceSecret) }.value
@@ -213,6 +225,7 @@ final class AppModel {
             stage = .unavailable
             return
         }
+        if finishesWipe, PlatformPreferences(defaults: defaults).isWiping { _ = await erase(session) }
         switch await session.presence {
         case .absent:
             _ = biometrics.clear()
@@ -231,6 +244,7 @@ final class AppModel {
         guard let session, stage == .onboarding, !busy, let ticket = appLock.beginUnlock() else { return }
         busy = true
         defer { busy = false }
+        PlatformPreferences(defaults: defaults).isWiping = false
         do {
             try await session.create(pin: pin, nickname: nickname)
             guard appLock.finishUnlock(ticket, succeeded: true) else {
@@ -250,7 +264,7 @@ final class AppModel {
     }
 
     func unlockWithBiometrics() async {
-        guard stage == .locked, !busy, canUseBiometrics else { return }
+        guard stage == .locked, !busy, canUseBiometrics, (lockoutUntil ?? .distantPast) <= .now else { return }
         suggestsBiometrics = false
         busy = true
         let outcome = await shield.suspended { await biometrics.retrieve(reason: strings(.biometricUnlockReason)) }
@@ -275,6 +289,29 @@ final class AppModel {
     var canUseBiometrics: Bool {
         guard biometricsEnabled, case .ready = biometrics.availability() else { return false }
         return true
+    }
+
+    var gateBiometrics: GateBiometrics? {
+        guard canUseBiometrics else { return nil }
+        let available = biometrics.availability()
+        return GateBiometrics(title: strings(.unlockWith, available.name), symbol: available.symbol) { [weak self] in
+            await self?.confirmWithBiometrics() ?? .cancelled
+        }
+    }
+
+    func confirmWithBiometrics() async -> GateBiometrics.Answer {
+        guard let session, isUnlocked, canUseBiometrics else { return .cancelled }
+        let name = biometrics.availability().name
+        switch await shield.suspended({ await biometrics.retrieve(reason: strings(.biometricUnlockReason)) }) {
+        case .success(let dataKey):
+            defer { dataKey.erase() }
+            guard let isRight = try? await session.confirm(dataKey: dataKey), isUnlocked else { return .cancelled }
+            if isRight { return .confirmed }
+        case .invalidated: break
+        case .cancelled, .failed, .unavailable: return .cancelled
+        }
+        disableBiometrics()
+        return .refused(strings(.biometricInvalidated, name))
     }
 
     func enableBiometrics(pin: String) async -> PinChange {
@@ -368,6 +405,7 @@ final class AppModel {
         guard let session, stage == .onboarding, !busy, let ticket = appLock.beginUnlock() else { return .damaged }
         busy = true
         defer { busy = false }
+        PlatformPreferences(defaults: defaults).isWiping = false
         do {
             try await session.restoreBackup(from: file, passphrase: passphrase, pin: pin)
             backups.clear()
@@ -376,6 +414,7 @@ final class AppModel {
                 await showLockScreen(suggestingBiometrics: false)
                 return nil
             }
+            restoredWithoutOnion = (try? await session.backupContents().hasOnionAddress) == false
             await enter()
             return nil
         } catch {
@@ -392,22 +431,38 @@ final class AppModel {
         if appLock.enterBackground() == .lock { lock(suggestingBiometrics: true) } else {
             stopLocalNetwork()
             suspendOnion()
+            waitForThePhoneToLock()
+        }
+    }
+
+    func phoneLocks() {
+        guard isUnlocked, snapshot.settings.platform.locksWithPhone else { return }
+        lock(suggestingBiometrics: true)
+    }
+
+    private func waitForThePhoneToLock() {
+        guard isUnlocked, snapshot.settings.platform.locksWithPhone else { return }
+        let task = UIApplication.shared.beginBackgroundTask { [weak self] in self?.afterLeaving?.cancel() }
+        afterLeaving = Task {
+            try? await Task.sleep(for: Self.phoneLockWait)
+            UIApplication.shared.endBackgroundTask(task)
         }
     }
 
     func enterForeground() {
+        afterLeaving?.cancel()
         if appLock.enterForeground() == .lock { lock(suggestingBiometrics: true) } else {
             startLocalNetwork()
             changeOnion { await $0.resume() }
         }
     }
 
-    func recordActivity() { appLock.recordActivity() }
-
     func copy(_ value: String) {
-        SensitivePasteboard.copy(value, expiresAfter: Self.clipboardSeconds)
+        clipboard.copy(value, expiresAfter: Self.clipboardSeconds)
         copies += 1
     }
+
+    func receive(invitation code: String) { pendingInvitation = .code(code) }
 
     func receive(_ url: URL) {
         guard url.isFileURL else { return }
@@ -554,14 +609,29 @@ final class AppModel {
         appLock.lock()
         watcher?.cancel()
         stopLocalNetwork()
-        stopOnion(erasing: true)
         clearVisibleData()
-        _ = biometrics.clear()
-        let succeeded = await session.wipe()
+        pendingInvitation = nil
+        let succeeded = await erase(session)
         events.send(.wiped)
-        forgetSystemTraces()
         await open()
         if !succeeded, reportingFailure { showsFailure = true }
+    }
+
+    private func erase(_ session: StadeSession) async -> Bool {
+        let task = UIApplication.shared.beginBackgroundTask()
+        defer { UIApplication.shared.endBackgroundTask(task) }
+        let preferences = PlatformPreferences(defaults: defaults)
+        preferences.isWiping = true
+        finishesWipe = false
+        forgetSystemTraces()
+        _ = biometrics.clear()
+        stopOnion(erasing: true)
+        guard await session.wipe() else { return false }
+        Task { [onionChange] in
+            await onionChange?.value
+            preferences.isWiping = false
+        }
+        return true
     }
 
     private func refused(_ outcome: UnlockOutcome) -> PinChange {
@@ -727,6 +797,7 @@ final class AppModel {
     }
 
     private func clearVisibleData() {
+        restoredWithoutOnion = false
         snapshot = SessionSnapshot()
         apply(ChatDetails())
         path = []
@@ -740,10 +811,12 @@ final class AppModel {
 
     private func lock(suggestingBiometrics: Bool) {
         appLock.lock()
+        afterLeaving?.cancel()
         watcher?.cancel()
         stopLocalNetwork()
         stopOnion()
         clearVisibleData()
+        NotificationPicture.clear()
         guard let session else { return }
         let task = UIApplication.shared.beginBackgroundTask()
         let wasUnlocked = stage == .unlocked
@@ -776,7 +849,7 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self, !Task.isCancelled else { return }
-                if self.appLock.evaluate() == .lock { self.lock(suggestingBiometrics: false) }
+                if !self.appLock.isForeground, self.appLock.evaluate() == .lock { self.lock(suggestingBiometrics: false) }
             }
         }
     }

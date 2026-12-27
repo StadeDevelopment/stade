@@ -30,6 +30,7 @@ final class MessageNotifier {
     @ObservationIgnored private let presenter: any NotificationPresenting
     @ObservationIgnored private var planner = NotificationPlanner()
     @ObservationIgnored private var showsPreviews = false
+    @ObservationIgnored private var allowsShortcuts = false
 
     init(_ presenter: any NotificationPresenting) { self.presenter = presenter }
 
@@ -37,27 +38,27 @@ final class MessageNotifier {
         if settings.notificationsEnabled { await presenter.requestAccess() }
     }
 
-    func update(_ chats: [NotificationChat], settings: PlatformSettings, openChat: String?, strings: AppStrings) {
+    func update(_ chats: [NotificationChat], settings: PlatformSettings, openChat: String?, strings: AppStrings, otherKeys: Set<String> = []) {
         if showsPreviews && settings.notificationsHideContent { presenter.removeAll() }
         showsPreviews = !settings.notificationsHideContent
-        let allowsShortcuts = showsPreviews && settings.conversationShortcuts && settings.notificationsEnabled
-        let keys = Set(chats.map(\.key))
+        allowsShortcuts = showsPreviews && settings.conversationShortcuts && settings.notificationsEnabled
+        let keys = otherKeys.union(chats.map(\.key))
         presenter.setShortcuts(allowsShortcuts ? presenter.currentShortcuts().filter { keys.contains($0.key) } : [])
         for action in planner.plan(chats, settings: settings, openChat: openChat, strings: strings) {
             switch action {
             case .remove(let identifiers): presenter.remove(identifiers)
-            case .show(let notification):
-                presenter.show(notification)
-                if allowsShortcuts, let chat = notification.chat {
-                    let others = presenter.currentShortcuts().filter { $0.key != chat.key }
-                    let latest = ChatShortcut(key: chat.key, title: chat.title)
-                    presenter.setShortcuts(Array(([latest] + others).prefix(Self.shortcutLimit)))
-                }
+            case .show(let notification): show(notification)
             }
         }
     }
 
-    func show(_ notification: LocalNotification) { presenter.show(notification) }
+    func show(_ notification: LocalNotification) {
+        presenter.show(notification)
+        guard allowsShortcuts, let chat = notification.chat else { return }
+        let others = presenter.currentShortcuts().filter { $0.key != chat.key }
+        presenter.setShortcuts(Array(([ChatShortcut(key: chat.key, title: chat.title)] + others).prefix(Self.shortcutLimit)))
+    }
+
     func becameActive() { presenter.removeAll() }
     func opened(_ key: String) { presenter.remove([LocalNotification.id(of: key)]) }
     func locked() { planner.reset() }
@@ -91,32 +92,42 @@ final class SystemNotifications: NotificationPresenting {
     static let keyName = "chat"
     static let shortcutType = "dev.stade.chat"
 
+    private var waiting = [String: UUID]()
     private var center: UNUserNotificationCenter { .current() }
 
     func requestAccess() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
 
     func show(_ notification: LocalNotification) {
+        let ticket = UUID()
+        waiting[notification.id] = ticket
+        Task { await deliver(notification, ticket) }
+    }
+
+    private func deliver(_ notification: LocalNotification, _ ticket: UUID) async {
+        let status = await center.notificationSettings().authorizationStatus
+        guard waiting[notification.id] == ticket else { return }
+        waiting[notification.id] = nil
+        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
         let content = UNMutableNotificationContent()
         content.title = notification.title
         content.body = notification.body
         content.sound = .default
         content.threadIdentifier = notification.id
-        if let chat = notification.chat {
-            content.userInfo = [Self.keyName: chat.key]
-            if let picture = NotificationPicture.file(for: chat),
-               let attachment = try? UNNotificationAttachment(identifier: "avatar", url: picture) {
-                content.attachments = [attachment]
-            }
-        }
-        center.add(UNNotificationRequest(identifier: notification.id, content: content, trigger: nil))
+        let picture = notification.chat.flatMap(NotificationPicture.file)
+        defer { if let picture { try? FileManager.default.removeItem(at: picture) } }
+        if let chat = notification.chat { content.userInfo = [Self.keyName: chat.key] }
+        if let picture, let attachment = try? UNNotificationAttachment(identifier: "avatar", url: picture) { content.attachments = [attachment] }
+        try? await center.add(UNNotificationRequest(identifier: notification.id, content: content, trigger: nil))
     }
 
     func remove(_ identifiers: [String]) {
+        for identifier in identifiers { waiting[identifier] = nil }
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func removeAll() {
+        waiting = [:]
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
     }
@@ -144,6 +155,9 @@ final class SystemNotifications: NotificationPresenting {
 enum NotificationPicture {
     private static let size: CGFloat = 96
     private static let photoLimit = 1800 * 1024
+    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("stade-notifications", isDirectory: true)
+
+    static func clear() { try? FileManager.default.removeItem(at: folder) }
 
     static func file(for chat: NotificationChat) -> URL? {
         guard let data = Self.data(for: chat) else { return nil }
@@ -151,7 +165,10 @@ enum NotificationPicture {
     }
 
     static func write(_ data: Data) throws -> URL {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("avatar-" + UUID().uuidString + ".png")
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        )
+        let file = folder.appendingPathComponent("avatar-" + UUID().uuidString + ".png")
         try data.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)
         return file
     }

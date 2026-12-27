@@ -309,6 +309,7 @@ struct AppModelTests {
         #expect(model.stage == .onboarding)
         #expect(await model.checkBackup(copy, passphrase: passphrase) == nil)
         #expect(await model.restore(copy, passphrase: passphrase, pin: pins.next) == nil)
+        #expect(model.restoredWithoutOnion)
         #expect(model.stage == .unlocked)
         #expect(model.snapshot.identity == identity && identity != nil)
         #expect(model.snapshot.chats.first?.preview?.text == "kept")
