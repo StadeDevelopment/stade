@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -270,5 +271,25 @@ class GroupDeliveryTest {
         assertTrue(lab.eventually { reader.driver.injected })
         assertTrue(lab.eventually(5_000) { reader.texts(group.id) == listOf("synthetic") })
         assertTrue(lab.eventually { author.outbox.pendingIds(reader.identity.id).isEmpty() })
+    }
+
+    @Test
+    fun `a new contact is saved while something else is being written`() = runBlocking {
+        val hub = lab.node("hub")
+        val guest = lab.node("guest")
+        val writing = CountDownLatch(1)
+        val writer = launch(Dispatchers.IO) {
+            hub.db.transaction {
+                hub.db.stadeDbQueries.putKv("synthetic", byteArrayOf(1))
+                writing.countDown()
+                Thread.sleep(1_500)
+            }
+        }
+        withContext(Dispatchers.IO) { assertTrue(writing.await(10, TimeUnit.SECONDS)) }
+        lab.befriend(guest, hub)
+        writer.join()
+        assertTrue(hub.contacts.get(guest.identity.id) != null)
+        assertTrue(guest.contacts.get(hub.identity.id) != null)
+        assertTrue(hub.driver.failures.isEmpty(), hub.driver.failures.toString())
     }
 }
