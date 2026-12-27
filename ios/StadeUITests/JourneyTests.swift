@@ -33,6 +33,38 @@ final class JourneyTests: XCTestCase {
         driver.startFresh("en")
         driver.createIdentity("Synthetic")
         try driver.openInvitation(from: "Bora")
+        setDuressPin()
+        app.terminate()
+        app.launch()
+        driver.enterDuressPin()
+        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.alerts.count, 0)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
+    }
+
+    func testDuressPinErasesDuringALockout() throws {
+        driver.startFresh("en")
+        driver.createIdentity("Synthetic")
+        setDuressPin()
+        app.terminate()
+        app.launch()
+        let lockout = app.staticTexts.matching(NSPredicate(format: "identifier == 'error' AND label BEGINSWITH 'Retry in'")).firstMatch
+        for _ in 0..<3 { driver.enterPin(wrong: true) }
+        XCTAssertTrue(lockout.waitForExistence(timeout: 20))
+        XCTAssertTrue(lockout.waitForNonExistence(timeout: 20))
+        driver.enterPin(wrong: true)
+        XCTAssertTrue(lockout.waitForExistence(timeout: 20))
+        driver.enterPin(wrong: true)
+        XCTAssertTrue(driver.pinEntry.waitForExistence(timeout: 10))
+        XCTAssertTrue(lockout.exists)
+        driver.enterDuressPin()
+        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.alerts.count, 0)
+    }
+
+    private func setDuressPin() {
         driver.openSettings("securityTitle")
         driver.reveal(app.buttons["duressPin"])
         XCTAssertTrue(app.buttons["duressPin"].label.contains("Not set"))
@@ -49,14 +81,6 @@ final class JourneyTests: XCTestCase {
         driver.confirmDuressPin()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'duressPin' AND label CONTAINS 'wipes this device'")).firstMatch
             .waitForExistence(timeout: 20))
-        app.terminate()
-        app.launch()
-        driver.enterDuressPin()
-        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
-        XCTAssertEqual(app.alerts.count, 0)
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(app.textFields["nickname"].waitForExistence(timeout: 20))
     }
 
     private func rejectBadCodes() {
