@@ -49,6 +49,8 @@ public struct BackupContents: Equatable, Sendable {
 }
 
 struct BackupItem {
+    static let maximumLength = 16 * WireRecord.maximumPayload
+
     let kind: RecordKind
     let contents: Data
 }
@@ -126,13 +128,16 @@ final class BackupWriter {
     }
 
     func append(_ item: BackupItem) throws {
+        guard item.contents.count <= BackupItem.maximumLength else { throw BackupFailure.damaged }
         pending += [UInt8(item.kind.rawValue)]
         pending += UInt32(item.contents.count).bigEndianData
         pending += item.contents
-        while pending.count > Self.chunkLength {
-            try write(pending.slice(0, Self.chunkLength), isLast: false)
-            pending = pending.from(Self.chunkLength)
+        var start = 0
+        while pending.count - start > Self.chunkLength {
+            try write(pending.slice(start, Self.chunkLength), isLast: false)
+            start += Self.chunkLength
         }
+        if start > 0 { pending = pending.from(start) }
     }
 
     func finish() throws {
@@ -185,7 +190,7 @@ final class BackupReader {
         guard try fill(1) else { return nil }
         guard try fill(5), let kind = RecordKind(rawValue: Int64(buffer.slice(0, 1).first ?? 0)) else { throw BackupFailure.damaged }
         let length = buffer.slice(1, 4).reduce(0) { $0 << 8 | Int($1) }
-        guard length <= 2 * WireRecord.maximumPayload, try fill(5 + length) else { throw BackupFailure.damaged }
+        guard length <= BackupItem.maximumLength, try fill(5 + length) else { throw BackupFailure.damaged }
         defer { buffer = buffer.from(5 + length) }
         return BackupItem(kind: kind, contents: buffer.slice(5, length))
     }

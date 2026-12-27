@@ -70,6 +70,16 @@ final class SessionStorage {
         try values(.message, parent: contactID, newest: limit)
     }
 
+    func lastVisibleMessage(with contactID: String) throws -> ChatMessage? {
+        var depth = 1
+        while true {
+            let messages = try messages(with: contactID, newest: depth)
+            if let last = messages.last(where: { !$0.isOutgoingControl }) { return last }
+            guard messages.count == depth else { return nil }
+            depth *= 4
+        }
+    }
+
     func message(_ id: String, with contactID: String) throws -> ChatMessage? {
         try value(.message, id: Self.join(contactID, id))
     }
@@ -113,6 +123,11 @@ final class SessionStorage {
     private func vanishSessions() throws -> [VanishSession] { try values(.vanishing) }
 
     func outgoing(to contactID: String) throws -> [OutgoingRecord] { try values(.outgoing, parent: contactID) }
+
+    func nextOutgoing(to contactID: String, after sequence: Int64) throws -> (sequence: Int64, record: OutgoingRecord)? {
+        try records.next(.outgoing, parent: contactID, after: sequence)
+            .map { ($0.sequence, try JSONDecoder().decode(OutgoingRecord.self, from: $0.contents)) }
+    }
 
     func save(_ outgoing: OutgoingRecord, to contactID: String) throws {
         try put(.outgoing, id: Self.join(contactID, outgoing.messageID), parent: contactID, outgoing)

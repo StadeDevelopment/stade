@@ -303,7 +303,7 @@ extension StadeSession {
         case .message(let id, let count, let text):
             guard var stadium = try followed(id), try storage.stadiumMessage(envelope.messageID, in: id) == nil else { return }
             try storage.save(StadiumMessageRecord(
-                id: envelope.messageID, stadiumID: id, body: text, timestamp: envelope.timestamp, isOutgoing: false
+                id: envelope.messageID, stadiumID: id, body: text, timestamp: arrival(of: envelope.timestamp), isOutgoing: false
             ))
             stadium.count = max(count, 0)
             try storage.save(stadium)

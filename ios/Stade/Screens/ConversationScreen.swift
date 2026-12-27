@@ -195,7 +195,7 @@ struct ConversationScreen: View {
     private func row(_ message: ChatMessage, after previous: ChatMessage?, _ tools: ConversationTools, _ scroll: ScrollViewProxy) -> some View {
         MessageBubble(
             message: BubbleMessage(message, from: nickname), author: nickname, quote: quote(for: message),
-            isTight: previous.map { $0.isOutgoing == message.isOutgoing && message.timestamp - $0.timestamp < 60_000 } ?? false,
+            isTight: previous.map { $0.isOutgoing == message.isOutgoing && ChatText.isClose(message.timestamp, after: $0.timestamp) } ?? false,
             isSelected: selection.contains(message.id), isHighlighted: highlighted == message.id,
             isStarred: tools.starred.contains(message.id), selects: !selection.isEmpty, player: tools.player,
             onSelect: { selection.formSymmetricDifference([message.id]) },

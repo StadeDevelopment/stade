@@ -112,7 +112,7 @@ extension StadeSession {
         try storage.records.transaction {
             try fanOut(.kick(memberID), to: group, in: storage)
             var changed = group
-            changed.epoch += Int64(try storage.members(of: id).count)
+            changed.epoch = GroupRoster.epoch(changed.epoch, raisedBy: try storage.members(of: id).count)
             changed.token = try newID()
             try storage.removeMember(memberID, of: id)
             try storage.save(GroupRemovalRecord(groupID: id, memberID: memberID, epoch: changed.epoch))
@@ -376,7 +376,9 @@ extension StadeSession {
         _ body: String, id: String, at time: Int64, from senderID: String, group: GroupRecord, in storage: SessionStorage
     ) throws -> Bool {
         guard try storage.groupMessage(id) == nil else { return false }
-        try storage.save(GroupMessageRecord(id: id, groupID: group.id, senderID: senderID, body: body, timestamp: time, isOutgoing: false))
+        try storage.save(GroupMessageRecord(
+            id: id, groupID: group.id, senderID: senderID, body: body, timestamp: arrival(of: time), isOutgoing: false
+        ))
         var changed = group
         changed.unread += 1
         try storage.save(changed)
@@ -386,7 +388,7 @@ extension StadeSession {
     }
 
     private func apply(_ control: ControlBody, by memberID: String, in groupID: String, _ storage: SessionStorage) throws -> Bool {
-        guard case .reaction(let target, let adds, let emoji) = control else { return false }
+        guard case .reaction(let target, let adds, let emoji) = control, emoji.utf8.count <= Self.reactionLimit else { return false }
         guard var message = try storage.groupMessage(target), message.groupID == groupID else { return true }
         message.setReaction(adds ? emoji : nil, by: memberID)
         try storage.save(message)
@@ -401,7 +403,7 @@ extension StadeSession {
             return true
         }
         guard memberID != group.creatorID, try storage.isMember(memberID, of: groupID) else { return true }
-        group.epoch += 1
+        group.epoch = GroupRoster.epoch(group.epoch, raisedBy: 1)
         try storage.removeMember(memberID, of: groupID)
         try storage.save(GroupRemovalRecord(groupID: groupID, memberID: memberID, epoch: group.epoch))
         try storage.save(group)
@@ -431,7 +433,7 @@ extension StadeSession {
         if isNew {
             try storage.addMember(contact.id, to: group.id)
             try storage.clearRemoval(of: contact.id, in: group.id)
-            group.epoch += Int64(try storage.members(of: group.id).count)
+            group.epoch = GroupRoster.epoch(group.epoch, raisedBy: try storage.members(of: group.id).count)
             try storage.save(group)
         }
         guard let roster = try roster(of: group, in: storage)?.encoded else { return }

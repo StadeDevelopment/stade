@@ -31,6 +31,11 @@ public enum ChatText {
         }
     }
 
+    public static func isClose(_ time: Int64, after previous: Int64) -> Bool {
+        let (gap, overflows) = time.subtractingReportingOverflow(previous)
+        return !overflows && gap < 60_000
+    }
+
     public static func duration(_ milliseconds: Int) -> String {
         let seconds = milliseconds / 1000
         return "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
