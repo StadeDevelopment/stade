@@ -16,7 +16,7 @@ public actor StadeSession {
         let connection: any PeerConnection
         let outbound: Bool
         let wireProtocol: Int
-        var awaitsConfirmation: Bool
+        var awaitsProof = false
         var offered = Set<String>()
         var lastHeard = ContinuousClock.now
     }
@@ -27,6 +27,10 @@ public actor StadeSession {
     let now: @Sendable () -> Int64
     private var opened: SessionStorage?
     var links = [String: Link]()
+    private var keyChanges = 0
+    private var changedKeys = [String: Int]()
+    private var reserved = [String: UUID]()
+    private var confirming = [UUID: any PeerConnection]()
     var radarExchange = RadarExchangeWindow()
     let changeFeed: AsyncStream<Void>.Continuation
     let eventFeed: AsyncStream<SessionEvent>.Continuation
@@ -189,9 +193,9 @@ public actor StadeSession {
         rostersAhead = []
         typing.clear()
         versionMismatch = nil
-        let closing = links.values
+        let closing = links.values.map(\.connection) + confirming.values
         links = [:]
-        for link in closing { await link.connection.close() }
+        for connection in closing { await connection.close() }
     }
 
     public func disconnect(localOnly: Bool = false) async {
@@ -204,7 +208,7 @@ public actor StadeSession {
         let closing = links.filter { matches($0.value.connection.remoteAddress) }
         for id in closing.keys { links[id] = nil }
         changeFeed.yield()
-        for link in closing.values { await link.connection.close() }
+        for connection in closing.values.map(\.connection) + confirming.values.filter({ matches($0.remoteAddress) }) { await connection.close() }
     }
 
     func isConnected(to contactID: String) -> Bool { links[contactID] != nil }
@@ -411,42 +415,50 @@ public actor StadeSession {
         onConnected: @Sendable () -> Void = {}
     ) async throws {
         do {
-            let storage = try stored()
+            let storage = try stored(), opening = ObjectIdentifier(storage), started = keyChanges, attempt = UUID()
+            defer { for (contactID, id) in reserved where id == attempt { reserved[contactID] = nil } }
             let negotiator = HandshakeNegotiator(owner: storage.owner, directory: self, addresses: addresses, stepLimit: stepLimit)
-            let negotiated = try await negotiator.negotiate(over: connection, outbound: outbound, expecting: expected)
+            let negotiated = try await negotiator.negotiate(over: connection, outbound: outbound, expecting: expected) {
+                try await self.commit($0, for: attempt, since: started, isExpected: expected != nil, opening: opening)
+            }
             let contactID = negotiated.peer.stadeID
             guard opened === storage else { throw VaultFailure.locked }
-            if expected != nil, try storage.contact(contactID) == nil { throw ProtocolFailure.notAdmitted }
+            let isKnown = try storage.contact(contactID) != nil
+            guard isKnown || (expected == nil && negotiated.awaitsConfirmation) else { throw ProtocolFailure.notAdmitted }
+            var early: WireRecord?
+            if negotiated.awaitsConfirmation {
+                confirming[attempt] = connection
+                defer { confirming[attempt] = nil }
+                let confirmed = try await confirm(negotiated, over: connection, within: stepLimit)
+                guard opened === storage else { throw VaultFailure.locked }
+                if isKnown, try storage.contact(contactID) == nil { throw ProtocolFailure.notAdmitted }
+                try register(negotiated, with: confirmed.ratchet)
+                early = confirmed.record
+            } else if !negotiated.isNew {
+                try refuseDuplicate(outbound: outbound, of: contactID, prefersOutbound: storage.owner.id < contactID)
+                try resume(negotiated.peer)
+            }
             let link = Link(
                 connection: connection, outbound: outbound, wireProtocol: negotiated.peer.wireProtocol,
-                awaitsConfirmation: negotiated.isNew && negotiated.peerHeldSession
+                awaitsProof: try storage.contact(contactID)?.isUnproven ?? false
             )
-            try refuseDuplicate(link, of: contactID, prefersOutbound: storage.owner.id < contactID)
-            try register(negotiated, over: link)
             let replaced = claim(link, for: contactID)
             defer { release(link, of: contactID) }
             try greet(contactID)
             await replaced?.close()
-            if !link.awaitsConfirmation { onConnected() }
+            onConnected()
             let pinger = Task { await self.keepAlive(link, of: contactID) }
             defer { pinger.cancel() }
-            if negotiated.isNew, !negotiated.peerHeldSession {
-                try await connection.send(WireRecord(type: .ping, payload: Data()).encoded())
-            }
+            if negotiated.isNew { try await connection.send(WireRecord(type: .ping, payload: Data()).encoded()) }
+            if let early { try await receive(early, over: link, from: contactID) }
             await offerOutgoing(to: contactID)
             while let frame = try await connection.receive() {
                 guard links[contactID]?.id == link.id else { break }
                 guard let record = WireRecord(frame: frame) else { continue }
                 links[contactID]?.lastHeard = .now
                 if record.type == .bye { break }
-                let answer = try handle(record, from: contactID)
-                flushRecipients()
-                if answer != nil || record.type == .ping || record.type == .acknowledgement {
-                    if try confirmSession(with: contactID) { onConnected() }
-                }
-                if let answer { try await connection.send(answer.encoded()) }
+                try await receive(record, over: link, from: contactID)
             }
-            if let current = links[contactID], current.id == link.id, current.awaitsConfirmation { throw ProtocolFailure.closed }
             await connection.close()
         } catch {
             await connection.close()
@@ -454,10 +466,63 @@ public actor StadeSession {
         }
     }
 
-    private func refuseDuplicate(_ link: Link, of contactID: String, prefersOutbound: Bool) throws {
-        if let current = links[contactID], link.outbound != prefersOutbound, current.lastHeard.duration(to: .now) <= Self.staleAfter {
-            throw ProtocolFailure.sessionUnavailable
+    private func receive(_ record: WireRecord, over link: Link, from contactID: String) async throws {
+        let answer = try handle(record, from: contactID)
+        flushRecipients()
+        if record.type == .ping || record.type == .acknowledgement { try prove(contactID) }
+        if let answer { try await link.connection.send(answer.encoded()) }
+    }
+
+    private func isLive(_ contactID: String) -> Bool {
+        links[contactID].map { $0.lastHeard.duration(to: .now) <= Self.staleAfter } ?? false
+    }
+
+    private func refuseDuplicate(outbound: Bool, of contactID: String, prefersOutbound: Bool) throws {
+        if outbound != prefersOutbound, isLive(contactID) { throw ProtocolFailure.sessionUnavailable }
+    }
+
+    private func commit(
+        _ negotiated: Negotiated, for attempt: UUID, since started: Int, isExpected: Bool, opening: ObjectIdentifier
+    ) throws {
+        let storage = try stored(), contactID = negotiated.peer.stadeID
+        guard ObjectIdentifier(storage) == opening else { throw VaultFailure.locked }
+        let known = try storage.contact(contactID)
+        if isExpected, known == nil { throw ProtocolFailure.notAdmitted }
+        guard reserved[contactID] == nil, changedKeys[contactID, default: 0] <= started,
+              known?.isUnproven != true || !isLive(contactID)
+        else { throw ProtocolFailure.sessionUnavailable }
+        try register(negotiated, with: ratchet(for: negotiated, in: storage))
+        reserved[contactID] = attempt
+    }
+
+    private func confirm(
+        _ negotiated: Negotiated, over connection: any PeerConnection, within limit: Duration
+    ) async throws -> (ratchet: DoubleRatchet, record: WireRecord?) {
+        let storage = try stored(), peer = negotiated.peer, own = storage.owner.signing.publicKey, id = try newID()
+        var ratchet = try ratchet(for: negotiated, in: storage)
+        let draft = ContactRecord(id: peer.stadeID, nickname: "", identity: peer.identity, addresses: [], createdAt: 0)
+        let probe = try sealed(PresenceBody.typing(false).encoded, id: id, timestamp: now(), for: draft, with: &ratchet, in: storage)
+        let frame = try probe.envelope.record(wireProtocol: peer.wireProtocol).encoded(), end = ContinuousClock.now + limit
+        try await withDeadline(limit) { try await connection.send(frame) }
+        while let frame = try await withDeadline(ContinuousClock.now.duration(to: end), { try await connection.receive() }) {
+            guard let record = WireRecord(frame: frame) else { continue }
+            switch record.type {
+            case .acknowledgement:
+                if Acknowledgement(json: record.payload)?.messageID == id { return (ratchet, nil) }
+            case .message, .binaryMessage:
+                guard let envelope = MessageEnvelope(record: record) else { continue }
+                let associated = try MessageEnvelope.associatedData(
+                    own, peer.identity.signing, messageID: envelope.messageID, timestamp: envelope.timestamp
+                )
+                var opening = ratchet
+                if opening.decrypt(envelope.ratchetFrame, associatedData: associated) != nil { return (ratchet, record) }
+            case .ping:
+                continue
+            default:
+                throw ProtocolFailure.closed
+            }
         }
+        throw ProtocolFailure.closed
     }
 
     private func claim(_ link: Link, for contactID: String) -> (any PeerConnection)? {
@@ -469,15 +534,19 @@ public actor StadeSession {
         return current?.connection
     }
 
-    private func confirmSession(with contactID: String) throws -> Bool {
-        guard let link = links[contactID], link.awaitsConfirmation else { return false }
-        try change(contactID) { if $0.unconfirmedLink == link.id { $0.unconfirmedLink = nil } }
-        links[contactID]?.awaitsConfirmation = false
-        changeFeed.yield()
-        return true
+    private func prove(_ contactID: String) throws {
+        guard links[contactID]?.awaitsProof == true else { return }
+        try change(contactID) { $0.isUnproven = false }
+        links[contactID]?.awaitsProof = false
+        noteKeyChange(contactID)
     }
 
-    func hasConfirmedLink(to contactID: String) -> Bool { links[contactID].map { !$0.awaitsConfirmation } ?? false }
+    private func noteKeyChange(_ contactID: String) {
+        keyChanges += 1
+        changedKeys[contactID] = keyChanges
+    }
+
+    func hasConfirmedLink(to contactID: String) -> Bool { isConnected(to: contactID) }
 
     private func release(_ link: Link, of contactID: String) {
         guard links[contactID]?.id == link.id else { return }
@@ -597,21 +666,37 @@ public actor StadeSession {
         return outgoing
     }
 
-    private func register(_ negotiated: Negotiated, over link: Link) throws {
+    private func resume(_ peer: Hello) throws {
+        let storage = try stored()
+        guard try storage.contact(peer.stadeID)?.identity.isSamePerson(as: peer.identity) == true else {
+            throw ProtocolFailure.identityMismatch
+        }
+        try change(peer.stadeID) {
+            $0.addresses = AddressSharing.merged($0.addresses, fresh: peer.addresses)
+            $0.groupProtocol = GroupWire.supported(peer.groupProtocol)
+            $0.isReAdding = false
+            $0.isUnproven = false
+        }
+        try storage.setForgotten(peer.stadeID, false)
+        noteKeyChange(peer.stadeID)
+    }
+
+    private func ratchet(for negotiated: Negotiated, in storage: SessionStorage) throws -> DoubleRatchet {
+        guard case .established(let rootKey, let isAlice) = negotiated.session else { throw ProtocolFailure.unexpectedRecord }
+        defer { rootKey.erase() }
+        return try rootKey.withData {
+            try DoubleRatchet(
+                rootKey: $0.from(0), ownAgreement: storage.owner.handshake, ownKem: storage.owner.kem,
+                peerAgreementKey: negotiated.peer.identity.handshake, peerKemKey: negotiated.peer.identity.kem, isAlice: isAlice
+            )
+        }
+    }
+
+    private func register(_ negotiated: Negotiated, with established: DoubleRatchet) throws {
         let storage = try stored()
         let peer = negotiated.peer
         let known = try storage.contact(peer.stadeID)
         guard known?.identity.isSamePerson(as: peer.identity) ?? true else { throw ProtocolFailure.identityMismatch }
-        guard case .established(let rootKey, let isAlice) = negotiated.session else {
-            try change(peer.stadeID) {
-                $0.addresses = AddressSharing.merged($0.addresses, fresh: peer.addresses)
-                $0.groupProtocol = GroupWire.supported(peer.groupProtocol)
-                $0.isReAdding = false
-            }
-            try storage.setForgotten(peer.stadeID, false)
-            return
-        }
-        defer { rootKey.erase() }
         var contact = known ?? ContactRecord(
             id: peer.stadeID, nickname: DisplayName.sanitize(peer.nickname), identity: peer.identity,
             addresses: peer.addresses, createdAt: now()
@@ -622,13 +707,9 @@ public actor StadeSession {
         contact.groupProtocol = GroupWire.supported(peer.groupProtocol)
         contact.isReAdding = false
         contact.kind = try kind(of: known, negotiated: negotiated, in: storage)
-        contact.unconfirmedLink = link.awaitsConfirmation ? link.id : nil
-        var ratchet = try rootKey.withData {
-            try DoubleRatchet(
-                rootKey: $0.from(0), ownAgreement: storage.owner.handshake, ownKem: storage.owner.kem,
-                peerAgreementKey: peer.identity.handshake, peerKemKey: peer.identity.kem, isAlice: isAlice
-            )
-        }
+        contact.unconfirmedLink = nil
+        contact.isUnproven = !negotiated.awaitsConfirmation
+        var ratchet = established
         try storage.endExpiredVanishSessions(now: now())
         try storage.records.transaction {
             try storage.save(contact)
@@ -641,6 +722,7 @@ public actor StadeSession {
             try storage.setForgotten(contact.id, false)
             try queueOwnProfile(for: contact, in: storage)
         }
+        noteKeyChange(contact.id)
     }
 
     func offerOutgoing(to contactID: String) async {

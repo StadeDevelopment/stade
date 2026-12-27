@@ -27,7 +27,11 @@ extension StadeSession: HandshakeDirectory {
 
     public func admission(of stadeID: String) throws -> PeerAdmission {
         let storage = try stored()
-        if let known = try storage.contact(stadeID), !known.hasConfirmedSession || known.isReAdding { return .granted }
+        if let known = try storage.contact(stadeID), !known.hasConfirmedSession || known.isReAdding || known.isUnproven { return .granted }
+        return try openAdmission(of: stadeID, in: storage)
+    }
+
+    private func openAdmission(of stadeID: String, in storage: SessionStorage) throws -> PeerAdmission {
         if try !storage.stadiumJoins(from: stadeID).isEmpty { return .granted }
         if try radarExchange.isOpen() || storage.settings.invitationsOpenUntil > now() { return .granted }
         return try admitsSubscribers() ? .subscribersOnly : .refused
@@ -49,6 +53,7 @@ extension StadeSession: HandshakeDirectory {
         if known?.kind == .direct { return .direct }
         if try !storage.stadiumJoins(from: id).isEmpty || negotiated.isSubscriber { return .stadium }
         if known?.kind == .stadium, try storage.isInStadium(with: id) { return .stadium }
+        if let known, known.isUnproven, try openAdmission(of: id, in: storage) != .granted { return known.kind }
         return known?.kind == .hidden && !negotiated.peer.requestsReAdd && known?.isReAdding != true ? .hidden : .direct
     }
 

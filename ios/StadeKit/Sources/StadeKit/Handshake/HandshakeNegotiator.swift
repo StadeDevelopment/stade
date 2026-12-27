@@ -61,6 +61,8 @@ public struct Negotiated: Sendable {
         if case .established = session { return true }
         return false
     }
+
+    var awaitsConfirmation: Bool { isNew && peerHeldSession }
 }
 
 public struct HandshakeNegotiator: Sendable {
@@ -83,7 +85,10 @@ public struct HandshakeNegotiator: Sendable {
         self.stepLimit = stepLimit
     }
 
-    public func negotiate(over connection: any PeerConnection, outbound: Bool, expecting expected: ExpectedPeer?) async throws -> Negotiated {
+    public func negotiate(
+        over connection: any PeerConnection, outbound: Bool, expecting expected: ExpectedPeer?,
+        commit: @Sendable (Negotiated) async throws -> Void = { _ in }
+    ) async throws -> Negotiated {
         let ephemeral = try HandshakeEphemeral.generate()
         defer { ephemeral.erase() }
         var hello = Hello(owner: owner, ephemeral: ephemeral, nonce: try CoreCrypto.randomBytes(32))
@@ -143,10 +148,13 @@ public struct HandshakeNegotiator: Sendable {
         }
         var isSubscriber = false
         if answer.isStadiumJoin, expected == nil { isSubscriber = try await directory.admitsSubscribers() }
-        var negotiated = try await establish(with: peer, ephemeral: ephemeral, over: connection)
-        negotiated.peerHeldSession = !answer.lacksContact
-        negotiated.isSubscriber = isSubscriber
-        return negotiated
+        return try await establish(with: peer, ephemeral: ephemeral, over: connection) {
+            var negotiated = $0
+            negotiated.peerHeldSession = !answer.lacksContact
+            negotiated.isSubscriber = isSubscriber
+            if !negotiated.awaitsConfirmation { try await commit(negotiated) }
+            return negotiated
+        }
     }
 
     private func check(_ peer: Hello, expected: ExpectedPeer?, stored: PublicIdentity?) throws {
@@ -164,7 +172,10 @@ public struct HandshakeNegotiator: Sendable {
         return try await directory.admission(of: peer.stadeID)
     }
 
-    private func establish(with peer: Hello, ephemeral: HandshakeEphemeral, over connection: any PeerConnection) async throws -> Negotiated {
+    private func establish(
+        with peer: Hello, ephemeral: HandshakeEphemeral, over connection: any PeerConnection,
+        settle: (Negotiated) async throws -> Negotiated
+    ) async throws -> Negotiated {
         let isAlice = RootKey.isAlice(owner.id, peer.stadeID)
         let ciphertext: Data
         let secret: SecretBytes
@@ -172,7 +183,6 @@ public struct HandshakeNegotiator: Sendable {
             let encapsulation = try CoreCrypto.encapsulateMLKEM768(peerPublicKey: peer.ephemeralKemKey)
             ciphertext = encapsulation.ciphertext
             secret = encapsulation.sharedSecret
-            try await send(WireRecord(type: .kemOffer, payload: KemOffer(ciphertext: ciphertext).json), over: connection)
         } else {
             guard let offer = KemOffer(json: try await receive(.kemOffer, over: connection)) else { throw ProtocolFailure.unexpectedRecord }
             ciphertext = offer.ciphertext
@@ -186,7 +196,9 @@ public struct HandshakeNegotiator: Sendable {
             ),
             ephemeral: ephemeral, ciphertext: ciphertext, sharedSecret: secret
         )
-        return Negotiated(peer: peer, session: .established(rootKey: root, isAlice: isAlice))
+        let negotiated = try await settle(Negotiated(peer: peer, session: .established(rootKey: root, isAlice: isAlice)))
+        if isAlice { try await send(WireRecord(type: .kemOffer, payload: KemOffer(ciphertext: ciphertext).json), over: connection) }
+        return negotiated
     }
 
     private func send(_ record: WireRecord, over connection: any PeerConnection) async throws {

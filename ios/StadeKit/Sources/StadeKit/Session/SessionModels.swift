@@ -151,6 +151,7 @@ struct ContactRecord: Codable, Equatable {
     var groupProtocol = 1
     var isMuted = false
     var isReAdding = false
+    var isUnproven = false
 
     var hasConfirmedSession: Bool { hasSession && unconfirmedLink == nil }
 }
@@ -171,6 +172,7 @@ extension ContactRecord {
         groupProtocol = try values.decodeIfPresent(Int.self, forKey: .groupProtocol) ?? 1
         isMuted = try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         isReAdding = try values.decodeIfPresent(Bool.self, forKey: .isReAdding) ?? false
+        isUnproven = try values.decodeIfPresent(Bool.self, forKey: .isUnproven) ?? false
     }
 }
 
