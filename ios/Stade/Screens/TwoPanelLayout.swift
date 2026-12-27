@@ -35,7 +35,7 @@ struct TwoPanelLayout: View {
     }
 
     private var content: Detail {
-        if let route = model.path.last { return .route(route) }
+        if let route = model.panelRoute { return .route(route) }
         return model.tab == .add ? .add(model.creation) : .empty
     }
 

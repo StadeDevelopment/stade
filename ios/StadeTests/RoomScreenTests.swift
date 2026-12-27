@@ -82,6 +82,19 @@ struct RoomScreenTests {
         #expect(model.card == nil)
     }
 
+    @Test func radarStaysOpenWhenTheWindowGrows() async throws {
+        let model = try await alone()
+        let phone = try Snapshotter(PhoneLayout().modifier(TextEnvironment(strings: model.strings)).environment(model))
+        model.show(.radar)
+        for _ in 0..<50 where model.tab != .radar { try await Task.sleep(for: .milliseconds(100)) }
+        phone.close()
+        #expect(model.tab == .radar && model.panelRoute == .radar)
+        model.show(.settings)
+        #expect(model.panelRoute == .settings)
+        model.create(.contact)
+        #expect(model.panelRoute == nil)
+    }
+
     @Test func aRowTellsItsStateAndOffersItsActions() async throws {
         let model = try await alone()
         let id = try #require(await model.perform { try await $0.createGroup(named: "Hafta sonu") })
