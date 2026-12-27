@@ -77,7 +77,8 @@ extension AppModel {
         }
     }
 
-    private func announce(_ event: SessionEvent) async {
+    func announce(_ event: SessionEvent) async {
+        if isUnlocked { for tools in composers.allObjects { tools.report(event) } }
         guard case .removedFromGroup(let id, let name) = event else { return }
         let key = ChatKey.group(id)
         let isArchived = (try? await session?.chatAttributes()[key]?.isArchived) ?? false

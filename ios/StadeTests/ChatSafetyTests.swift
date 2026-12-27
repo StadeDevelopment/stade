@@ -199,3 +199,29 @@ struct ChatPieceTests {
         #expect(!search.marks("b"))
     }
 }
+
+@MainActor
+@Suite("Chat connection notices", .serialized)
+struct ChatConnectionNoticeTests {
+    @Test func anOpenChatReportsItsOwnContactEvents() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("stade-" + UUID().uuidString)
+        let model = AppModel(
+            directory: { directory }, deviceSecret: MemoryDeviceSecret(), biometrics: MemoryBiometricVault(),
+            defaults: UserDefaults(suiteName: "stade-tests-" + UUID().uuidString)!
+        )
+        await model.open()
+        await model.create(pin: SyntheticPins().current, nickname: "Synthetic")
+        let chat = model.tools(for: .contact("contact")), group = model.tools(for: .group("contact")), texts = ChatStrings(model.language)
+        await model.announce(.decryptFailed(id: "other"))
+        await model.announce(.groupMessage(id: "contact"))
+        #expect(chat.notice == nil)
+        await model.announce(.decryptFailed(id: "contact"))
+        #expect(chat.notice?.text == texts(.decryptFailed) && chat.notice?.kind == .error)
+        await model.announce(.contactConnected(id: "contact", isNew: false))
+        #expect(chat.notice?.text == texts(.contactConnected) && chat.notice?.kind == .success)
+        await model.announce(.handshakeRejected(id: "contact", reason: .hsSignaturesInvalid))
+        #expect(chat.notice?.text == texts(.handshakeRejected, texts(.hsSignaturesInvalid)) && chat.notice?.kind == .error)
+        #expect(group.notice == nil)
+        await model.wipe()
+    }
+}

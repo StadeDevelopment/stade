@@ -131,6 +131,17 @@ final class ConversationTools {
 
     func show(_ key: ChatTextKey, _ kind: ChatNotice.Kind) { notice = ChatNotice(text: strings(key), kind: kind) }
 
+    func report(_ event: SessionEvent) {
+        guard case .contact(let contactID) = room else { return }
+        switch event {
+        case .contactConnected(contactID, _): show(.contactConnected, .success)
+        case .decryptFailed(contactID): show(.decryptFailed, .error)
+        case .handshakeRejected(contactID, let reason):
+            notice = ChatNotice(text: strings(.handshakeRejected, strings(reason)), kind: .error)
+        default: break
+        }
+    }
+
     func toggleRecording() async {
         if recorder.isRecording { return await finishRecording(reachedLimit: false) }
         guard await VoiceRecorder.requestPermission() else { return show(.voiceRecordingFailed, .error) }
