@@ -705,7 +705,7 @@ object ArabicStrings : AppStrings() {
     override val stadeyFaqNetworkingQuestion = "كيف يتصل Stade دون خادم مركزي؟"
     override val stadeyFaqNetworkingAnswer = "يوجّه Stade رسائلك عبر Tor افتراضيًا، مع دعم الجسور إن كانت شبكتك مقيّدة. وعندما تكون أنت وجهة اتصالك على الشبكة المحلية نفسها، يمكن لـ Stade الاتصال مباشرة لمسار أسرع. وترى حالة اتصال كل جهة اتصال في قائمة محادثاتك مباشرة."
     override val stadeyFaqLockdownQuestion = "كيف أُحكم إغلاق حسابي؟"
-    override val stadeyFaqLockdownAnswer = "اذهب إلى الإعدادات ← الأمان. يمكنك ضبط رمز PIN مع قفل تلقائي، وإضافة رمز إكراه منفصل يمحو التطبيق إن أُجبرت يومًا على فتحه، وحجب لقطات الشاشة وتسجيلها، واشتراط رمزك حتى لمجرد فتح إعدادات النقل."
+    override val stadeyFaqLockdownAnswer = "اذهب إلى الإعدادات ← الأمان. يمكنك ضبط رمز PIN مع قفل تلقائي، وإضافة رمز إكراه منفصل يمحو بيانات التطبيق إن أُجبرت يومًا على فتحه، وحجب لقطات الشاشة وتسجيلها، واشتراط رمزك حتى لمجرد فتح إعدادات النقل."
 
     override val hideStadeyAction = "إخفاء Stadey"
     override val hideStadeyConfirm = "إخفاء"

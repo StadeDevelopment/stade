@@ -724,7 +724,7 @@ object EnglishStrings : AppStrings() {
     override val stadeyFaqNetworkingQuestion = "How does Stade connect without a central server?"
     override val stadeyFaqNetworkingAnswer = "Stade routes your messages over Tor by default, including support for bridges if your network is restricted. When you and a contact are on the same local network, Stade can also connect directly for a faster path. You can see each contact's connection status right in your chat list."
     override val stadeyFaqLockdownQuestion = "How do I lock down my account?"
-    override val stadeyFaqLockdownAnswer = "Head to Settings → Security. You can set a PIN with auto-lock, add a separate duress PIN that wipes the app if you're ever forced to unlock it, block screenshots and screen recording, and require your PIN before transport settings can even be opened."
+    override val stadeyFaqLockdownAnswer = "Head to Settings → Security. You can set a PIN with auto-lock, add a separate duress PIN that erases the app's data if you're ever forced to unlock it, block screenshots and screen recording, and require your PIN before transport settings can even be opened."
 
     override val hideStadeyAction = "Hide Stadey"
     override val hideStadeyConfirm = "Hide"
