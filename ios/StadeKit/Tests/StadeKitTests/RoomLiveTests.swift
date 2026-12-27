@@ -145,7 +145,10 @@ struct RoomLiveTests {
         #expect(try await soon { try await sa.session.groupMessages(first).first { $0.isOutgoing }?.deliveredCount == 3 })
         for (writer, text) in [(sa.id, "STADE_TYP_V1:1"), (sa.id, "\u{2}GRPK:" + first + ":" + sb.id), (sb.id, "GRPR:x")] {
             try await say(text, as: writer, first)
-            for listener in everyone { #expect(try await soon { try await texts(listener, first).contains("\u{200B}" + text) }, "\(listener) \(text)") }
+            for listener in everyone {
+                let shown = swifts[listener] == nil ? "\u{200B}" + text : text
+                #expect(try await soon { try await texts(listener, first).contains(shown) }, "\(listener) \(text)")
+            }
         }
         try await everyoneSees(everyone, in: first)
         let own = try #require(try await sa.session.groupMessages(first).first { $0.isOutgoing })

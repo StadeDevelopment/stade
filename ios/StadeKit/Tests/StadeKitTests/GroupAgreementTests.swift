@@ -97,7 +97,7 @@ struct GroupAgreementTests {
             try await circle[0].send(text, toGroup: group)
             try await circle[0].post([.text(text)], toStadium: stadium)
         }
-        let expected = Self.typed.map { "\u{200B}" + $0 }
+        let expected = Self.typed
         #expect(try await eventually { try await circle[1].messages(with: writer).map(\.content.content) == expected })
         #expect(try await eventually { try await circle.texts(1, group) == expected })
         #expect(try await eventually { try await circle.posts(1, stadium) == expected })
@@ -106,12 +106,25 @@ struct GroupAgreementTests {
         await circle.finish()
     }
 
+    @Test func theMarkOfTypedTextIsNotShown() {
+        for text in Self.typed {
+            let sent = MessageBody.typed(text), reply = MessageBody(MessageBody.reply(to: "m1", sent))
+            #expect(sent == "\u{200B}" + text)
+            #expect(MessageBody(sent).kind == .text && MessageBody(sent).content == text)
+            #expect(reply.replyTo == "m1" && reply.kind == .text && reply.content == text)
+        }
+        #expect(MessageBody("\u{200B}merhaba").content == "\u{200B}merhaba")
+        #expect(MessageBody("\u{200B}\u{200B}STDX:a").content == "\u{200B}\u{200B}STDX:a")
+        let long = String(repeating: "\u{200B}", count: 200_000) + "STDX:a"
+        #expect(MessageBody(long).content.utf8.count == long.utf8.count)
+    }
+
     @Test func aScheduledControlLineIsSentAsText() async throws {
         let circle = try await Circle(["Writer", "Reader"])
         try await circle.befriend(0, 1)
         try await circle[0].schedule("STADE_TYP_V1:1", to: circle.ids[1], at: circle.devices[0].clock.now)
         try await circle[0].sendDueMessages()
-        #expect(try await eventually { try await circle[1].messages(with: circle.ids[0]).map(\.content.content) == ["\u{200B}STADE_TYP_V1:1"] })
+        #expect(try await eventually { try await circle[1].messages(with: circle.ids[0]).map(\.content.content) == ["STADE_TYP_V1:1"] })
         await circle.finish()
     }
 
