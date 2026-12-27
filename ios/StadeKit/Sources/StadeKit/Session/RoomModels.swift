@@ -45,6 +45,13 @@ public struct OutgoingContent: Equatable, Sendable {
 
     let body: String
 
+    public static func text(_ text: String) throws -> OutgoingContent {
+        let body = KotlinText.trimmed(text)
+        guard !body.isEmpty else { throw MessageFailure.empty }
+        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
+        return OutgoingContent(body: body)
+    }
+
     public static func image(_ image: MessageImage, caption: String = "") -> OutgoingContent {
         OutgoingContent(body: image.body(caption: KotlinText.trimmed(caption)))
     }

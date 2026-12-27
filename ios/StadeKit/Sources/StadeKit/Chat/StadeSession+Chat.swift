@@ -162,8 +162,7 @@ extension StadeSession {
         for message in try stored().scheduled() where message.scheduledAt <= time {
             let storage = try stored()
             guard (try? sendDue(message, from: storage)) == true else { continue }
-            changeFeed.yield()
-            await offerOutgoing(to: message.contactID)
+            offerSoon(to: message.contactID)
         }
     }
 

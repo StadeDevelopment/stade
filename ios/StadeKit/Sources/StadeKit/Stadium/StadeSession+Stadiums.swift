@@ -62,13 +62,10 @@ extension StadeSession {
     }
 
     public func post(_ text: String, toStadium id: String) async throws {
-        let body = KotlinText.trimmed(text)
-        guard !body.isEmpty else { throw MessageFailure.empty }
-        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
-        try broadcast(body, in: id)
+        try post([.text(text)], toStadium: id)
     }
 
-    public func post(_ content: OutgoingContent, toStadium id: String) async throws { try broadcast(content.body, in: id) }
+    public func post(_ content: OutgoingContent, toStadium id: String) async throws { try post([content], toStadium: id) }
 
     public func renameStadium(_ id: String, to name: String) throws {
         let storage = try stored()
@@ -228,14 +225,18 @@ extension StadeSession {
         return PendingJoin(id: room.id, name: DisplayName.sanitize(room.name), creatorID: creator.id, isStadium: true)
     }
 
-    private func broadcast(_ body: String, in id: String) throws {
-        let storage = try stored()
+    public func post(_ contents: [OutgoingContent], toStadium id: String, clearingDraft: Bool = false) throws {
+        guard !contents.isEmpty else { throw MessageFailure.empty }
+        let storage = try stored(), time = now()
         _ = try ownedStadium(id, in: storage)
-        let messageID = try newID(), time = now()
         let count = Int64(try storage.subscribers(of: id).count)
         try storage.records.transaction {
-            try storage.save(StadiumMessageRecord(id: messageID, stadiumID: id, body: body, timestamp: time, isOutgoing: true))
-            _ = try tellSubscribers(of: id, .message(id: id, count: count, body: body), id: messageID, at: time, in: storage)
+            for (index, content) in contents.enumerated() {
+                let messageID = try newID(), sentAt = time + Int64(index), body = content.body
+                try storage.save(StadiumMessageRecord(id: messageID, stadiumID: id, body: body, timestamp: sentAt, isOutgoing: true))
+                _ = try tellSubscribers(of: id, .message(id: id, count: count, body: body), id: messageID, at: sentAt, in: storage)
+            }
+            if clearingDraft { try storage.change(chat: id) { $0.draft = nil } }
         }
         flushRecipients()
         changeFeed.yield()

@@ -80,14 +80,11 @@ extension StadeSession {
     }
 
     public func send(_ text: String, toGroup id: String, replyingTo target: String? = nil) async throws {
-        let body = KotlinText.trimmed(text)
-        guard !body.isEmpty else { throw MessageFailure.empty }
-        guard MessageBody.isPlainText(body), !body.hasPrefix("\u{2}") else { throw MessageFailure.reserved }
-        try deliver(body, toGroup: id, replyingTo: target)
+        try send([.text(text)], toGroup: id, replyingTo: target)
     }
 
     public func send(_ content: OutgoingContent, toGroup id: String, replyingTo target: String? = nil) async throws {
-        try deliver(content.body, toGroup: id, replyingTo: target)
+        try send([content], toGroup: id, replyingTo: target)
     }
 
     public func react(with emoji: String, toGroupMessage messageID: String) async throws {
@@ -203,17 +200,24 @@ extension StadeSession {
         }
     }
 
-    private func deliver(_ body: String, toGroup id: String, replyingTo target: String?) throws {
-        let storage = try stored()
+    public func send(
+        _ contents: [OutgoingContent], toGroup id: String, replyingTo target: String? = nil, clearingDraft: Bool = false
+    ) throws {
+        guard !contents.isEmpty else { throw MessageFailure.empty }
+        guard !contents.contains(where: { $0.body.hasPrefix("\u{2}") }) else { throw MessageFailure.reserved }
+        let storage = try stored(), time = now()
         guard let group = try storage.group(id) else { throw RoomFailure.unknownRoom }
         if let target, try storage.groupMessage(target)?.groupID != id { throw RoomFailure.unknownMessage }
-        let body = target.map { MessageBody.reply(to: $0, body) } ?? body
-        let messageID = try newID(), time = now()
         try storage.records.transaction {
-            try storage.save(GroupMessageRecord(
-                id: messageID, groupID: id, senderID: storage.owner.id, body: body, timestamp: time, isOutgoing: true
-            ))
-            try fanOut(.message(body), id: messageID, at: time, to: group, in: storage)
+            for (index, content) in contents.enumerated() {
+                let body = target.map { MessageBody.reply(to: $0, content.body) } ?? content.body
+                let messageID = try newID(), sentAt = time + Int64(index)
+                try storage.save(GroupMessageRecord(
+                    id: messageID, groupID: id, senderID: storage.owner.id, body: body, timestamp: sentAt, isOutgoing: true
+                ))
+                try fanOut(.message(body), id: messageID, at: sentAt, to: group, in: storage)
+            }
+            if clearingDraft { try storage.change(chat: id) { $0.draft = nil } }
         }
         flushRecipients()
         changeFeed.yield()

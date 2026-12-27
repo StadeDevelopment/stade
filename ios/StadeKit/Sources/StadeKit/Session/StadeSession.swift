@@ -342,10 +342,13 @@ public actor StadeSession {
     }
 
     public func send(_ text: String, to contactID: String, replyingTo target: String? = nil) async throws {
-        let body = KotlinText.trimmed(text)
-        guard !body.isEmpty else { throw MessageFailure.empty }
-        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
-        try await deliver(body, to: contactID, replyingTo: target)
+        try deliver([OutgoingContent.text(text).body], to: contactID, replyingTo: target)
+    }
+
+    public func send(
+        _ contents: [OutgoingContent], to contactID: String, replyingTo target: String? = nil, clearingDraft: Bool = false
+    ) throws {
+        try deliver(contents.map(\.body), to: contactID, replyingTo: target, clearingDraft: clearingDraft)
     }
 
     public func send(_ image: MessageImage, caption: String = "", to contactID: String, replyingTo target: String? = nil) async throws {
@@ -353,18 +356,33 @@ public actor StadeSession {
     }
 
     func deliver(_ body: String, to contactID: String, replyingTo target: String?) async throws {
-        let storage = try stored()
+        try deliver([body], to: contactID, replyingTo: target)
+    }
+
+    private func deliver(_ bodies: [String], to contactID: String, replyingTo target: String?, clearingDraft: Bool = false) throws {
+        guard !bodies.isEmpty else { throw MessageFailure.empty }
+        let storage = try stored(), time = now()
         let contact = try knownContact(contactID, in: storage)
         if let target, try storage.message(target, with: contactID) == nil { throw MessageFailure.unknownMessage }
-        try storage.records.transaction { try enqueue(body, for: contact, replyingTo: target, in: storage) }
-        await offerOutgoing(to: contactID)
+        try storage.records.transaction {
+            for (index, body) in bodies.enumerated() {
+                try enqueue(body, at: time + Int64(index), for: contact, replyingTo: target, in: storage)
+            }
+            if clearingDraft { try storage.change(chat: contactID) { $0.draft = nil } }
+        }
+        offerSoon(to: contactID)
+    }
+
+    func offerSoon(to contactID: String) {
+        recipients.insert(contactID)
+        flushRecipients()
     }
 
     func enqueue(
-        _ body: String, id: String? = nil, for contact: ContactRecord, replyingTo target: String?, in storage: SessionStorage
+        _ body: String, id: String? = nil, at time: Int64? = nil, for contact: ContactRecord, replyingTo target: String?, in storage: SessionStorage
     ) throws {
         let session = try currentVanishSession(with: contact.id, in: storage)
-        var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, id: id, to: contact.id)
+        var message = try newMessage(target.map { MessageBody.reply(to: $0, body) } ?? body, id: id, at: time, to: contact.id)
         message.vanishing = session.map { VanishMark(sessionID: $0.id, deadline: $0.deadline) }
         try queue(message, for: contact, in: storage)
     }
@@ -380,7 +398,7 @@ public actor StadeSession {
             try storage.save(target)
             try queue(.reaction(target: messageID, adds: adds, emoji: emoji), for: contact, in: storage)
         }
-        await offerOutgoing(to: contactID)
+        offerSoon(to: contactID)
     }
 
     public func startVanishing(in contactID: String, for duration: Int64) async throws {
@@ -392,7 +410,7 @@ public actor StadeSession {
             try storage.save(session)
             try queue(.vanishStart(id: session.id, startedAt: session.startedAt, duration: duration), for: contact, in: storage)
         }
-        await offerOutgoing(to: contactID)
+        offerSoon(to: contactID)
     }
 
     public func stopVanishing(in contactID: String) async throws {
@@ -403,7 +421,7 @@ public actor StadeSession {
             try storage.endVanishSession(session)
             try queue(.vanishCancel(id: session.id), for: contact, in: storage)
         }
-        await offerOutgoing(to: contactID)
+        offerSoon(to: contactID)
     }
 
     public func serve(
@@ -614,8 +632,8 @@ public actor StadeSession {
 
     func newID() throws -> String { try CoreCrypto.randomBytes(16).hexadecimal }
 
-    func newMessage(_ body: String, id: String? = nil, to contactID: String) throws -> ChatMessage {
-        ChatMessage(id: try id ?? newID(), contactID: contactID, body: body, timestamp: now(), state: .waitingForSession)
+    func newMessage(_ body: String, id: String? = nil, at time: Int64? = nil, to contactID: String) throws -> ChatMessage {
+        ChatMessage(id: try id ?? newID(), contactID: contactID, body: body, timestamp: time ?? now(), state: .waitingForSession)
     }
 
     func knownContact(_ id: String, in storage: SessionStorage) throws -> ContactRecord {
