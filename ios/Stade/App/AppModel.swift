@@ -756,6 +756,7 @@ final class AppModel {
                 let addresses = await network.addresses()
                 guard !Task.isCancelled else { return }
                 self?.localNetwork = .ready(addresses.compactMap(LocalAddress.init))
+                self?.reachLocalContacts()
                 for await connection in incoming {
                     let own = self?.ownAddresses ?? []
                     Task { try? await session.serve(connection, outbound: false, addresses: own) }

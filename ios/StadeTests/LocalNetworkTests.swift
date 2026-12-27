@@ -86,6 +86,32 @@ struct LocalNetworkTests {
         await bob.wipe()
     }
 
+    @Test func theAddressInAnInvitationIsEnoughOnTheSameNetwork() async throws {
+        let alice = await Device("Alice", port: 47_670).model, bob = await Device("Bob", port: 47_680).model
+        await alice.allowLocalConnections(true)
+        await bob.allowLocalConnections(true)
+        #expect(await soon { isListening(alice) && isListening(bob) })
+        let code = await bob.makeInvitation()
+        await bob.perform { try await $0.openInvitationWindow() }
+        guard case .joining = await alice.answerInvitation(code, alias: "") else { return #expect(Bool(false)) }
+        #expect(await soon { alice.snapshot.chats.first?.isConnected == true && bob.snapshot.chats.first?.isConnected == true })
+        await alice.wipe()
+        await bob.wipe()
+    }
+
+    @Test func aKnownContactIsReachedWhenTheLocalNetworkStarts() async throws {
+        let alice = await Device("Alice", port: 47_690).model, bob = await Device("Bob", port: 47_700).model
+        await bob.allowLocalConnections(true)
+        #expect(await soon { isListening(bob) })
+        #expect(await alice.accept(await bob.makeInvitation(), alias: "") == .added("Bob"))
+        await bob.perform { try await $0.openInvitationWindow() }
+        #expect(alice.snapshot.chats.first?.isConnected == false)
+        await alice.allowLocalConnections(true)
+        #expect(await soon { alice.snapshot.chats.first?.isConnected == true && bob.snapshot.chats.first?.isConnected == true })
+        await alice.wipe()
+        await bob.wipe()
+    }
+
     @Test func anotherPersonAtTheAddressIsRefused() async throws {
         let alice = await Device("Alice", port: 47_650).model, mallory = await Device("Mallory", port: 47_660).model
         await alice.allowLocalConnections(true)
