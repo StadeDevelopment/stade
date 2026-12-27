@@ -19,6 +19,7 @@ struct PictureEditor: View {
     @State private var isDrawing = false
     @State private var isSaving = false
     @State private var dragStart: CropArea?
+    @State private var notice: ChatNotice?
     let contents: Data
     let picture: UIImage
     let isCircular: Bool
@@ -53,6 +54,7 @@ struct PictureEditor: View {
         .tint(.white)
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
+        .chatNotice($notice)
         .interactiveDismissDisabled()
         .accessibilityIdentifier("pictureEditor")
     }
@@ -85,7 +87,7 @@ struct PictureEditor: View {
                         .frame(width: 36, height: 44)
                 }
                 .buttonStyle(StadePressStyle())
-                .accessibilityLabel(String(format: "#%06X", swatch))
+                .accessibilityLabel(Self.name(of: swatch))
                 .accessibilityAddTraits(swatch == color ? .isSelected : [])
             }
             ChatIconButton(icon: StadeIcon(symbol: "arrow.uturn.backward"), title: strings(.undoAction)) { _ = strokes.popLast() }.disabled(strokes.isEmpty)
@@ -192,10 +194,15 @@ struct PictureEditor: View {
         isSaving = true
         let contents = contents, crop = crop, strokes = strokes
         Task {
-            let edited = await Task.detached(priority: .userInitiated) {
-                (try? PictureEditing.apply(crop: crop, strokes: strokes, to: contents)) ?? contents
-            }.value
-            onSave(edited)
+            if let edited = await Self.edited(contents, crop: crop, strokes: strokes) { return onSave(edited) }
+            isSaving = false
+            notice = ChatNotice(text: strings(.operationFailed), kind: .error)
         }
     }
+
+    static func edited(_ contents: Data, crop: CropArea, strokes: [PictureStroke]) async -> Data? {
+        await Task.detached(priority: .userInitiated) { try? PictureEditing.apply(crop: crop, strokes: strokes, to: contents) }.value
+    }
+
+    static func name(of swatch: UInt32) -> String { UIColor(TonePair(swatch, swatch).color).accessibilityName }
 }
