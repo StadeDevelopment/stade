@@ -109,11 +109,16 @@ class GroupChatService(
         }
     }
 
-    suspend fun sendMessage(owner: LocalIdentity, groupId: String, body: String, replyToId: String? = null): Boolean {
+    suspend fun sendMessage(
+        owner: LocalIdentity,
+        groupId: String,
+        body: String,
+        replyToId: String? = null,
+        messageId: String = Encoding.toHex(crypto.randomBytes(16))
+    ): Boolean {
         val group = groups.getGroup(groupId) ?: return false
         if (group.memberIds.isEmpty()) return false
         val wireBody = if (replyToId != null) encodeReplyBody(replyToId, body) else body
-        val messageId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         groups.saveOutgoing(messageId, groupId, owner.stadeId, wireBody, timestamp)
         fanOut(
