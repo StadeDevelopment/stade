@@ -22,6 +22,13 @@ public actor StadeSession {
         var lastHeard = ContinuousClock.now
     }
 
+    private struct Reservation {
+        let attempt: UUID
+        var isVerified = false
+    }
+
+    private static let unverifiedLimit = Duration.seconds(3)
+
     private let directory: ProtectedDirectory
     private let vault: PinVault
     private let backupParameters: Argon2Parameters
@@ -30,7 +37,7 @@ public actor StadeSession {
     var links = [String: Link]()
     private var keyChanges = 0
     private var changedKeys = [String: Int]()
-    private var reserved = [String: UUID]()
+    private var reserved = [String: Reservation]()
     private var confirming = [UUID: any PeerConnection]()
     var radarExchange = RadarExchangeWindow()
     let changeFeed: AsyncStream<Void>.Continuation
@@ -438,10 +445,15 @@ public actor StadeSession {
     ) async throws {
         do {
             let storage = try stored(), opening = ObjectIdentifier(storage), started = keyChanges, attempt = UUID()
-            defer { for (contactID, id) in reserved where id == attempt { reserved[contactID] = nil } }
+            defer { for (contactID, holder) in reserved where holder.attempt == attempt { reserved[contactID] = nil } }
             let negotiator = HandshakeNegotiator(owner: storage.owner, directory: self, addresses: addresses, stepLimit: stepLimit)
-            let negotiated = try await negotiator.negotiate(over: connection, outbound: outbound, expecting: expected) {
-                try await self.commit($0, for: attempt, since: started, isExpected: expected != nil, opening: opening)
+            let negotiated = try await negotiator.negotiate(over: connection, outbound: outbound, expecting: expected) { milestone, contactID in
+                switch milestone {
+                case .asksForNewKeys: try await self.reserve(contactID, for: attempt, since: started)
+                case .peerVerified: await self.noteVerified(contactID, by: attempt)
+                case .keysReady(let negotiated):
+                    try await self.commit(negotiated, for: attempt, since: started, isExpected: expected != nil, opening: opening)
+                }
             }
             let contactID = negotiated.peer.stadeID
             guard opened === storage else { throw VaultFailure.locked }
@@ -465,6 +477,7 @@ public actor StadeSession {
                 awaitsProof: try storage.contact(contactID)?.isUnproven ?? false
             )
             let replaced = claim(link, for: contactID)
+            if reserved[contactID]?.attempt == attempt { reserved[contactID] = nil }
             defer { release(link, of: contactID) }
             try greet(contactID)
             await replaced?.close()
@@ -504,6 +517,20 @@ public actor StadeSession {
         if outbound != prefersOutbound, isLive(contactID) { throw ProtocolFailure.sessionUnavailable }
     }
 
+    private func reserve(_ contactID: String, for attempt: UUID, since started: Int) async throws {
+        let end = ContinuousClock.now + Self.unverifiedLimit
+        while let holder = reserved[contactID], !holder.isVerified, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard reserved[contactID]?.isVerified != true, changedKeys[contactID, default: 0] <= started
+        else { throw ProtocolFailure.sessionUnavailable }
+        reserved[contactID] = Reservation(attempt: attempt)
+    }
+
+    private func noteVerified(_ contactID: String, by attempt: UUID) {
+        if reserved[contactID]?.attempt == attempt { reserved[contactID]?.isVerified = true }
+    }
+
     private func commit(
         _ negotiated: Negotiated, for attempt: UUID, since started: Int, isExpected: Bool, opening: ObjectIdentifier
     ) throws {
@@ -511,11 +538,12 @@ public actor StadeSession {
         guard ObjectIdentifier(storage) == opening else { throw VaultFailure.locked }
         let known = try storage.contact(contactID)
         if isExpected, known == nil { throw ProtocolFailure.notAdmitted }
-        guard reserved[contactID] == nil, changedKeys[contactID, default: 0] <= started,
+        let isFree = reserved[contactID].map { $0.attempt == attempt } ?? true
+        guard isFree, changedKeys[contactID, default: 0] <= started,
               known?.isUnproven != true || !isLive(contactID)
         else { throw ProtocolFailure.sessionUnavailable }
-        try register(negotiated, with: ratchet(for: negotiated, in: storage))
-        reserved[contactID] = attempt
+        reserved[contactID] = Reservation(attempt: attempt, isVerified: true)
+        if !negotiated.awaitsConfirmation { try register(negotiated, with: ratchet(for: negotiated, in: storage)) }
     }
 
     private func confirm(

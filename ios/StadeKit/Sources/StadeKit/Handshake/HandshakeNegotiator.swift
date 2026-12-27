@@ -67,6 +67,12 @@ public struct Negotiated: Sendable {
     var awaitsConfirmation: Bool { isNew && peerHeldSession }
 }
 
+enum HandshakeMilestone: Sendable {
+    case asksForNewKeys
+    case peerVerified
+    case keysReady(Negotiated)
+}
+
 public struct HandshakeNegotiator: Sendable {
     public static let stepLimit = Duration.seconds(45)
 
@@ -88,8 +94,14 @@ public struct HandshakeNegotiator: Sendable {
     }
 
     public func negotiate(
+        over connection: any PeerConnection, outbound: Bool, expecting expected: ExpectedPeer?
+    ) async throws -> Negotiated {
+        try await negotiate(over: connection, outbound: outbound, expecting: expected) { _, _ in }
+    }
+
+    func negotiate(
         over connection: any PeerConnection, outbound: Bool, expecting expected: ExpectedPeer?,
-        commit: @Sendable (Negotiated) async throws -> Void = { _ in }
+        reaching milestone: @Sendable (HandshakeMilestone, String) async throws -> Void
     ) async throws -> Negotiated {
         let ephemeral = try HandshakeEphemeral.generate()
         defer { ephemeral.erase() }
@@ -126,6 +138,7 @@ public struct HandshakeNegotiator: Sendable {
             try await send(greeting, over: connection)
         }
 
+        if stored == nil, !RootKey.isAlice(owner.id, peer.stadeID) { try await milestone(.asksForNewKeys, peer.stadeID) }
         let message = Authentication.message(
             nonce: peer.nonce, signer: hello.commitment, peer: peer.commitment,
             isStadiumJoin: intent.joinsStadium, lacksContact: stored == nil, linkBinding: connection.linkBinding
@@ -149,6 +162,7 @@ public struct HandshakeNegotiator: Sendable {
             throw await rejection(of: peer, reason, .signatureRejected)
         }
 
+        try await milestone(.peerVerified, peer.stadeID)
         if stored != nil, !answer.lacksContact { return Negotiated(peer: peer, session: .resumed) }
         switch try await admission(of: peer, expected: expected) {
         case .granted: break
@@ -161,7 +175,7 @@ public struct HandshakeNegotiator: Sendable {
             var negotiated = $0
             negotiated.peerHeldSession = !answer.lacksContact
             negotiated.isSubscriber = isSubscriber
-            if !negotiated.awaitsConfirmation { try await commit(negotiated) }
+            try await milestone(.keysReady(negotiated), peer.stadeID)
             return negotiated
         }
     }
