@@ -214,6 +214,7 @@ fun main(args: Array<String>) {
                     )
                 },
                 elapsedMillis = SleepAwareElapsedClock(),
+                onAccountErased = { pendingInviteAtBoot = null },
                 onContainerCreated = { c ->
                     pendingInviteAtBoot?.let { c.pendingInvite.value = it }
                     pendingInviteAtBoot = null

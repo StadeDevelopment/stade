@@ -20,6 +20,7 @@ interface Vault {
     fun flushAndClose()
     fun destroyKeys()
     fun wipe()
+    fun wipeInterrupted(): Boolean = false
     fun preparePortableBackup(pin: String): PortableVaultBackup? = null
     fun metaPath(): String
     fun databasePath(): String

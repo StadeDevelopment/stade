@@ -1,5 +1,6 @@
 ﻿package dev.stade.ui.screens
 
+import dev.stade.ui.copyText
 import dev.stade.ui.expectedPeer
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedContent
@@ -131,7 +132,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -970,7 +970,7 @@ fun ChatScreen(
                         }
                         if (singleSelectedTextMsg != null) {
                             IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(singleSelectedTextMsg.displayBody))
+                                clipboard.copyText(singleSelectedTextMsg.displayBody)
                                 clearSelection()
                                 showNotification(strings.messageCopied, NotificationKind.Success)
                             }) {
@@ -2347,7 +2347,7 @@ private fun MoneroPaymentCard(payment: MoneroPaymentRequest, outgoing: Boolean, 
             }
             FilledTonalButton(
                 onClick = {
-                    clipboard.setText(AnnotatedString(payment.address))
+                    clipboard.copyText(payment.address)
                     status = strings.addressCopied
                 },
                 modifier = Modifier.weight(1f)

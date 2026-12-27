@@ -278,8 +278,8 @@ fun StadeApp(boot: BootContext) {
                             boot.markUnlocked()
                             unlocked = true
                         },
-                        onPrepareWipe = {
-                            (container ?: boot.activeContainer())?.let { runCatching { it.close() } }
+                        onEraseAccount = {
+                            boot.eraseAccount(container)
                             container = null
                         },
                         onForgotPin = {
@@ -288,14 +288,9 @@ fun StadeApp(boot: BootContext) {
                             pendingNickname = null
                         },
                         onDuressTriggered = {
-                            runCatching { vault.destroyKeys() }
-                            runCatching { dev.stade.security.clearBiometricUnlock() }
-                            (container ?: boot.activeContainer())?.let { runCatching { it.close() } }
+                            boot.eraseAccount(container)
                             container = null
-                            boot.markLocked()
                             unlocked = false
-                            runCatching { dev.stade.media.clearCopiedPictures() }
-                            runCatching { vault.wipe() }
                             initialized = vault.isInitialized()
                             autoUnlockTried = true
                             pendingNickname = null

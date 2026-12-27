@@ -74,4 +74,6 @@ actual val isConversationShortcutsSupported: Boolean = false
 private val _conversationShortcutsEnabled = mutableStateOf(true)
 actual fun getConversationShortcutsEnabled(): State<Boolean> = _conversationShortcutsEnabled
 actual fun setConversationShortcutsEnabled(value: Boolean) {}
+actual fun clearConversationShortcuts() {}
+
 actual fun removeConversationShortcut(kind: ShortcutEntityKind, id: String) {}

@@ -30,9 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import dev.stade.ui.copyText
 import dev.stade.ui.i18n.I18n
 import dev.stade.ui.i18n.LocalStrings
 import kotlinx.coroutines.delay
@@ -61,7 +61,7 @@ fun StadeIdCard(
             .fillMaxWidth()
             .clip(cardShape)
             .clickable {
-                clipboard.setText(AnnotatedString(stadeId))
+                clipboard.copyText(stadeId)
                 copied = true
             },
         shape = cardShape,

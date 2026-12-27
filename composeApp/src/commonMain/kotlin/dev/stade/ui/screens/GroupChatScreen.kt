@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.copyText
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -117,7 +118,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -824,7 +824,7 @@ fun GroupChatScreen(
                         }
                         if (singleSelectedTextMsg != null) {
                             IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(singleSelectedTextMsg.displayBody))
+                                clipboard.copyText(singleSelectedTextMsg.displayBody)
                                 clearSelection()
                                 notify(strings.messageCopied, GroupBannerKind.Success)
                             }) {

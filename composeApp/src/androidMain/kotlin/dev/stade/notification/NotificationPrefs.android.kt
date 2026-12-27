@@ -3,6 +3,7 @@ package dev.stade.notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutManager
 import android.provider.Settings
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -92,9 +93,23 @@ actual fun getConversationShortcutsEnabled(): State<Boolean> = _conversationShor
 actual fun setConversationShortcutsEnabled(value: Boolean) {
     _conversationShortcutsEnabled.value = value
     prefs.edit().putBoolean("conversation_shortcuts_enabled", value).apply()
-    if (!value) {
-        runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(StadeApplication.instance) }
+    if (!value) clearConversationShortcuts()
+}
+
+actual fun clearConversationShortcuts() {
+    val context = StadeApplication.instance
+    runCatching {
+        val known = ShortcutManagerCompat.getShortcuts(
+            context,
+            ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED or
+                ShortcutManagerCompat.FLAG_MATCH_PINNED
+        ).map { it.id }
+        if (known.isNotEmpty()) {
+            ShortcutManagerCompat.removeLongLivedShortcuts(context, known)
+            context.getSystemService(ShortcutManager::class.java)?.disableShortcuts(known)
+        }
     }
+    runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(context) }
 }
 
 actual fun removeConversationShortcut(kind: ShortcutEntityKind, id: String) {

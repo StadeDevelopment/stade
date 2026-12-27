@@ -75,10 +75,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.stade.ui.copyText
 import dev.stade.AppContainer
 import dev.stade.backup.backupContents
 import dev.stade.identity.LocalIdentity
@@ -330,7 +330,7 @@ fun SettingsScreen(
                     fingerprint = fingerprint,
                     copied = fingerprintCopied,
                     onCopyFingerprint = {
-                        clipboardManager.setText(AnnotatedString(fingerprint))
+                        clipboardManager.copyText(fingerprint)
                         fingerprintCopied = true
                     },
                     onOpenProfile = openProfile

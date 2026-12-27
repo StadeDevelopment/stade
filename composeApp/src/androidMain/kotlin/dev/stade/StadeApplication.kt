@@ -36,6 +36,15 @@ class StadeApplication : Application() {
     private var pendingInviteAtBoot: String? = null
     private var pendingStickersAtBoot: List<dev.stade.ui.PickedStickerFile> = emptyList()
 
+    private fun forgetPendingIntents() {
+        pendingChatAtBoot = null
+        pendingStadiumAtBoot = null
+        pendingGroupAtBoot = null
+        pendingGoHomeAtBoot = false
+        pendingInviteAtBoot = null
+        pendingStickersAtBoot = emptyList()
+    }
+
     fun handleOpenChatIntent(contactId: String) {
         val c = activeContainer
         if (c != null) c.pendingOpenChat.value = contactId else pendingChatAtBoot = contactId
@@ -95,6 +104,7 @@ class StadeApplication : Application() {
             vault = vault,
             elapsedMillis = android.os.SystemClock::elapsedRealtime,
             driverFactory = driver,
+            onAccountErased = ::forgetPendingIntents,
             transportFactory = { db ->
                 val nodeId = deriveNodeId(db)
                 val settings = TransportSettings(db)

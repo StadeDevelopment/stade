@@ -178,6 +178,15 @@ class AppContainer(
         }
     }
 
+    internal fun forgetPendingIntents() {
+        pendingInvite.value = null
+        pendingOpenChat.value = null
+        pendingOpenStadium.value = null
+        pendingOpenGroup.value = null
+        pendingGoHome.value = false
+        pendingStickerImport.value = emptyList()
+    }
+
     suspend fun wipeAllData() {
         sessionGate.beginClose()
         stopUserAccess()
@@ -186,10 +195,7 @@ class AppContainer(
         runCatching { vault.destroyKeys() }
         runCatching { dev.stade.security.clearBiometricUnlock() }
         quiesce()
-        pendingInvite.value = null
-        pendingOpenChat.value = null
-        pendingGoHome.value = false
-        pendingStickerImport.value = emptyList()
+        forgetPendingIntents()
         activeContactId = null
         runCatching {
             driver.wipeTransaction {
@@ -218,8 +224,7 @@ class AppContainer(
             }
         }
         releaseDatabase()
-        runCatching { dev.stade.media.clearMediaCaches() }
-        runCatching { dev.stade.media.clearCopiedPictures() }
+        forgetTraces()
         runCatching { vault.wipe() }
     }
 
