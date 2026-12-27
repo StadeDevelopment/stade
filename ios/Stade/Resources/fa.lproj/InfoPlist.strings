@@ -1,5 +1,5 @@
 "NSFaceIDUsageDescription" = "Stade برای باز کردن برنامه بدون وارد کردن پین از Face ID استفاده می‌کند.";
 "NSLocalNetworkUsageDescription" = "وقتی اتصال محلی را روشن کنید، Stade مستقیماً به دستگاه مخاطب در همان Wi-Fi وصل می‌شود.";
-"NSBluetoothAlwaysUsageDescription" = "رادار Stade برای یافتن افراد کنار شما از بلوتوث استفاده می‌کند. هیچ چیزی از طریق اینترنت فرستاده نمی‌شود.";
+"NSBluetoothAlwaysUsageDescription" = "Stade Radar برای یافتن افراد درست کنار شما از بلوتوث استفاده می‌کند. هیچ چیزی از طریق اینترنت فرستاده نمی‌شود.";
 "NSMicrophoneUsageDescription" = "Stade فقط هنگام ضبط پیام صوتی از میکروفون استفاده می‌کند.";
 "NSPhotoLibraryAddUsageDescription" = "Stade فقط وقتی ذخیره را انتخاب کنید تصویر را به کتابخانهٔ عکس‌های شما اضافه می‌کند.";

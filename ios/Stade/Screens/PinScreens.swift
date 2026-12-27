@@ -146,7 +146,6 @@ struct PinPrompt<Extra: View>: View {
     var error: String?
     var attempt = 0
     var isBusy = false
-    var isBlocked = false
     var isScrambled = false
     var expected: Int?
     var cancel: Keypad.Cancel?
@@ -177,7 +176,7 @@ struct PinPrompt<Extra: View>: View {
             .frame(minHeight: 20)
             .padding(.bottom, title == nil ? 20 : 16)
             Keypad(
-                pin: $pin, limit: expected ?? PinPolicy.maximumLength, isDisabled: isBusy || isBlocked,
+                pin: $pin, limit: expected ?? PinPolicy.maximumLength, isDisabled: isBusy,
                 offersSubmit: expected == nil, isScrambled: isScrambled, cancel: cancel, onSubmit: submit
             )
             extra
@@ -196,7 +195,7 @@ struct PinPrompt<Extra: View>: View {
 
     private func submit() {
         let entered = pin
-        guard PinPolicy.accepts(entered), !isBusy, !isBlocked else { return }
+        guard PinPolicy.accepts(entered), !isBusy else { return }
         pin = ""
         onSubmit(entered)
     }

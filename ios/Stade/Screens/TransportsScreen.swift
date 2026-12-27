@@ -7,7 +7,7 @@ struct TransportsScreen: View {
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
-        PinGate(isRequired: model.snapshot.settings.platform.transportsLocked, onBack: model.back) {
+        PinGate(isRequired: model.snapshot.settings.platform.transportsLocked, biometrics: model.gateBiometrics, onBack: model.back) {
             await model.confirm(pin: $0) == .done
         } content: {
             Panel(title: model.strings(.transportsTitle), tone: palette.surface, top: 16) {

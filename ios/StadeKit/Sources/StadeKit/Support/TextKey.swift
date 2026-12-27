@@ -651,10 +651,12 @@ public enum TextKey: String, CaseIterable, Sendable {
     case stadeyFaqGroupsStadiumsAnswer
     case stadeyFaqGroupsStadiumsQuestion
     case stadeyFaqLockdownAnswer
+    case stadeyFaqLockdownAnswerIOS
     case stadeyFaqLockdownQuestion
     case stadeyFaqMediaAnswer
     case stadeyFaqMediaQuestion
     case stadeyFaqNetworkingAnswer
+    case stadeyFaqNetworkingAnswerIOS
     case stadeyFaqNetworkingQuestion
     case stadeyFaqSecurityAnswer
     case stadeyFaqSecurityQuestion

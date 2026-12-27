@@ -38,12 +38,14 @@ struct BackupDialog: View {
     @State private var working = false
     @State private var file: URL?
     @State private var movesFile = false
+    @State private var contents: BackupContents?
     let close: () -> Void
 
     var body: some View {
         content
             .foregroundStyle(palette.onBackground.color)
             .tint(palette.primary.color)
+            .task { contents = try? await model.session?.backupContents() }
             .fileMover(isPresented: $movesFile, file: file) { result in
                 model.forgetBackups()
                 if case .success = result { step = .saved } else { error = .operationFailed }
@@ -78,7 +80,12 @@ struct BackupDialog: View {
             VStack(alignment: .leading, spacing: 10) {
                 item(.person, .backupDetailIdentity)
                 item(.chat, .backupDetailChats)
+                item(.star, .backupExportContentsExtras)
                 item(.lock, .backupDetailPin)
+                if let contents {
+                    item(.key, contents.hasOnionAddress ? .backupExportContentsOnion : .backupExportContentsNoOnion)
+                    Text(model.strings(.backupExportSize, contents.size)).typography(.labelLarge).foregroundStyle(palette.primary.color)
+                }
                 Text(model.strings(.backupContents)).typography(.bodySmall)
                 Text(model.strings(.backupDetailWarning)).typography(.bodySmall)
             }

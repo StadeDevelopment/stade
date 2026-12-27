@@ -168,7 +168,7 @@ private struct PillDrop: ViewModifier, Animatable {
 }
 
 struct HomeActionBar: View {
-    static let clearance: CGFloat = 96
+    static func clearance(label: CGFloat) -> CGFloat { 80 + max(label, 16) }
     private static let maximumWidth: CGFloat = 440
     private static let startWidth = 0.1
     private static var hasPlayed = false
@@ -415,4 +415,15 @@ struct SettingsGear: View {
             if model.isUnlocked, !isAnnoyed { model.show(.settings) }
         }
     }
+}
+
+private struct HomeBarClearance: ViewModifier {
+    @ScaledMetric(relativeTo: .caption2) private var label: CGFloat = 16
+    let isNeeded: Bool
+
+    func body(content: Content) -> some View { content.padding(.bottom, isNeeded ? HomeActionBar.clearance(label: label) : 0) }
+}
+
+extension View {
+    func homeBarClearance(_ isNeeded: Bool = true) -> some View { modifier(HomeBarClearance(isNeeded: isNeeded)) }
 }

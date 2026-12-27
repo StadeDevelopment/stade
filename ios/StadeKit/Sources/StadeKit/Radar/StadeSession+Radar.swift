@@ -34,7 +34,7 @@ extension StadeSession: RadarDirectory {
 
     func radarKeys() throws -> RadarKeys {
         let storage = try stored()
-        return RadarKeys(own: storage.owner.signing.publicKey, contacts: try storage.contacts().map(\.identity.signing))
+        return RadarKeys(own: storage.owner.signing.publicKey, contacts: try storage.directContacts().map(\.identity.signing))
     }
 
     func radarInvitation(addresses: [String]) throws -> Data {

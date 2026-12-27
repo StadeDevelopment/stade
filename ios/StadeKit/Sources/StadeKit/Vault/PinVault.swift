@@ -130,7 +130,11 @@ final class PinVault {
 
     func attempt(_ pin: String, detectsDuress: Bool = false) throws -> Attempt {
         var metadata = try read()
-        if detectsDuress, let duress = metadata.duress, try matches(pin, duress) { return .duress }
+        if detectsDuress {
+            if let duress = metadata.duress {
+                if try matches(pin, duress) { return .duress }
+            } else { try derive(pin, metadata.stretching).erase() }
+        }
         guard metadata.lockedUntil <= now() else { return .lockedOut(metadata.lockedUntil) }
         metadata.failedAttempts += 1
         metadata.lockedUntil = lockout(after: metadata.failedAttempts)

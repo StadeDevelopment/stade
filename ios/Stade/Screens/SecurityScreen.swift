@@ -12,7 +12,7 @@ struct SecurityScreen: View {
     @State private var sendsTyping = true
 
     var body: some View {
-        PinGate(isRequired: true, onBack: model.back) { await model.confirm(pin: $0) == .done } content: { settings }
+        PinGate(isRequired: true, biometrics: model.gateBiometrics, onBack: model.back) { await model.confirm(pin: $0) == .done } content: { settings }
             .navigationTitle(model.strings(.securityTitle))
     }
 
@@ -37,8 +37,12 @@ struct SecurityScreen: View {
             SectionLabel(model.strings(.sessionSection))
             autoLock
             RowButton(
-                title: model.strings(.lockNow), icon: .lock, tint: palette.primary.color, position: .bottom, identifier: "lockNow"
+                title: model.strings(.lockNow), icon: .lock, tint: palette.primary.color, position: .middle, identifier: "lockNow"
             ) { model.lockNow() } trailing: { EmptyView() }
+            ToggleRow(
+                title: model.strings(.lockOnShutdownTitle), subtitle: model.strings(.lockOnShutdownSubtitle), icon: .powerSettingsNew,
+                isOn: model.setting(\.locksWithPhone), position: .bottom, identifier: "lockWithPhone"
+            )
         }
         .task { sendsTyping = (try? await model.session?.preferences().sendsTyping) ?? true }
         .dialog(isPresented: $managesDuress) { manageDuress }

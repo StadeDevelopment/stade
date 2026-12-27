@@ -32,7 +32,7 @@ final class StadeDriver {
         type(nickname, into: app.textFields["nickname"])
         app.buttons["continue"].tap()
         enterPin()
-        XCTAssertTrue(title("Confirm PIN", "Şifreyi doğrula").waitForExistence(timeout: 5))
+        XCTAssertTrue(title("Confirm PIN", "PIN'i doğrula").waitForExistence(timeout: 5))
         confirmPin()
         answerNotificationQuestion()
         XCTAssertTrue(app.buttons["skipOfficialStadium"].waitForExistence(timeout: 30))

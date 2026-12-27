@@ -307,7 +307,7 @@ private struct UserBar: View {
         }
         .padding(.leading, 5)
         .padding(.trailing, 6)
-        .frame(height: 54)
+        .frame(minHeight: 54)
         .background(palette.surfaceContainerHigh.color, in: Capsule())
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

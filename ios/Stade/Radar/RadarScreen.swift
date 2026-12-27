@@ -17,12 +17,14 @@ struct RadarScreen<Own: View>: View {
     @Binding var showsSettings: Bool
     @Binding var isInvisible: Bool
     @Binding var suppressesIntro: Bool
+    let joined: String?
     let add: (RadarCandidate) async -> String
     let ownAvatar: (CGFloat) -> Own
 
     init(
         controller: RadarController, isInvisible: Binding<Bool>, suppressesIntro: Binding<Bool>, showsSettings: Binding<Bool>,
-        topClearance: CGFloat = 0, bottomClearance: CGFloat = 0, add: @escaping (RadarCandidate) async -> String, @ViewBuilder ownAvatar: @escaping (CGFloat) -> Own
+        topClearance: CGFloat = 0, bottomClearance: CGFloat = 0, joined: String? = nil,
+        add: @escaping (RadarCandidate) async -> String, @ViewBuilder ownAvatar: @escaping (CGFloat) -> Own
     ) {
         self.controller = controller
         self.topClearance = topClearance
@@ -31,6 +33,7 @@ struct RadarScreen<Own: View>: View {
         _suppressesIntro = suppressesIntro
         _showsSettings = showsSettings
         _showsIntro = State(initialValue: !suppressesIntro.wrappedValue)
+        self.joined = joined
         self.add = add
         self.ownAvatar = ownAvatar
     }
@@ -42,8 +45,12 @@ struct RadarScreen<Own: View>: View {
             palette.background.color.ignoresSafeArea()
             content.padding(.top, topClearance)
             if let message { notice(message).padding(.top, topClearance) }
-            dialogs
         }
+        .fullScreenCover(isPresented: Binding { hasDialog && !showsSettings } set: { _ in }) {
+            ZStack { dialogs }.presentationBackground(.clear)
+        }
+        .transaction(value: hasDialog) { $0.disablesAnimations = true }
+        .onChange(of: joined) { if let joined { message = joined } }
         .sheet(isPresented: $showsSettings) { RadarSettingsSheet(isInvisible: $isInvisible) }
         .onAppear {
             isVisible = true
@@ -99,6 +106,8 @@ struct RadarScreen<Own: View>: View {
                 .padding(.bottom, bottomClearance)
         }
     }
+
+    private var hasDialog: Bool { controller.gate.pending != nil || controller.connecting != nil || controller.candidate != nil || showsIntro }
 
     @ViewBuilder private var dialogs: some View {
         if let request = controller.gate.pending {

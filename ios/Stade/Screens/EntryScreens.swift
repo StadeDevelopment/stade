@@ -127,7 +127,7 @@ struct LockScreen: View {
         PinPrompt(
             title: nil, message: model.strings(remaining > 0 ? .tooManyAttempts : .unlockSubtitle),
             error: remaining > 0 ? model.strings(.retryIn, model.strings.remaining(remaining)) : hidesError ? nil : model.unlockMessage.map(text),
-            attempt: attempt, isBusy: model.busy, isBlocked: remaining > 0, isScrambled: PlatformPreferences(defaults: model.defaults).scramblesKeypad,
+            attempt: attempt, isBusy: model.busy, isScrambled: PlatformPreferences(defaults: model.defaults).scramblesKeypad,
             onEdit: { hidesError = true }
         ) { entered in
             Task {

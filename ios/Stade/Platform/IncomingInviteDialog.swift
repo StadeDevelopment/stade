@@ -7,7 +7,7 @@ struct IncomingInvites: ViewModifier {
 
     func body(content: Content) -> some View {
         content.dialog(isPresented: Binding {
-            model.pendingInvitation != nil && !(model.tab == .add && model.path.isEmpty)
+            model.pendingInvitation != nil && !(model.tab == .add && model.creation == .contact && model.path.isEmpty)
         } set: { if !$0 { close() } }) {
             if let pending = model.pendingInvitation { IncomingInviteDialog(pending: pending, close: close) }
         }

@@ -94,15 +94,40 @@ struct SettingsScreen: View {
 private struct ProfileHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
+    @Environment(\.showsMyProfile) private var showsMyProfile
     @State private var copied = false
     let identity: IdentitySummary
 
     var body: some View {
         let tone = palette.onPrimaryContainer.color
         VStack(spacing: 0) {
-            Avatar(name: identity.nickname, key: identity.signingKey, size: 84).padding(.bottom, 14)
+            Button { showsMyProfile?.wrappedValue = true } label: {
+                Avatar(name: identity.nickname, key: identity.signingKey, size: 84, picture: model.profile.avatar)
+                    .overlay(alignment: .bottomTrailing) {
+                        if showsMyProfile != nil {
+                            Icon(.edit, size: 16)
+                                .foregroundStyle(palette.onPrimary.color)
+                                .frame(width: 28, height: 28)
+                                .background(palette.primary.color, in: Circle())
+                        }
+                    }
+                    .contentShape(Circle())
+            }
+            .buttonStyle(StadePressStyle())
+            .disabled(showsMyProfile == nil)
+            .accessibilityLabel(model.strings(.profileOpenAction))
+            .accessibilityIdentifier("settingsProfile")
+            .padding(.bottom, 14)
             Text(identity.nickname).typography(.headlineSmall).multilineTextAlignment(.center)
-            Text(model.strings(.localIdentity)).typography(.bodySmall).foregroundStyle(tone.opacity(0.65)).padding(.top, 6)
+            Group {
+                if let status = ProfileStatus(rawValue: model.profile.status), status != .none { ProfileStatusPill(status: status) } else {
+                    Text(model.strings(.localIdentity)).typography(.bodySmall).foregroundStyle(tone.opacity(0.65))
+                }
+            }
+            .padding(.top, 6)
+            if !model.profile.bio.allSatisfy(\.isWhitespace) {
+                Text(model.profile.bio).typography(.bodyMedium).foregroundStyle(tone.opacity(0.85)).multilineTextAlignment(.center).padding(.top, 8)
+            }
             Button(action: copy) {
                 HStack(spacing: 10) {
                     Icon(copied ? .check : .fingerprint, size: 18).opacity(copied ? 1 : 0.7)

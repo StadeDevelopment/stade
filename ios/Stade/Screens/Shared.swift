@@ -17,7 +17,8 @@ struct ErrorText: View {
 
 extension AppModel {
     var torStatus: String {
-        switch onionState {
+        if !snapshot.settings.platform.torEnabled { return strings(.localToggleOff) }
+        return switch onionState {
         case .off, .suspended: strings(.torOff)
         case .starting(let percent): strings(.torStarting, percent.formatted(.percent.locale(language.locale)))
         case .publishing: strings(.torPublishing)

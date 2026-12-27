@@ -2,13 +2,30 @@ import StadeKit
 import StadeUI
 import SwiftUI
 
+struct GateBiometrics {
+    enum Answer: Equatable {
+        case confirmed
+        case refused(String)
+        case cancelled
+    }
+
+    let title: String
+    let symbol: String
+    let ask: () async -> Answer
+}
+
 struct PinGate<Content: View>: View {
     @State private var isOpen: Bool
+    private let biometrics: GateBiometrics?
     private let onBack: (() -> Void)?
     private let verify: (String) async -> Bool
     private let content: Content
 
-    init(isRequired: Bool, onBack: (() -> Void)? = nil, verify: @escaping (String) async -> Bool, @ViewBuilder content: () -> Content) {
+    init(
+        isRequired: Bool, biometrics: GateBiometrics? = nil, onBack: (() -> Void)? = nil,
+        verify: @escaping (String) async -> Bool, @ViewBuilder content: () -> Content
+    ) {
+        self.biometrics = biometrics
         self.onBack = onBack
         _isOpen = State(initialValue: !isRequired)
         self.verify = verify
@@ -17,7 +34,7 @@ struct PinGate<Content: View>: View {
 
     var body: some View {
         if isOpen { content } else {
-            PinGateEntry(verify: verify) { isOpen = true }
+            PinGateEntry(biometrics: biometrics, verify: verify) { isOpen = true }
                 .safeAreaInset(edge: .top, spacing: 0) { if let onBack { TopBar("", tone: nil, onBack: onBack) } }
         }
     }
@@ -31,6 +48,9 @@ private struct PinGateEntry: View {
     @State private var isWrong = false
     @State private var isVerifying = false
     @State private var shake: CGFloat = 0
+    @State private var notice: String?
+    @State private var asks = false
+    let biometrics: GateBiometrics?
     let verify: (String) async -> Bool
     let onVerified: () -> Void
 
@@ -49,13 +69,22 @@ private struct PinGateEntry: View {
                     Text(strings(.enterCurrentPinSubtitle)).typography(.bodyMedium).foregroundStyle(palette.onSurfaceVariant.color)
                         .padding(.top, 6)
                     dots.frame(height: 24).offset(x: shake).padding(.top, 28)
-                    Text(isWrong ? strings(.wrongCurrentPin) : " ")
+                    Text(isWrong ? strings(.wrongCurrentPin) : notice ?? " ")
                         .typography(.bodySmall, weight: .medium)
                         .foregroundStyle(palette.error.color)
-                        .accessibilityHidden(!isWrong)
+                        .accessibilityHidden(!isWrong && notice == nil)
                         .accessibilityIdentifier("gateError")
                         .padding(.vertical, 10)
                     keypad.padding(.top, 10)
+                    if let biometrics {
+                        Button { Task { await ask(biometrics) } } label: {
+                            Label(biometrics.title, systemImage: biometrics.symbol)
+                        }
+                        .buttonStyle(.action(.text))
+                        .disabled(isVerifying || asks)
+                        .accessibilityIdentifier("gateBiometrics")
+                        .padding(.top, 16)
+                    }
                 }
                 .multilineTextAlignment(.center)
                 .padding(24)
@@ -65,6 +94,10 @@ private struct PinGateEntry: View {
         }
         .background(palette.background.color)
         .onDisappear { pin = "" }
+        .task {
+            guard let biometrics, (try? await Task.sleep(for: .milliseconds(220))) != nil else { return }
+            await ask(biometrics)
+        }
     }
 
     @ViewBuilder private var dots: some View {
@@ -109,7 +142,6 @@ private struct PinGateEntry: View {
         }
         .buttonStyle(StadePressStyle())
         .foregroundStyle(palette.onBackground.color)
-        .environment(\.layoutDirection, .leftToRight)
         .sensoryFeedback(.selection, trigger: pin)
     }
 
@@ -118,6 +150,7 @@ private struct PinGateEntry: View {
     private func digit(_ digit: String) -> some View {
         Button {
             guard accepts, pin.count < PinPolicy.maximumLength else { return }
+            notice = nil
             pin += digit
             if pin.count == PinPolicy.maximumLength { submit() }
         } label: {
@@ -128,6 +161,17 @@ private struct PinGateEntry: View {
 
     private func key(_ tone: Color, @ViewBuilder _ content: () -> some View) -> some View {
         content().font(.system(size: 20, weight: .medium)).frame(width: 68, height: 68).background(tone, in: Circle()).contentShape(Circle())
+    }
+
+    private func ask(_ biometrics: GateBiometrics) async {
+        guard !asks, !isVerifying else { return }
+        asks = true
+        defer { asks = false }
+        switch await biometrics.ask() {
+        case .confirmed: onVerified()
+        case .refused(let reason): notice = reason
+        case .cancelled: break
+        }
     }
 
     private func submit() {

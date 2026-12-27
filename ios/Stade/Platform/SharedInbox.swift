@@ -59,7 +59,12 @@ extension AppModel {
     @discardableResult
     func open(_ url: URL, inbox: SharedInbox = .shared) -> Task<Void, Never>? {
         guard url.isFileURL else { return nil }
-        guard url.pathExtension.lowercased() == InvitationFile.fileExtension else { return Task { await inbox.receive(url) } }
+        guard url.pathExtension.lowercased() == InvitationFile.fileExtension else {
+            return Task {
+                await inbox.receive(url)
+                if let code = inbox.takeInvitation() { receive(invitation: code) }
+            }
+        }
         receive(url)
         SharedInbox.removeCopy(url)
         return nil

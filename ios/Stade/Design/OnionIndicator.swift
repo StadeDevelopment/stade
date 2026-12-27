@@ -44,7 +44,7 @@ struct OnionIndicator: View {
 
     private var label: String {
         switch look {
-        case .offline: model.strings(model.onionState == .failed(.noNetwork) ? .torOffline : .torOff)
+        case .offline: model.onionState == .failed(.noNetwork) ? model.strings(.torOffline) : model.torStatus
         case .connecting: model.strings(.torConnecting)
         case .connected: model.strings(.torConnected)
         case .failed: model.strings(.torFailed)

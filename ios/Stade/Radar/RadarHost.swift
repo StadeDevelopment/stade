@@ -5,6 +5,8 @@ struct RadarHost: View {
     @Environment(AppModel.self) private var model
     @Environment(\.appStrings) private var strings
     @State private var controller: RadarController?
+    @State private var progress: InviteProgress?
+    @State private var joined: String?
     @Binding var showsSettings: Bool
     var topClearance: CGFloat = 0
     var bottomClearance: CGFloat = 0
@@ -15,14 +17,22 @@ struct RadarHost: View {
                 RadarScreen(
                     controller: controller, isInvisible: model.setting(\.radarInvisible),
                     suppressesIntro: model.setting(\.radarIntroSuppressed), showsSettings: $showsSettings,
-                    topClearance: topClearance, bottomClearance: bottomClearance, add: { await model.addFromRadar($0, strings) }
+                    topClearance: topClearance, bottomClearance: bottomClearance, joined: joined, add: { candidate in
+                        joined = nil
+                        let answer = await model.addFromRadar(candidate, strings)
+                        progress = answer.progress
+                        return answer.text
+                    }
                 ) { size in
-                    PlatformAvatar(name: model.snapshot.identity?.nickname ?? "", size: size)
+                    if let identity = model.snapshot.identity {
+                        Avatar(name: identity.nickname, key: identity.signingKey, size: size, picture: model.profile.avatar)
+                    }
                 }
             } else {
                 Color.clear
             }
         }
+        .modifier(FollowsInvite(progress: $progress) { joined = strings(.contactAdded, $0.name) } onTimeout: {})
         .task { if controller == nil { controller = await model.makeRadar() } }
     }
 }
@@ -39,14 +49,12 @@ extension AppModel {
         return RadarController(session: session) { [weak self] in self?.ownAddresses ?? [] }
     }
 
-    func addFromRadar(_ candidate: RadarCandidate, _ strings: AppStrings) async -> String {
-        switch await accept(candidate.code, alias: "") {
-        case .added(let name):
-            guard candidate.hasAddresses else { return strings(.inviteAcceptedNoAddr) }
-            let added = strings(.contactAdded, name)
-            return candidate.isLocalOnly ? added + "\n" + strings(.inviteLanOnlyWarning) : added
-        case .updated: return strings(.alreadyAdded, candidate.stadeID)
-        case .refused, .differentKeys, .failed: return strings(.invalidInvite)
+    func addFromRadar(_ candidate: RadarCandidate, _ strings: AppStrings) async -> (text: String, progress: InviteProgress?) {
+        switch await answerInvitation(candidate.code, alias: "") {
+        case .joining(let progress):
+            let accepted = strings(.inviteAccepted, progress.name, progress.addresses.count)
+            return (candidate.isLocalOnly ? accepted + "\n" + strings(.inviteLanOnlyWarning) : accepted, progress)
+        case .waiting(let text), .known(let text), .refused(let text): return (text, nil)
         }
     }
 }

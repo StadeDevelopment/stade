@@ -21,7 +21,7 @@ struct StadeApp: App {
                 .modifier(SystemLinks())
                 .modifier(TextEnvironment(strings: model.strings))
                 .environment(model)
-                .background(WindowBridge(style: model.theme.style) { model.recordActivity() })
+                .background(WindowBridge(style: model.theme.style, strings: model.strings))
                 .onOpenURL { model.open($0) }
                 .task { await model.start() }
         }

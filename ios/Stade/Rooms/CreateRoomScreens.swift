@@ -30,7 +30,8 @@ struct CreateGroupScreen: View {
                 .accessibilityIdentifier("confirmCreateGroup")
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, isEmbedded ? 16 : HomeActionBar.clearance)
+                .padding(.bottom, isEmbedded ? 16 : 0)
+                .homeBarClearance(!isEmbedded)
                 .background(palette.background.color, ignoresSafeAreaEdges: .bottom)
         }
         .task { pictures = await model.contactPictures() }

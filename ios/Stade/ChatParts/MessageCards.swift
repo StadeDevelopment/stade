@@ -60,7 +60,7 @@ struct MoneroPaymentCard: View {
             HStack(spacing: 8) {
                 Button { open() } label: { Text(strings(.openInWalletAction)).frame(maxWidth: .infinity) }
                 Button {
-                    SensitivePasteboard.copy(payment.address, expiresAfter: 120)
+                    Clipboard.shared.copy(payment.address, expiresAfter: 120)
                     status = .addressCopied
                 } label: { Text(strings(.copyAddressAction)).frame(maxWidth: .infinity) }
             }

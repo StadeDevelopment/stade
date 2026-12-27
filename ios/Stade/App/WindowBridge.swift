@@ -1,66 +1,102 @@
+import StadeKit
+import StadeUI
 import SwiftUI
 import UIKit
 
 struct WindowBridge: UIViewRepresentable {
     let style: UIUserInterfaceStyle
-    let onActivity: @MainActor () -> Void
-
-    func makeCoordinator() -> TouchObserver { TouchObserver(onActivity) }
+    let strings: StadeTexts
 
     func makeUIView(context: Context) -> BridgeView {
-        let view = BridgeView()
+        let view = BridgeView(strings: strings)
         view.isUserInteractionEnabled = false
-        view.observer = context.coordinator
         view.style = style
         return view
     }
 
     func updateUIView(_ view: BridgeView, context: Context) {
         view.style = style
+        view.strings = strings
     }
 
+    static func dismantleUIView(_ view: BridgeView, coordinator: ()) { view.detach() }
+
     final class BridgeView: UIView {
-        weak var observer: TouchObserver?
+        var strings: StadeTexts { didSet { if cover != nil, strings.language != oldValue.language { uncover(); follow() } } }
         var style = UIUserInterfaceStyle.unspecified {
-            didSet { window?.overrideUserInterfaceStyle = style }
+            didSet {
+                host?.overrideUserInterfaceStyle = style
+                cover?.overrideUserInterfaceStyle = style
+            }
         }
+        private weak var host: UIWindow?
+        private var registration: (any UITraitChangeRegistration)?
+        private var cover: UIWindow?
+
+        init(strings: StadeTexts) {
+            self.strings = strings
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard let window, let observer else { return }
+            guard let window, window !== host else { return }
+            detach()
+            host = window
             window.overrideUserInterfaceStyle = style
-            observer.attach(to: window)
+            registration = window.registerForTraitChanges([UITraitSceneCaptureState.self]) { [weak self] (_: UIWindow, _: UITraitCollection) in
+                self?.follow()
+            }
+            follow()
+        }
+
+        private func follow() {
+            guard let host, host.traitCollection.sceneCaptureState == .active, let scene = host.windowScene else { return uncover() }
+            guard cover == nil else { return }
+            let cover = UIWindow(windowScene: scene)
+            cover.windowLevel = .alert + 1
+            cover.overrideUserInterfaceStyle = style
+            cover.rootViewController = UIHostingController(rootView: CaptureCover().modifier(TextEnvironment(strings: strings)))
+            for open in scene.windows { open.endEditing(true) }
+            cover.accessibilityViewIsModal = true
+            cover.isHidden = false
+            cover.layoutIfNeeded()
+            self.cover = cover
+        }
+
+        func detach() {
+            if let registration { host?.unregisterForTraitChanges(registration) }
+            registration = nil
+            host = nil
+            uncover()
+        }
+
+        private func uncover() {
+            cover?.isHidden = true
+            cover?.rootViewController = nil
+            cover = nil
         }
     }
+}
 
-    @MainActor
-    final class TouchObserver: NSObject, UIGestureRecognizerDelegate {
-        private let onActivity: @MainActor () -> Void
-        private var recognizer: UITapGestureRecognizer?
+private struct CaptureCover: View {
+    @Environment(\.appStrings) private var strings
+    @Environment(\.stadePalette) private var palette
 
-        init(_ onActivity: @escaping @MainActor () -> Void) {
-            self.onActivity = onActivity
-            super.init()
-            for name in [UITextField.textDidChangeNotification, UITextView.textDidChangeNotification] {
-                NotificationCenter.default.addObserver(self, selector: #selector(textChanged), name: name, object: nil)
-            }
+    var body: some View {
+        ZStack {
+            StadePrivacyCover(mark: .stade)
+            Text(strings(.screenCaptured))
+                .typography(.bodyMedium)
+                .foregroundStyle(palette.onBackground.color)
+                .padding(.top, 180)
+                .padding(.horizontal, 32)
         }
-
-        func attach(to window: UIWindow) {
-            guard recognizer?.view !== window else { return }
-            recognizer?.view?.removeGestureRecognizer(recognizer!)
-            let recognizer = UITapGestureRecognizer()
-            recognizer.cancelsTouchesInView = false
-            recognizer.delegate = self
-            window.addGestureRecognizer(recognizer)
-            self.recognizer = recognizer
-        }
-
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            onActivity()
-            return false
-        }
-
-        @objc private func textChanged() { onActivity() }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("captureCover")
     }
 }

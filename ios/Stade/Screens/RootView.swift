@@ -4,7 +4,6 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.isSceneCaptured) private var isCaptured
     @Environment(\.stadePalette) private var palette
 
     var body: some View {
@@ -12,7 +11,6 @@ struct RootView: View {
         ZStack {
             palette.background.color.ignoresSafeArea()
             stage
-            if isCaptured { captureCover }
         }
         .tint(palette.primary.color)
         .typography(.bodyMedium)
@@ -34,14 +32,6 @@ struct RootView: View {
         case .unreadable: ProblemScreen(title: .unreadableTitle, message: .unreadableBody, offersReset: true)
         case .unavailable: ProblemScreen(title: .storageFailedTitle, message: .storageFailedBody, offersReset: false)
         }
-    }
-
-    private var captureCover: some View {
-        ZStack {
-            StadePrivacyCover(mark: .stade)
-            Text(model.strings(.screenCaptured)).padding(.top, 180).padding(.horizontal, 32)
-        }
-        .multilineTextAlignment(.center)
     }
 }
 
@@ -89,6 +79,10 @@ struct HomeView: View {
             if proxy.size.width >= Self.twoPanelWidth { TwoPanelLayout() } else { PhoneLayout() }
         }
         .modifier(MyProfileHost())
+        .information(
+            model.strings(.backupRestoreTitle), message: model.strings(.backupRestoredNoOnion),
+            isPresented: Binding { model.restoredWithoutOnion } set: { model.restoredWithoutOnion = $0 }, close: model.strings(.understood)
+        )
         .task { await model.deliverScheduledMessages() }
     }
 }
@@ -110,6 +104,11 @@ struct PhoneLayout: View {
                     HomeActionBar()
                 }
                 .ignoresSafeArea(.keyboard)
+            }
+            .onChange(of: model.path, initial: true) { _, path in
+                guard path.contains(.radar) else { return }
+                model.path = []
+                model.tab = .radar
             }
             .toolbar(.hidden, for: .navigationBar)
             .background { SwipeBack() }

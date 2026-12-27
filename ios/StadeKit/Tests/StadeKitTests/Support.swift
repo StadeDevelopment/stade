@@ -112,8 +112,16 @@ struct GoldenHandshake: Decodable {
 final class MemoryDeviceSecret: DeviceSecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Data?
+    private var count = 0
 
-    func read() throws -> SecretBytes? { lock.withLock { stored.map(SecretBytes.init(copying:)) } }
+    var reads: Int { lock.withLock { count } }
+
+    func read() throws -> SecretBytes? {
+        lock.withLock {
+            count += 1
+            return stored.map(SecretBytes.init(copying:))
+        }
+    }
     func write(_ secret: SecretBytes) throws { try secret.withData { value in lock.withLock { stored = Data(Array(value)) } } }
     func delete() throws { lock.withLock { stored = nil } }
 }
