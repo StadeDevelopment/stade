@@ -118,8 +118,11 @@ class StadiumManager(private val db: StadeDb, private val crypto: CryptoApi) {
         removeConversationShortcut(ShortcutEntityKind.STADIUM, stadiumId)
     }
 
-    fun leaveStadium(stadiumId: String) {
+    fun leaveStadium(stadiumId: String, byChoice: Boolean = false) {
         db.transaction {
+            if (byChoice && stadiumId == OfficialConfig.stadiumId) {
+                db.stadeDbQueries.putKv(OFFICIAL_STADIUM_CHOICE_KEY, "0".encodeToByteArray())
+            }
             db.stadeDbQueries.deleteStadiumMessages(stadiumId)
             db.stadeDbQueries.deleteStadium(stadiumId)
             db.stadeDbQueries.deleteKv(chatWallpaperKey(stadiumId))
