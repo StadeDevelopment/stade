@@ -378,9 +378,12 @@ struct PullObserver: UIViewRepresentable {
         max(offset - max(content + bottom - height, -top), 0)
     }
 
+    static func pull(finger: CGFloat) -> CGFloat { max(finger, 0) * 0.5 }
+
     final class Probe: UIView {
         var onPull: (CGFloat, Bool) -> Void = { _, _ in }
         private weak var observed: UIScrollView?
+        private var start: CGFloat?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -399,9 +402,12 @@ struct PullObserver: UIViewRepresentable {
                 offset: scroll.contentOffset.y, height: scroll.bounds.height, content: scroll.contentSize.height,
                 top: scroll.adjustedContentInset.top, bottom: scroll.adjustedContentInset.bottom
             )
+            let finger = recognizer.translation(in: scroll.window).y
+            if recognizer.state == .began || distance == 0 { start = nil } else if start == nil { start = finger }
+            let pull = PullObserver.pull(finger: (start ?? finger) - finger)
             switch recognizer.state {
-            case .changed: onPull(distance, false)
-            case .ended: onPull(distance, true)
+            case .changed: onPull(pull, false)
+            case .ended: onPull(pull, true)
             case .cancelled, .failed: onPull(0, true)
             default: break
             }
@@ -410,7 +416,7 @@ struct PullObserver: UIViewRepresentable {
 }
 
 private struct VanishPull: View {
-    static let threshold: CGFloat = 90
+    static let threshold: CGFloat = 120
 
     @Environment(\.stadePalette) private var palette
     let progress: CGFloat
