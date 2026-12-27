@@ -140,9 +140,9 @@ struct MessageBubble: View {
         .background(alignment: .leading) { replyHint }
         .background(tint)
         .contentShape(Rectangle())
+        .onLongPressGesture(minimumDuration: 0.35, perform: onSelect)
         .onTapGesture(count: 2) { if selects { onSelect() } else { onReact?(Self.doubleTapReaction) } }
         .onTapGesture { if selects { onSelect() } else { open() } }
-        .onLongPressGesture(minimumDuration: 0.35, perform: onSelect)
         .simultaneousGesture(swipe)
         .sensoryFeedback(.impact, trigger: isSelected) { _, selected in selected }
         .sensoryFeedback(.impact(weight: .light), trigger: drag >= Self.replyDistance) { _, reached in reached }

@@ -220,8 +220,8 @@ extension View {
         onChoose: (() -> Void)? = nil
     ) -> some View {
         contentShape(Rectangle())
-            .onTapGesture(perform: onOpen)
             .modifier(HoldGesture(action: onHold))
+            .onTapGesture(perform: onOpen)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.summary(of: chat))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

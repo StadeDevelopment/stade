@@ -56,7 +56,7 @@ struct CreationPage<Content: View>: View {
                     .padding(.bottom, isEmbedded ? 0 : HomeActionBar.clearance)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
         }
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(title)
