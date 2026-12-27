@@ -73,11 +73,8 @@ final class ScreenshotTests: XCTestCase {
         capture("tr-light-local-chats")
         driver.chat("Bora").tap()
         app.buttons["contactInfo"].tap()
-        driver.reveal(app.buttons["connectContact"])
-        app.buttons["connectContact"].tap()
-        XCTAssertTrue(app.textFields["peerAddress"].waitForExistence(timeout: 5))
+        driver.reveal(driver.element("connectionState"))
         capture("tr-light-local-connect")
-        app.buttons["cancel"].tap()
         driver.openSettings("transportsTitle")
         app.switches["localConnection"].tap()
     }

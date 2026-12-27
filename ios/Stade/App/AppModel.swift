@@ -63,6 +63,8 @@ final class AppModel {
     enum BackupExport: Equatable {
         case ready(URL)
         case wrongPin
+        case refused(String)
+        case cancelled
         case failed
     }
 
@@ -304,12 +306,16 @@ final class AppModel {
     }
 
     func confirmWithBiometrics() async -> GateBiometrics.Answer {
+        await withBiometrics { try await $0.confirm(dataKey: $1) }
+    }
+
+    private func withBiometrics(_ use: (StadeSession, SecretBytes) async throws -> Bool) async -> GateBiometrics.Answer {
         guard let session, isUnlocked, canUseBiometrics else { return .cancelled }
         let name = biometrics.availability().name
         switch await shield.suspended({ await biometrics.retrieve(reason: strings(.biometricUnlockReason)) }) {
         case .success(let dataKey):
             defer { dataKey.erase() }
-            guard let isRight = try? await session.confirm(dataKey: dataKey), isUnlocked else { return .cancelled }
+            guard let isRight = try? await use(session, dataKey), isUnlocked else { return .cancelled }
             if isRight { return .confirmed }
         case .invalidated: break
         case .cancelled, .failed, .unavailable: return .cancelled
@@ -369,7 +375,7 @@ final class AppModel {
     func exportBackup(passphrase: String, pin: String) async -> BackupExport {
         guard let session, isUnlocked else { return .failed }
         do {
-            let file = try backups.newFile(named: "Stade-" + Date().formatted(.iso8601.year().month().day()))
+            let file = try backups.newFile(named: Self.backupName)
             let outcome = try await session.exportBackup(to: file, passphrase: passphrase, pin: pin)
             guard isUnlocked else {
                 backups.clear()
@@ -384,6 +390,25 @@ final class AppModel {
             return .failed
         }
     }
+
+    func exportBackupWithBiometrics(passphrase: String) async -> BackupExport {
+        guard let file = try? backups.newFile(named: Self.backupName) else { return .failed }
+        var failed = false
+        let answer = await withBiometrics { session, dataKey in
+            do {
+                return try await session.exportBackup(to: file, passphrase: passphrase, dataKey: dataKey)
+            } catch {
+                failed = true
+                throw error
+            }
+        }
+        if answer == .confirmed { return .ready(file) }
+        backups.clear()
+        if case .refused(let reason) = answer { return .refused(reason) }
+        return failed ? .failed : .cancelled
+    }
+
+    private static var backupName: String { "Stade-" + Date().formatted(.iso8601.year().month().day()) }
 
     func forgetBackups() { backups.clear() }
 
@@ -756,6 +781,7 @@ final class AppModel {
                 let addresses = await network.addresses()
                 guard !Task.isCancelled else { return }
                 self?.localNetwork = .ready(addresses.compactMap(LocalAddress.init))
+                self?.reachLocalContacts()
                 for await connection in incoming {
                     let own = self?.ownAddresses ?? []
                     Task { try? await session.serve(connection, outbound: false, addresses: own) }

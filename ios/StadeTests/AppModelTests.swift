@@ -113,7 +113,8 @@ struct AppModelTests {
         let messages = try #require(await model.perform { try await $0.messages(with: id) })
         #expect(messages.map(\.state) == [.waitingForSession])
         #expect(model.snapshot.chats.first?.preview?.isOutgoing == true)
-        #expect(await model.send("STADE_IMG_V1:x", to: id) == .reserved)
+        #expect(await model.send("STADE_IMG_V1:x", to: id) == nil)
+        #expect(await model.perform { try await $0.messages(with: id).last?.content.kind } == .text)
         #expect(!model.showsFailure)
     }
 

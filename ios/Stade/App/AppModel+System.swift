@@ -146,6 +146,12 @@ extension AppModel {
         dialLocally(addresses, contactID: contactID)
     }
 
+    func reachLocalContacts() {
+        for chat in snapshot.chats where !chat.isConnected {
+            Task { if let addresses = try? await session?.addresses(of: chat.id) { dialLocally(addresses, contactID: chat.id) } }
+        }
+    }
+
     func dialLocally(_ addresses: [String], contactID: String) {
         guard case .ready = localNetwork else { return }
         for address in addresses where address.hasPrefix("lan://") { Task { _ = await connect(to: address, contactID: contactID) } }

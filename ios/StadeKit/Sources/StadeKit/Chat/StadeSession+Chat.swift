@@ -134,9 +134,9 @@ extension StadeSession {
     }
 
     public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil, clearingDraft: Bool = false) throws {
-        let body = KotlinText.trimmed(text)
-        guard !body.isEmpty else { throw MessageFailure.empty }
-        guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
+        let trimmed = KotlinText.trimmed(text)
+        guard !trimmed.isEmpty else { throw MessageFailure.empty }
+        let body = MessageBody.typed(trimmed)
         let sent = target.map { MessageBody.reply(to: $0, body) } ?? body
         guard sent.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
         let storage = try stored()

@@ -250,6 +250,9 @@ struct GroupTests {
         try await circle[1].inject(unasked.encoded, from: circle.ids[2])
         #expect(try await circle[1].group("unasked") == nil)
         try await circle[1].inject(current.encoded, from: circle.ids[0])
+        #expect(try await circle.members(1, group) == everyone)
+        let newer = try await circle[0].look { try GroupRoster.signed(by: $0.owner, groupID: group, epoch: epoch + 1, name: "x", entries: [$0.owner.rosterEntry]) }
+        try await circle[1].inject(newer.encoded, from: circle.ids[0])
         #expect(try await circle.members(1, group) == Set(circle.ids.prefix(2)))
         await circle.finish()
     }

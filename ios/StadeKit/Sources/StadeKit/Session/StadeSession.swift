@@ -108,6 +108,18 @@ public actor StadeSession {
         let confirmed = try confirm(pin: pin)
         guard let dataKey = confirmed.dataKey else { return confirmed.outcome }
         dataKey.erase()
+        try writeBackup(to: file, passphrase: passphrase)
+        return .success
+    }
+
+    public func exportBackup(to file: URL, passphrase: String, dataKey: SecretBytes) throws -> Bool {
+        guard BackupFile.accepts(passphrase: passphrase) else { throw BackupFailure.weakPassphrase }
+        guard try confirm(dataKey: dataKey) else { return false }
+        try writeBackup(to: file, passphrase: passphrase)
+        return true
+    }
+
+    private func writeBackup(to file: URL, passphrase: String) throws {
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
         do {
@@ -119,7 +131,6 @@ public actor StadeSession {
             try? FileManager.default.removeItem(at: file)
             throw error
         }
-        return .success
     }
 
     public func restoreBackup(from file: URL, passphrase: String, pin: String) throws {
@@ -428,7 +439,7 @@ public actor StadeSession {
     }
 
     public func startVanishing(in contactID: String, for duration: Int64) async throws {
-        guard VanishDuration.options.contains(duration) else { throw MessageFailure.reserved }
+        guard VanishDuration.options.contains(duration) else { throw MessageFailure.invalidDuration }
         let storage = try stored()
         let contact = try knownContact(contactID, in: storage)
         let session = VanishSession(id: try newID(), contactID: contactID, startedAt: now(), duration: duration)
@@ -814,18 +825,25 @@ public actor StadeSession {
         }
     }
 
+    func keepingPendingWork<Value>(_ change: () throws -> Value) throws -> Value {
+        let known = (recipients, announcements, announcedRosters, rostersAhead)
+        do {
+            return try change()
+        } catch {
+            (recipients, announcements, announcedRosters, rostersAhead) = known
+            throw error
+        }
+    }
+
     private func handle(_ record: WireRecord, from contactID: String) throws -> WireRecord? {
         let storage = try stored()
         if record.type != .ping { changeFeed.yield() }
         switch record.type {
         case .message, .binaryMessage:
             guard let envelope = MessageEnvelope(record: record) else { return nil }
-            let waiting = (recipients, announcements)
             do {
-                guard try receive(envelope, from: contactID, in: storage) else { return nil }
-            } catch {
-                (recipients, announcements) = waiting
-                guard error is DeferredEnvelope else { throw error }
+                guard try keepingPendingWork({ try receive(envelope, from: contactID, in: storage) }) else { return nil }
+            } catch is DeferredEnvelope {
                 return nil
             }
             return WireRecord(type: .acknowledgement, payload: Acknowledgement(messageID: envelope.messageID).json)

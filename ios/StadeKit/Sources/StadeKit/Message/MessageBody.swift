@@ -25,12 +25,13 @@ public struct MessageBody: Equatable, Sendable {
         "STDJ:", "STDW:", "STDM:", "STDL:", "STDX:", "STDMX:", "STDI:", "STDC:", "STDQ:", "STDA:",
         "\u{2}GRP", "GRPR:"
     ]
+    private static let typedTextMark = "\u{200B}"
     private static let replyPrefix = "STADE_RPL_V1:"
 
     public init(_ body: String) {
         let reply = Self.parseReply(body)
         replyTo = reply?.target
-        content = reply?.inner ?? body
+        content = Self.withoutMark(reply?.inner ?? body)
         func matches(_ prefix: String) -> Bool { KotlinText.hasPrefix(reply?.inner ?? body, prefix) }
         if let match = Self.media.first(where: { matches($0.prefix) }) {
             kind = match.kind
@@ -44,6 +45,18 @@ public struct MessageBody: Equatable, Sendable {
     public static func isPlainText(_ text: String) -> Bool {
         let body = MessageBody(text)
         return body.kind == .text && body.replyTo == nil && !KotlinText.hasPrefix(text, replyPrefix)
+    }
+
+    static func typed(_ text: String) -> String { looksReserved(text) ? typedTextMark + text : text }
+
+    private static func withoutMark(_ text: String) -> String {
+        guard KotlinText.hasPrefix(text, typedTextMark) else { return text }
+        let typed = KotlinText.dropping(typedTextMark, from: text)
+        return looksReserved(typed) ? typed : text
+    }
+
+    private static func looksReserved(_ text: String) -> Bool {
+        (media.map(\.prefix) + unsupported + control + [replyPrefix, "\u{2}"]).contains { KotlinText.hasPrefix(text, $0) }
     }
 
     static func reply(to messageID: String, _ inner: String) -> String { LengthPrefixed.join(replyPrefix, messageID, inner) }

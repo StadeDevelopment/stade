@@ -145,16 +145,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case confirmDuressPinTitle
     case confirmPinSubtitle
     case confirmPinTitle
-    case connectAction
-    case connectAddress
-    case connectBadAddress
-    case connectBody
-    case connectDifferent
-    case connectPermission
-    case connectRefused
-    case connectStart
-    case connectUnreachable
-    case connectVersion
     case connected
     case connectedLabel
     case connectingInBackground
@@ -395,7 +385,6 @@ public enum TextKey: String, CaseIterable, Sendable {
     case messageNotificationsTitle
     case messagePhoto
     case messagePhotoOpen
-    case messageReserved
     case messageScheduled
     case messageSticker
     case messageVideo

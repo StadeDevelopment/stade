@@ -106,16 +106,16 @@ extension StadeSession {
         let storage = try stored()
         let group = try ownedGroup(id, in: storage)
         guard memberID != storage.owner.id, try storage.isMember(memberID, of: id) else { throw RoomFailure.unknownMember }
-        try storage.records.transaction {
-            try fanOut(.kick(memberID), to: group, in: storage)
-            var changed = group
-            changed.epoch = GroupRoster.epoch(changed.epoch, raisedBy: try storage.members(of: id).count)
-            changed.token = try newID()
-            try storage.removeMember(memberID, of: id)
-            try storage.save(GroupRemovalRecord(groupID: id, memberID: memberID, epoch: changed.epoch))
-            try storage.save(changed)
-            for member in try storage.members(of: id) where member.id != storage.owner.id {
-                if let contact = try storage.contact(member.id) { try announceRoster(of: changed, to: contact, in: storage) }
+        try keepingPendingWork {
+            try storage.records.transaction {
+                try fanOut(.kick(memberID), to: group, in: storage)
+                var changed = group
+                changed.epoch = GroupRoster.epoch(changed.epoch, raisedBy: try storage.members(of: id).count)
+                changed.token = try newID()
+                try storage.removeMember(memberID, of: id)
+                try storage.save(GroupRemovalRecord(groupID: id, memberID: memberID, epoch: changed.epoch))
+                try storage.save(changed)
+                try announceRosterToMembers(of: changed, in: storage)
             }
         }
         flushRecipients()
@@ -205,7 +205,6 @@ extension StadeSession {
         _ contents: [OutgoingContent], toGroup id: String, replyingTo target: String? = nil, clearingDraft: Bool = false
     ) throws {
         guard !contents.isEmpty else { throw MessageFailure.empty }
-        guard !contents.contains(where: { $0.body.hasPrefix("\u{2}") }) else { throw MessageFailure.reserved }
         let storage = try stored(), time = now()
         guard let group = try storage.group(id) else { throw RoomFailure.unknownRoom }
         if let target, try storage.groupMessage(target)?.groupID != id { throw RoomFailure.unknownMessage }
@@ -256,7 +255,7 @@ extension StadeSession {
 
     func recordDelivery(of messageID: String, to memberID: String, in groupID: String, _ storage: SessionStorage) throws {
         guard var message = try storage.groupMessage(messageID), message.groupID == groupID, message.isOutgoing,
-              !message.deliveredTo.contains(memberID)
+              !message.deliveredTo.contains(memberID), try storage.isMember(memberID, of: groupID)
         else { return }
         message.deliveredTo.append(memberID)
         try storage.save(message)
@@ -279,6 +278,12 @@ extension StadeSession {
         guard announcedRosters[key] != content, let roster = try roster(of: group, in: storage) else { return }
         announcedRosters[key] = content
         try queueAutomatically(roster.encoded, room: group.id, for: contact, in: storage)
+    }
+
+    private func announceRosterToMembers(of group: GroupRecord, in storage: SessionStorage) throws {
+        for member in try storage.members(of: group.id) where member.id != storage.owner.id {
+            if let contact = try storage.contact(member.id) { try announceRoster(of: group, to: contact, in: storage) }
+        }
     }
 
     func applyGroup(
@@ -334,12 +339,15 @@ extension StadeSession {
               try !storage.isApplied(frame)
         else { return }
         let isAccepted: Bool
+        var isComplete = true
         switch GroupPayload(frame.payload) {
         case .reaction(let reaction): isAccepted = try apply(reaction, by: frame.senderID, in: group.id, storage)
         case .receipt(let target):
             try recordDelivery(of: target, to: frame.senderID, in: group.id, storage)
             isAccepted = true
-        case .kick(let kicked): isAccepted = try applyKick(of: kicked, by: frame.senderID, in: group.id, storage)
+        case .kick(let kicked):
+            isComplete = try kicked == storage.owner.id || storage.isMember(kicked, of: group.id)
+            isAccepted = try applyKick(of: kicked, by: frame.senderID, in: group.id, storage)
         case .leave: isAccepted = try applyLeave(of: frame.senderID, in: group.id, storage)
         case .message(let text):
             isAccepted = try saveIncoming(text, id: frame.messageID, at: frame.timestamp, from: frame.senderID, group: group, in: storage)
@@ -347,7 +355,7 @@ extension StadeSession {
         case .malformed: isAccepted = false
         }
         guard isAccepted, try storage.group(group.id) != nil else { return }
-        try storage.markApplied(frame, at: now())
+        if isComplete { try storage.markApplied(frame, at: now()) }
         try relay(frame, raw, from: contact, in: storage)
     }
 
@@ -417,14 +425,20 @@ extension StadeSession {
     }
 
     private func applyLeave(of memberID: String, in groupID: String, _ storage: SessionStorage) throws -> Bool {
-        guard try storage.isMember(memberID, of: groupID) else { return false }
+        guard var group = try storage.group(groupID), try storage.isMember(memberID, of: groupID) else { return false }
+        let count = try storage.members(of: groupID).count
         try storage.removeMember(memberID, of: groupID)
+        if group.creatorID == storage.owner.id {
+            group.epoch = GroupRoster.epoch(group.epoch, raisedBy: count)
+            try storage.save(group)
+            try announceRosterToMembers(of: group, in: storage)
+        }
         announce(.groupMemberRemoved(id: groupID))
         return true
     }
 
     private func acceptInvitation(_ code: String, from contact: ContactRecord, in storage: SessionStorage) throws {
-        guard let join = RoomInvitation.group(code), StadeID.isValid(join.creatorID), join.creatorID != storage.owner.id else { return }
+        guard let join = RoomInvitation.group(code), join.creatorID == contact.id else { return }
         try storage.startGroupJoin(join)
         try queueAutomatically(join.groupRequest, room: nil, for: contact, in: storage)
         announce(.groupInvited(id: join.id, name: DisplayName.sanitize(join.name)))
@@ -503,11 +517,12 @@ extension StadeSession {
             }
             try storage.setIdentity(entry, in: roster.groupID)
         }
-        let listed = Set(roster.entries.map(\.memberID))
-        for member in try storage.members(of: roster.groupID)
-        where ![contact.id, storage.owner.id].contains(member.id) && !listed.contains(member.id) {
-            try storage.removeMember(member.id, of: roster.groupID)
-            try storage.save(GroupRemovalRecord(groupID: roster.groupID, memberID: member.id, epoch: roster.epoch))
+        if let existing, roster.epoch > existing.epoch {
+            let kept = Set(roster.entries.map(\.memberID)).union([contact.id, storage.owner.id])
+            for member in try storage.members(of: roster.groupID) where !kept.contains(member.id) {
+                try storage.removeMember(member.id, of: roster.groupID)
+                try storage.save(GroupRemovalRecord(groupID: roster.groupID, memberID: member.id, epoch: roster.epoch))
+            }
         }
         guard var group = try storage.group(roster.groupID) else { return }
         group.epoch = roster.epoch

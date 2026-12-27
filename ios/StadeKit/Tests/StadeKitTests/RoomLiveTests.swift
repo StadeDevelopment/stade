@@ -143,6 +143,14 @@ struct RoomLiveTests {
         #expect(try await sa.session.group(first)?.name == "Kotlin kurdu")
         for (index, person) in everyone.enumerated() { try await everyoneHears("ilk tur \(index) 🧅", from: person, in: first, everyone) }
         #expect(try await soon { try await sa.session.groupMessages(first).first { $0.isOutgoing }?.deliveredCount == 3 })
+        for (writer, text) in [(sa.id, "STADE_TYP_V1:1"), (sa.id, "\u{2}GRPK:" + first + ":" + sb.id), (sb.id, "GRPR:x")] {
+            try await say(text, as: writer, first)
+            for listener in everyone {
+                let shown = swifts[listener] == nil ? "\u{200B}" + text : text
+                #expect(try await soon { try await texts(listener, first).contains(shown) }, "\(listener) \(text)")
+            }
+        }
+        try await everyoneSees(everyone, in: first)
         let own = try #require(try await sa.session.groupMessages(first).first { $0.isOutgoing })
         #expect(try await kotlin("send", kb, first, "yanıt", own.id) == "true")
         #expect(try await soon { try await sa.session.groupMessages(first).contains { $0.content.replyTo == own.id && $0.content.content == "yanıt" } })
@@ -163,6 +171,7 @@ struct RoomLiveTests {
         #expect(try await texts(kbID, first).isEmpty)
         try await sb.session.leaveGroup(first)
         try await everyoneSees([kaID, sa.id], in: first)
+        #expect(try await soon { try await epoch(sa.id, first) == epoch(kaID, first) })
         try await everyoneHears("ayrılıktan sonra", from: kaID, in: first, [kaID, sa.id])
 
         await sa.session.disconnect()
@@ -192,8 +201,11 @@ struct RoomLiveTests {
         try await sa.session.invite([kbID], toGroup: second)
         try await everyoneSees(trio, in: second)
         try await everyoneHears("geri geldi", from: kbID, in: second, trio)
+        let beforeLeave = try await epoch(sa.id, second)
         _ = try await kotlin("leave", kb, second)
         try await everyoneSees([sa.id, kaID], in: second)
+        #expect(try await epoch(sa.id, second) == beforeLeave + 3)
+        #expect(try await soon { try await epoch(kaID, second) == epoch(sa.id, second) })
         try await everyoneHears("son", from: sa.id, in: second, [sa.id, kaID])
 
         let saha = try await kotlin("createStadium", kb, "Kotlin sahası")

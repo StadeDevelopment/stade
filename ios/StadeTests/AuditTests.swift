@@ -193,6 +193,21 @@ struct AuditTests {
         #expect(!model.biometricsEnabled && model.stage == .unlocked && model.gateBiometrics == nil)
     }
 
+    @Test func aBackupCanBeExportedWithFaceID() async throws {
+        let model = await makeModel(), phrase = UUID().uuidString
+        #expect(await model.exportBackupWithBiometrics(passphrase: phrase) == .cancelled)
+        #expect(await model.enableBiometrics(pin: pins.current) == .done)
+        #expect(await model.exportBackupWithBiometrics(passphrase: "short") == .failed)
+        #expect(model.biometricsEnabled)
+        guard case .ready(let file) = await model.exportBackupWithBiometrics(passphrase: phrase) else { return #expect(Bool(false)) }
+        #expect(await model.checkBackup(file, passphrase: phrase) == nil)
+        model.forgetBackups()
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        _ = await biometrics.enroll(SecretBytes(copying: Data(repeating: 9, count: 32)), reason: "")
+        guard case .refused = await model.exportBackupWithBiometrics(passphrase: phrase) else { return #expect(Bool(false)) }
+        #expect(!model.biometricsEnabled && model.stage == .unlocked)
+    }
+
     @Test func theAppStaysOpenWhileItIsInFront() async {
         let model = await makeModel()
         await model.perform { try await $0.update { $0.autoLockSeconds = 30 } }

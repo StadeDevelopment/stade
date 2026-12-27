@@ -166,12 +166,14 @@ extension StadeSession: HandshakeDirectory {
     func greet(_ contactID: String) throws {
         let storage = try stored()
         guard let contact = try storage.contact(contactID) else { return }
-        try storage.records.transaction {
-            for join in try storage.groupJoins(from: contactID) {
-                try queueOnce(join.groupRequest, room: nil, for: contact, in: storage)
+        try keepingPendingWork {
+            try storage.records.transaction {
+                for join in try storage.groupJoins(from: contactID) {
+                    try queueOnce(join.groupRequest, room: nil, for: contact, in: storage)
+                }
+                for group in try storage.groups(with: contactID) { try announceRoster(of: group, to: contact, in: storage) }
+                try greetInStadiums(contact, in: storage)
             }
-            for group in try storage.groups(with: contactID) { try announceRoster(of: group, to: contact, in: storage) }
-            try greetInStadiums(contact, in: storage)
         }
         flushRecipients()
     }

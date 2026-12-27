@@ -147,7 +147,7 @@ struct RichMessageTests {
         try await pair.alice.session.send("stays", to: pair.bobID)
         try await pair.settled()
         #expect(try await pair.bob.session.messages(with: pair.aliceID).map(\.vanishes) == [false])
-        await #expect(throws: MessageFailure.reserved) { try await pair.alice.session.startVanishing(in: pair.bobID, for: 1) }
+        await #expect(throws: MessageFailure.invalidDuration) { try await pair.alice.session.startVanishing(in: pair.bobID, for: 1) }
         await pair.close()
     }
 
