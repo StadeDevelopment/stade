@@ -38,7 +38,7 @@ struct GroupMembersScreen: View {
         HStack(spacing: 0) {
             Button { model.open(.profile(member.id)) } label: {
                 HStack(spacing: 12) {
-                    Avatar(name: member.name, key: member.signingKey, size: 44, picture: pictures[member.id])
+                    Avatar(name: member.name, key: member.signingKey, size: 44, picture: model.picture(of: member, in: pictures))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(member.isSelf ? "\(member.name) (\(strings(.youLabel)))" : member.name).typography(.bodyLarge, weight: .medium)
                         if member.isCreator {

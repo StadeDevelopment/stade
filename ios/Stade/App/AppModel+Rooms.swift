@@ -23,6 +23,37 @@ extension AppModel {
         await perform { try await $0.chatAttributes().compactMapValues(\.avatar) } ?? [:]
     }
 
+    func picture(of member: GroupMember, in pictures: [String: Data]) -> Data? {
+        member.isSelf ? profile.avatar : pictures[member.id]
+    }
+
+    func summary(of room: RoomSummary, _ attributes: ChatAttributes) -> String {
+        var parts = [room.name]
+        if attributes.pinnedAt != nil { parts.append(strings(.pinChatAction)) }
+        if room.isMuted { parts.append(strings(.muteChatAction)) }
+        if room.unread > 0 { parts.append(strings.plural(.unread, room.unread)) }
+        parts.append(line(of: room))
+        return parts.joined(separator: ", ")
+    }
+
+    func line(of room: RoomSummary) -> String {
+        switch room {
+        case .group(let group):
+            guard let preview = group.preview else { return strings(.noMessages) }
+            let text = strings.preview(preview)
+            return group.previewSender.map { "\($0): \(text)" } ?? text
+        case .stadium(let stadium): return strings(.stadiumSubscriberCount, stadium.subscriberCount)
+        }
+    }
+
+    func openCard(_ creation: HomeCreation?) { if isUnlocked { card = creation } }
+
+    func showPendingInvitation() {
+        guard pendingInvitation != nil, card != .contact else { return }
+        card = nil
+        create(.contact)
+    }
+
     func waitForStadium(_ join: PendingJoin) async -> Bool {
         let deadline = ContinuousClock.now + Self.joinLimit
         while ContinuousClock.now < deadline, isUnlocked {

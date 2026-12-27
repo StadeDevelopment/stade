@@ -91,6 +91,7 @@ final class AppModel {
     var showsFailure = false
     var tab = HomeDestination.chats
     private(set) var creation = HomeCreation.contact
+    var card: HomeCreation?
     var path = [Route]() {
         didSet { if path.last?.conversation != oldValue.last?.conversation { events.send(.opened(path.last?.conversation)) } }
     }
@@ -179,6 +180,7 @@ final class AppModel {
 
     func show(_ route: Route?) {
         guard isUnlocked else { return }
+        card = nil
         tab = .chats
         path = route.map { [$0] } ?? []
     }
@@ -537,6 +539,8 @@ final class AppModel {
             let value = try await operation(session)
             await refresh()
             return appLock.phase == .unlocked ? value : nil
+        } catch is CancellationError {
+            return nil
         } catch {
             if appLock.phase == .unlocked { showsFailure = true }
             return nil
@@ -749,6 +753,7 @@ final class AppModel {
         snapshot = SessionSnapshot()
         apply(ChatDetails())
         path = []
+        card = nil
         creation = .contact
         tab = .chats
         dials.clear()

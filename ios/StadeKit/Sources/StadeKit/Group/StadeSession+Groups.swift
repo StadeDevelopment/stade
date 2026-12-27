@@ -144,13 +144,14 @@ extension StadeSession {
 
     func groupSummaries(in storage: SessionStorage) throws -> [GroupSummary] {
         try storage.groups().map { group in
-            let last = try storage.groupMessages(in: group.id, newest: 20)
-                .filter { MessageBody($0.body).kind != .control && !$0.body.hasPrefix("\u{2}") }.max { $0.timestamp < $1.timestamp }
-            let sender = try last.flatMap { $0.isOutgoing ? nil : try names(in: group.id, storage)[$0.senderID] ?? Self.shortName($0.senderID) }
+            let last = try storage.latestBrief(of: GroupMessageRecord.self, in: group.id)
+            let sender = try last?.senderID.flatMap {
+                last?.isOutgoing == true ? nil : try names(in: group.id, storage)[$0] ?? Self.shortName($0)
+            }
             return GroupSummary(
                 id: group.id, name: DisplayName.sanitize(group.name), isCreator: group.creatorID == storage.owner.id,
                 isMuted: group.isMuted, memberCount: try storage.members(of: group.id).count, unread: group.unread,
-                preview: last.map { roomPreview($0.body, isOutgoing: $0.isOutgoing) }, previewSender: sender,
+                preview: last?.preview, previewSender: sender,
                 lastActivity: last?.timestamp ?? group.createdAt
             )
         }.sorted { $0.lastActivity > $1.lastActivity }

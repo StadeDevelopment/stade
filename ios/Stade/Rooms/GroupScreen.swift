@@ -16,7 +16,6 @@ struct GroupScreen: View {
     @State private var picksWallpaper = false
     @State private var confirmsLeaving = false
     let groupID: String
-    var isPanel = false
     var target: String?
 
     private var group: GroupSummary? { model.group(groupID) }
@@ -55,7 +54,7 @@ struct GroupScreen: View {
         .onDisappear {
             Task { [tools, model] in
                 await tools?.leave()
-                await model.perform { try await $0.closeRoom() }
+                await model.perform { try await $0.closeRoom(groupID) }
             }
         }
         .task(id: model.revision) { await reload() }
@@ -63,7 +62,7 @@ struct GroupScreen: View {
     }
 
     private func topBar(_ tools: ConversationTools) -> some View {
-        TopBar(onBack: isPanel ? nil : { model.back() }) {
+        TopBar(onBack: { model.back() }) {
             Button { model.open(.groupMembers(groupID)) } label: {
                 HStack(spacing: 10) {
                     Avatar(group: group?.name ?? "", size: 36)
@@ -75,7 +74,7 @@ struct GroupScreen: View {
                     }
                     .lineLimit(1)
                 }
-                .padding(.leading, isPanel ? 0 : 8)
+                .padding(.leading, 8)
                 .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }

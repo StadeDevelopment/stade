@@ -70,22 +70,12 @@ final class SessionStorage {
         try values(.message, parent: contactID, newest: limit)
     }
 
-    func lastVisibleMessage(with contactID: String) throws -> ChatMessage? {
-        var depth = 1
-        while true {
-            let messages = try messages(with: contactID, newest: depth)
-            if let last = messages.last(where: { !$0.isOutgoingControl }) { return last }
-            guard messages.count == depth else { return nil }
-            depth *= 4
-        }
-    }
-
     func message(_ id: String, with contactID: String) throws -> ChatMessage? {
         try value(.message, id: Self.join(contactID, id))
     }
 
     func save(_ message: ChatMessage) throws {
-        try put(.message, id: Self.join(message.contactID, message.id), parent: message.contactID, message)
+        try save(message, id: Self.join(message.contactID, message.id), parent: message.contactID)
     }
 
     func removeMessage(_ id: String, with contactID: String) throws {
@@ -103,8 +93,8 @@ final class SessionStorage {
     }
 
     func endVanishSession(_ session: VanishSession) throws {
-        let messages = try messages(with: session.contactID)
-        let ended = messages.filter { $0.vanishing?.sessionID == session.id }
+        let messages = try briefs(of: ChatMessage.self, in: session.contactID)
+        let ended = messages.filter { $0.vanishID == session.id }
         for message in ended { try removeMessage(message.id, with: session.contactID) }
         try records.delete(.vanishing, id: Self.join(session.contactID, session.id))
         let received = messages.count { !$0.isOutgoing } - ended.count { !$0.isOutgoing }

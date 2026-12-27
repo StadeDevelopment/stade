@@ -8,11 +8,10 @@ struct TwoPanelLayout: View {
     @Environment(AppModel.self) private var model
     @Environment(\.stadePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var creation: HomeCreation?
 
     var body: some View {
         HStack(spacing: 0) {
-            ContactPanel { creation = $0 }.frame(width: Self.listWidth)
+            ContactPanel { model.openCard($0) }.frame(width: Self.listWidth)
             Rectangle().fill(palette.outlineVariant.color).frame(width: 1).ignoresSafeArea()
             detail
                 .id(content)
@@ -21,15 +20,12 @@ struct TwoPanelLayout: View {
                 .mask { Rectangle().ignoresSafeArea() }
         }
         .animation(.easeInOut(duration: reduceMotion ? 0.2 : 0.3), value: content)
-        .dialog(isPresented: Binding { creation != nil } set: { if !$0 { creation = nil } }) {
-            ModalCard(close: { creation = nil }) { CreationScreen(creation: creation ?? .contact, isEmbedded: true) }
+        .dialog(isPresented: Binding { model.card != nil } set: { if !$0 { model.card = nil } }) {
+            ModalCard(close: { model.card = nil }) { CreationScreen(creation: model.card ?? .contact, isEmbedded: true) }
         }
-        .onChange(of: model.path) { creation = nil }
-        .onChange(of: model.pendingInvitation, initial: true) { _, pending in
-            guard pending != nil, creation == nil else { return }
-            model.path = []
-            model.create(.contact)
-        }
+        .onChange(of: model.path) { model.card = nil }
+        .onChange(of: model.pendingInvitation, initial: true) { model.showPendingInvitation() }
+        .onDisappear { model.card = nil }
     }
 
     private enum Detail: Hashable {

@@ -49,6 +49,76 @@ struct RoomScreenTests {
         try await picture.record("room-" + name)
     }
 
+    private func alone() async throws -> AppModel {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("stade-" + UUID().uuidString)
+        let model = AppModel(
+            directory: { directory }, deviceSecret: MemoryDeviceSecret(), biometrics: MemoryBiometricVault(),
+            defaults: UserDefaults(suiteName: "stade-tests-" + UUID().uuidString)!
+        )
+        await model.open()
+        await model.create(pin: SyntheticPins().current, nickname: "Deniz")
+        return model
+    }
+
+    @Test func aCardGivesWayToTheStadiumAndToAnInvitation() async throws {
+        let model = try await alone()
+        let id = try #require(await model.perform { try await $0.createStadium(named: "Saha") })
+        model.show(.stadium(id))
+        model.openCard(.joinStadium)
+        model.show(.stadium(id))
+        #expect(model.card == nil && model.path == [.stadium(id)])
+        model.openCard(.group)
+        model.showPendingInvitation()
+        #expect(model.card == .group)
+        model.receive(URL(fileURLWithPath: "/synthetic-missing.stade"))
+        model.showPendingInvitation()
+        #expect(model.card == nil && model.path.isEmpty && model.tab == .add && model.creation == .contact)
+        #expect(model.takePendingInvitation() != nil)
+        model.openCard(.contact)
+        model.receive(URL(fileURLWithPath: "/synthetic-missing.stade"))
+        model.showPendingInvitation()
+        #expect(model.card == .contact)
+        await model.wipe()
+        #expect(model.card == nil)
+    }
+
+    @Test func aRowTellsItsStateAndOffersItsActions() async throws {
+        let model = try await alone()
+        let id = try #require(await model.perform { try await $0.createGroup(named: "Hafta sonu") })
+        func room() throws -> RoomSummary { .group(try #require(model.group(id))) }
+        func offered() throws -> [AppText] { try RoomAction.all(for: room(), model.attributes[id] ?? ChatAttributes(), model).map(\.title) }
+        #expect(try offered() == [.archiveChatAction, .pinChatAction, .muteChatAction])
+        #expect(try model.summary(of: room(), model.attributes[id] ?? ChatAttributes()) == "Hafta sonu, " + model.strings(.noMessages))
+        await model.perform { try await $0.setPinned(true, chat: id) }
+        await model.perform { try await $0.setArchived(true, chat: id) }
+        await model.setMuted(try room(), true)
+        #expect(try offered() == [.unarchiveChatAction, .unpinChatAction, .unmuteChatAction])
+        let spoken = try model.summary(of: room(), model.attributes[id] ?? ChatAttributes())
+        #expect(spoken.contains(model.strings(.pinChatAction)) && spoken.contains(model.strings(.muteChatAction)))
+        await model.wipe()
+    }
+
+    @Test func theMemberListShowsTheOwnPicture() async throws {
+        let model = try await alone()
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 32, height: 32)) }
+        await model.setAvatar(picture)
+        let id = try #require(await model.perform { try await $0.createGroup(named: "Hafta sonu") })
+        let detail = try #require(await model.perform { try await $0.group(id) } ?? nil)
+        let own = try #require(detail.members.first { $0.isSelf })
+        #expect(model.profile.avatar != nil && model.picture(of: own, in: [:]) == model.profile.avatar)
+        await model.wipe()
+    }
+
+    @Test func aStoppedSearchIsNoFailure() async throws {
+        let model = try await alone()
+        let search = Task { await model.searchMessages("synthetic") }
+        search.cancel()
+        #expect(await search.value.isEmpty && !model.showsFailure)
+        await model.perform { _ in throw CancellationError() }
+        #expect(!model.showsFailure)
+        await model.wipe()
+    }
+
     @Test func aGroupIsMadeJoinedAndLosesItsMembers() async throws {
         let pair = try await pair(47_710), owner = pair.owner, guest = pair.guest
         let members = [pair.guestID]

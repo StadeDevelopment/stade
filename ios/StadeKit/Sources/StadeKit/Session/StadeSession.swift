@@ -4,7 +4,6 @@ import StadeStorage
 
 public actor StadeSession {
     public static let invitationWindow: Int64 = 24 * 60 * 60 * 1000
-    private static let previewLength = 200
     static let clockTolerance: Int64 = 5 * 60 * 1000
     static let reactionLimit = 256
 
@@ -339,7 +338,8 @@ public actor StadeSession {
         let storage = try stored()
         try storage.endExpiredVanishSessions(now: now())
         var conversation = Conversation()
-        conversation.messages = try storage.messages(with: contactID).filter { !$0.isOutgoingControl }
+        let messages: [OpenMessage<ChatMessage>] = try storage.openMessages(.message, in: contactID)
+        conversation.messages = messages.filter { !$0.record.isOutgoing || $0.content.kind != .control }.map(\.record)
         conversation.vanishing = try currentVanishSession(with: contactID, in: storage)
         return conversation
     }
@@ -622,15 +622,11 @@ public actor StadeSession {
     }
 
     private func summary(of contact: ContactRecord, in storage: SessionStorage) throws -> ChatSummary {
-        let last = try storage.lastVisibleMessage(with: contact.id)
+        let last = try storage.newestBrief(of: ChatMessage.self, in: contact.id)
         return ChatSummary(
             id: contact.id, nickname: contact.nickname, isVerified: contact.isVerified, hasSession: contact.hasConfirmedSession,
             isConnected: hasConfirmedLink(to: contact.id), unread: contact.unread,
-            preview: last.map {
-                let content = $0.content
-                let text = content.kind == .text ? content.content : content.caption
-                return MessagePreview(kind: content.kind, text: String(text.prefix(Self.previewLength)), isOutgoing: $0.isOutgoing)
-            },
+            preview: last?.preview,
             lastActivity: last?.timestamp ?? contact.createdAt, signingKey: contact.identity.signing, isMuted: contact.isMuted
         )
     }
@@ -647,7 +643,7 @@ public actor StadeSession {
     }
 
     private func following(_ time: Int64, in contactID: String, _ storage: SessionStorage) throws -> Int64 {
-        guard let last = try storage.lastVisibleMessage(with: contactID)?.timestamp, last <= now() + 2 * Self.clockTolerance
+        guard let last = try storage.newestBrief(of: ChatMessage.self, in: contactID)?.timestamp, last <= now() + 2 * Self.clockTolerance
         else { return time }
         return max(time, last + 1)
     }
