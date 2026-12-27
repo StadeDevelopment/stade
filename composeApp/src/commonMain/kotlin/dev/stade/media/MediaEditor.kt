@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -55,6 +56,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.stade.ui.decodeToImageBitmap
+import dev.stade.ui.i18n.AppStrings
 import dev.stade.ui.i18n.LocalStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,7 +89,14 @@ expect fun rememberNavigationBarHeight(): Dp
 
 private enum class EditorMode { CROP, DRAW }
 
-private val swatchColors = listOf(Color.Red, Color(0xFFFFC107), Color(0xFF2196F3), Color(0xFF4CAF50), Color.White, Color.Black)
+private val swatches: List<Pair<Color, (AppStrings) -> String>> = listOf(
+    Color.Red to AppStrings::colorRed,
+    Color(0xFFFFC107) to AppStrings::colorYellow,
+    Color(0xFF2196F3) to AppStrings::colorBlue,
+    Color(0xFF4CAF50) to AppStrings::colorGreen,
+    Color.White to AppStrings::colorWhite,
+    Color.Black to AppStrings::colorBlack
+)
 private const val MIN_CROP_SIZE = 0.1f
 private val EDITOR_SIDE_INSET = 32.dp
 private val EDITOR_VERTICAL_INSET = 12.dp
@@ -381,13 +393,14 @@ fun MediaEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    swatchColors.forEach { c ->
+                    swatches.forEach { (c, name) ->
                         Box(
                             modifier = Modifier
                                 .size(if (c == currentColor) 32.dp else 26.dp)
                                 .clip(CircleShape)
                                 .background(c)
-                                .clickable { currentColor = c }
+                                .selectable(selected = c == currentColor, role = Role.Button) { currentColor = c }
+                                .semantics { contentDescription = name(strings) }
                         )
                     }
                     Spacer(Modifier.width(8.dp))
