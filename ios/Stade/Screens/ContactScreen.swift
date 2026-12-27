@@ -11,7 +11,6 @@ struct ContactScreen: View {
     @State private var detail: ContactDetail?
     @State private var name = ""
     @State private var renames = false
-    @State private var connects = false
     @State private var wallpaper: Data?
     @State private var showsPortrait = false
     let contactID: String
@@ -42,12 +41,6 @@ struct ContactScreen: View {
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
         .navigationTitle(detail?.nickname ?? "")
         .dialog(isPresented: $renames) { renameDialog }
-        .dialog(isPresented: $connects) {
-            ConnectDialog(contactID: contactID, nickname: detail?.nickname ?? "", known: detail?.localAddress) {
-                connects = false
-                Task { await reload() }
-            }
-        }
         .task(id: model.revision) { await reload() }
     }
 
@@ -159,20 +152,11 @@ struct ContactScreen: View {
             Row(
                 title: model.strings(detail.isConnected ? .connected : detail.hasSession ? .sessionReady : .waitingForFirstConnection),
                 subtitle: detail.addressCount == 0 ? model.strings(.addressesNone) : model.strings.plural(.addresses, detail.addressCount),
-                icon: .wifiTethering, position: canConnect(detail) ? .middle : .bottom
+                icon: .wifiTethering, position: .bottom
             )
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("connectionState")
-            if canConnect(detail) {
-                RowButton(title: model.strings(.connectAction), icon: .wifiTethering, position: .bottom, identifier: "connectContact") {
-                    connects = true
-                } trailing: { Chevron() }
-            }
         }
-    }
-
-    private func canConnect(_ detail: ContactDetail) -> Bool {
-        if case .ready = model.localNetwork { !detail.isConnected } else { false }
     }
 
     private var renameDialog: some View {
