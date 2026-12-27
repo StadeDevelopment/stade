@@ -32,8 +32,9 @@ struct StadeyScreen: View {
     private static let topics: [(AppText, AppText)] = [
         (.stadeyFaqAddFriendsQuestion, .stadeyFaqAddFriendsAnswer), (.stadeyFaqSecurityQuestion, .stadeyFaqSecurityAnswer),
         (.stadeyFaqGroupsStadiumsQuestion, .stadeyFaqGroupsStadiumsAnswer), (.stadeyFaqMediaQuestion, .stadeyFaqMediaAnswer),
-        (.stadeyFaqNetworkingQuestion, .stadeyFaqNetworkingAnswer), (.stadeyFaqLockdownQuestion, .stadeyFaqLockdownAnswer)
+        (.stadeyFaqNetworkingQuestion, .stadeyFaqNetworkingAnswerIOS), (.stadeyFaqLockdownQuestion, .stadeyFaqLockdownAnswerIOS)
     ]
+    static var answers: [AppText] { topics.map(\.1) }
     private static let support = URL(string: "https://discord.gg/stade")
 
     @Environment(\.appStrings) private var strings
