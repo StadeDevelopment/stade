@@ -11,6 +11,7 @@ struct PhotoView: View {
     @State private var failed = false
     let content: MessageBody
     let maximumEdge: Int
+    var onReady: (Bool) -> Void = { _ in }
 
     var body: some View {
         Group {
@@ -27,6 +28,7 @@ struct PhotoView: View {
                 content.imageData.flatMap { MessageImage.decoded($0, maximumEdge: edge) }.map { UIImage(cgImage: $0) }
             }.value
             failed = image == nil
+            onReady(!failed)
         }
     }
 }
@@ -41,19 +43,19 @@ struct PhotoScreen: View {
         PhotoViewer(label: model.strings.body(of: content), caption: content.caption) {
             PhotoView(content: content, maximumEdge: PhotoView.fullEdge)
         } actions: {
-            ChatIconButton(icon: .fileDownload, title: strings(.saveImageAction), size: 24) { export { await PictureExport.save($0) } }
+            ChatIconButton(icon: .fileDownload, title: strings(.saveImageAction), size: 24) { export(or: .imageSaveFailed) { await PictureExport.save($0) } }
                 .accessibilityIdentifier("savePhoto")
-            ChatIconButton(icon: .contentCopy, title: strings(.copyImageAction), size: 24) { export { PictureExport.copy($0) } }
+            ChatIconButton(icon: .contentCopy, title: strings(.copyImageAction), size: 24) { export(or: .imageCopyFailed) { PictureExport.copy($0) } }
                 .accessibilityIdentifier("copyPhoto")
         }
         .chatNotice($note)
     }
 
-    private func export(_ action: @escaping @MainActor (Data) async -> ChatTextKey) {
+    private func export(or failure: ChatTextKey, _ action: @escaping @MainActor (Data) async -> ChatTextKey) {
         Task {
             let content = content
-            guard let contents = await Task.detached(operation: { content.imageData }).value else { return }
-            let outcome = await action(contents)
+            let contents = await Task.detached { content.imageData }.value
+            let outcome = if let contents { await action(contents) } else { failure }
             note = ChatNotice(text: strings(outcome), kind: [.imageSaved, .imageCopied].contains(outcome) ? .success : .error)
         }
     }

@@ -112,7 +112,9 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroll.scrollTo("end", anchor: .bottom) }
                 }
                 .onChange(of: hasLoaded, initial: true) { _, loaded in if loaded, let target { flash(target) } }
-                .onChange(of: tools.search.current) { _, current in if let current { flash(current) } }
+                .onChange(of: tools.search.current) { _, current in
+                    if let current { withAnimation { scroll.scrollTo(current, anchor: .center) } }
+                }
                 .onChange(of: highlighted) { _, id in if let id { withAnimation { scroll.scrollTo(id, anchor: .center) } } }
             }
         }
@@ -127,7 +129,8 @@ struct RoomMessages<Bar: View, Notice: View, Empty: View>: View {
             isTight: !isStadium && (previous.map {
                 $0.senderID == entry.senderID && $0.message.isOutgoing == message.isOutgoing && message.timestamp - $0.message.timestamp < 60_000
             } ?? false),
-            isSelected: selection.contains(entry.id), isHighlighted: highlighted == entry.id, isStarred: tools.starred.contains(entry.id),
+            isSelected: selection.contains(entry.id), isHighlighted: highlighted == entry.id || tools.search.marks(entry.id),
+            isStarred: tools.starred.contains(entry.id),
             selects: !selection.isEmpty, player: tools.player,
             onSelect: { selection.formSymmetricDifference([entry.id]) },
             onReply: allowed.canReply && isReadable ? {

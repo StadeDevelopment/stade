@@ -14,6 +14,8 @@ final class ChatSearchState {
     var current: String? { hits.indices.contains(cursor) ? hits[cursor] : nil }
     var hasQuery: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || filter != .all }
 
+    func marks(_ id: String) -> Bool { isActive && current == id }
+
     func open() { isActive = true }
 
     func close() {
