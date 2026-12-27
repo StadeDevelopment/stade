@@ -67,7 +67,7 @@ struct AddContactScreen: View {
                     step(2, .step2Title) { accept }
                 }
                 .padding(16)
-                .padding(.bottom, isEmbedded ? 0 : HomeActionBar.clearance)
+                .homeBarClearance(!isEmbedded)
             }
             .scrollDismissesKeyboard(.immediately)
         }

@@ -53,7 +53,7 @@ struct CreationPage<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) { content }
                     .padding(16)
-                    .padding(.bottom, isEmbedded ? 0 : HomeActionBar.clearance)
+                    .homeBarClearance(!isEmbedded)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.immediately)

@@ -25,11 +25,14 @@ struct TwoPanelLayout: View {
             ModalCard(close: { creation = nil }) { CreationScreen(creation: creation ?? .contact, isEmbedded: true) }
         }
         .onChange(of: model.path) { creation = nil }
-        .onChange(of: model.pendingInvitation, initial: true) { _, pending in
-            guard pending != nil, creation == nil else { return }
-            model.path = []
-            model.create(.contact)
-        }
+        .onChange(of: model.pendingInvitation, initial: true) { openInvitation() }
+        .onChange(of: creation) { openInvitation() }
+    }
+
+    private func openInvitation() {
+        guard model.pendingInvitation != nil, creation == nil else { return }
+        model.path = []
+        model.create(.contact)
     }
 
     private enum Detail: Hashable {
@@ -311,7 +314,7 @@ private struct UserBar: View {
         }
         .padding(.leading, 5)
         .padding(.trailing, 6)
-        .frame(height: 54)
+        .frame(minHeight: 54)
         .background(palette.surfaceContainerHigh.color, in: Capsule())
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

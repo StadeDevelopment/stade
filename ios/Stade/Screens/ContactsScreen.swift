@@ -39,7 +39,7 @@ struct ContactsScreen: View {
                     ForEach(chats) { row($0, chooses: !picked.isEmpty) }
                     MessageMatches(query: query, hasChats: !chats.isEmpty)
                 }
-                .padding(.bottom, isArchive ? 0 : HomeActionBar.clearance)
+                .homeBarClearance(!isArchive)
             }
             .scrollDismissesKeyboard(.interactively)
             .overlay { if isEmpty, !isArchive { empty } }
@@ -137,7 +137,7 @@ struct ContactsScreen: View {
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 32)
-        .padding(.bottom, HomeActionBar.clearance)
+        .homeBarClearance()
     }
 
     private func note(_ key: AppText) -> some View {
