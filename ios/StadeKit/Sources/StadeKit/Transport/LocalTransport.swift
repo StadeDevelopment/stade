@@ -65,6 +65,17 @@ public actor LocalTransport: Transport {
         return (loopbackOnly ? ["127.0.0.1"] : LocalAddress.ownHosts()).map { LocalAddress(host: $0, port: port).text }
     }
 
+    public func hosts() -> AsyncStream<[String]> {
+        guard !loopbackOnly else { return AsyncStream { $0.yield(["127.0.0.1"]) } }
+        let queue = queue
+        return AsyncStream { feed in
+            let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.cellular])
+            monitor.pathUpdateHandler = { feed.yield($0.status == .satisfied ? LocalAddress.ownHosts() : []) }
+            feed.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: queue)
+        }
+    }
+
     public func connect(to address: String) async throws -> any PeerConnection {
         guard let address = LocalAddress(address), let port = NWEndpoint.Port(rawValue: address.port) else {
             throw TransportFailure.invalidAddress

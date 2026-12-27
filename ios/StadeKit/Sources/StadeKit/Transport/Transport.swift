@@ -12,7 +12,12 @@ public protocol Transport: Sendable {
     func start() async throws -> AsyncStream<any PeerConnection>
     func stop() async
     func addresses() async -> [String]
+    func hosts() async -> AsyncStream<[String]>
     func connect(to address: String) async throws -> any PeerConnection
+}
+
+public extension Transport {
+    func hosts() async -> AsyncStream<[String]> { AsyncStream { $0.yield(["127.0.0.1"]) } }
 }
 
 public enum TransportFailure: Error, Equatable, Sendable {
