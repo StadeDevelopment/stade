@@ -89,6 +89,8 @@ import kotlinx.datetime.Clock
 import kotlinx.serialization.json.Json
 
 private const val HANDSHAKE_STEP_MS = 45_000L
+private const val UNVERIFIED_ATTEMPT_MS = 3_000L
+private const val ATTEMPT_POLL_MS = 50L
 private const val UNPROVEN_SERIAL = 0L
 private const val PING_INTERVAL_MS = 20_000L
 private const val WATCHDOG_TICK_MS = 10_000L
@@ -168,6 +170,7 @@ class SyncEngine(
     @Volatile private var pendingReAdds = emptySet<String>()
     private val negotiations = mutableMapOf<String, PeerNegotiation>()
     private val negotiationsLock = Mutex()
+    private val keyAttempts = mutableMapOf<String, KeyAttempt>()
     private val unregisteredKeys = mutableMapOf<String, Connection>()
 
     data class VersionMismatch(val peerId: String, val peerIsNewer: Boolean)
@@ -255,12 +258,13 @@ class SyncEngine(
     }
 
     private suspend fun negotiate(owner: LocalIdentity, connection: Connection, outbound: Boolean): Negotiated? {
+        val attempt = KeyAttempt()
         try {
             return coroutineScope {
                 val job = checkNotNull(coroutineContext[Job])
                 synchronized(negotiating) { negotiating += job }
                 try {
-                    if (retired || !accepting) null else handshake(owner, connection, outbound)
+                    if (retired || !accepting) null else handshake(owner, connection, outbound, attempt)
                 } finally {
                     synchronized(negotiating) { negotiating -= job }
                 }
@@ -268,6 +272,8 @@ class SyncEngine(
         } catch (_: CancellationException) {
             currentCoroutineContext().ensureActive()
             return null
+        } finally {
+            withContext(NonCancellable) { negotiationsLock.withLock { keyAttempts.values.removeAll { it === attempt } } }
         }
     }
 
@@ -353,7 +359,12 @@ class SyncEngine(
 
     private class Established(val contact: Contact, val isNew: Boolean, val earlyRecord: SyncRecord? = null)
 
-    private suspend fun handshake(owner: LocalIdentity, connection: Connection, outbound: Boolean): Negotiated? {
+    private suspend fun handshake(
+        owner: LocalIdentity,
+        connection: Connection,
+        outbound: Boolean,
+        attempt: KeyAttempt
+    ): Negotiated? {
         val sessionSerialAtStart = latestSessionSerial
         val ourNonce = crypto.randomBytes(32)
         val ourEphemeral = handshakeService.newEphemeral()
@@ -478,6 +489,8 @@ class SyncEngine(
         }
 
         if (existingBeforeAuth == null && negotiationsLock.withLock { peerHello.stadeId in negotiations }) return null
+        val peerOffers = peerHello.stadeId < owner.stadeId
+        if (existingBeforeAuth == null && peerOffers && !reserveNewKeys(peerHello.stadeId, attempt)) return null
 
         val weAreStadiumJoining = stadiumManager?.getPendingJoinForContact(peerHello.stadeId) != null
         val authMessage = authSignatureMessage(
@@ -525,6 +538,7 @@ class SyncEngine(
             ))
             return null
         }
+        attempt.verified = true
 
         val existing = existingBeforeAuth
         if (existing != null && !peerAuth.noExistingContact) {
@@ -565,7 +579,8 @@ class SyncEngine(
             performNewContactHandshake(
                 owner, connection, peerHello, existing, ourEphemeral, peerEphemeral, admittedAsSubscriber,
                 peerHoldsSession = !peerAuth.noExistingContact, sessionSerialAtStart = sessionSerialAtStart,
-                renewing = renewing, prefersConnection = outbound == (owner.stadeId < peerHello.stadeId), commit = commit
+                renewing = renewing, prefersConnection = outbound == (owner.stadeId < peerHello.stadeId),
+                attempt = attempt, commit = commit
             )
         }
         if (established == null) return null
@@ -729,6 +744,21 @@ class SyncEngine(
             stored.publicSigningKey.contentEquals(peerHello.signingPublicKey) &&
             stored.publicMlDsaKey.contentEquals(peerHello.mldsaPublicKey)
 
+    private class KeyAttempt {
+        @Volatile var verified = false
+    }
+
+    private suspend fun reserveNewKeys(peerId: String, attempt: KeyAttempt): Boolean {
+        withTimeoutOrNull(UNVERIFIED_ATTEMPT_MS) {
+            while (negotiationsLock.withLock { keyAttempts[peerId] }?.verified == false) delay(ATTEMPT_POLL_MS)
+        }
+        return negotiationsLock.withLock {
+            val free = keyAttempts[peerId]?.verified != true && contacts.findByStadeId(peerId) == null
+            if (free) keyAttempts[peerId] = attempt
+            free
+        }
+    }
+
     private class PeerNegotiation {
         var active = 0
         val commit = Mutex()
@@ -821,6 +851,7 @@ class SyncEngine(
         sessionSerialAtStart: Long,
         renewing: Boolean,
         prefersConnection: Boolean,
+        attempt: KeyAttempt,
         commit: Mutex
     ): Established? {
         val invite = InvitePayload(
@@ -840,7 +871,7 @@ class SyncEngine(
             val enc = handshakeService.encapsulateForPeer(peerEphemeral.kemPub)
             kemCt = enc.ciphertext
             kemSs = enc.sharedSecret
-            if (needsConfirmation && !sendKemOffer(connection, kemCt)) return null
+            if (needsConfirmation && !(reserveNewKeys(peerHello.stadeId, attempt) && sendKemOffer(connection, kemCt))) return null
         } else {
             val frame = withTimeoutOrNull(45_000) { connection.receive() } ?: return null
             val rec = FrameCodec.decode(frame) ?: return null
