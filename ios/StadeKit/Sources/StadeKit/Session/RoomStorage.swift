@@ -197,7 +197,7 @@ extension SessionStorage {
     func groupMessage(_ id: String) throws -> GroupMessageRecord? { try value(.groupMessage, id: id) }
 
     func save(_ message: GroupMessageRecord) throws {
-        try put(.groupMessage, id: message.id, parent: message.groupID, message)
+        try save(message, id: message.id, parent: message.groupID)
     }
 
     func removeGroupMessage(_ id: String, in groupID: String) throws {
@@ -208,7 +208,7 @@ extension SessionStorage {
             for parcel in try parcels(to: member.id) where parcel.messageID == id && parcel.isAutomatic { try discardUnsealed(parcel) }
         }
         if !message.isOutgoing, var group = try group(groupID) {
-            group.unread = min(group.unread, try openMessages(.groupMessage, in: groupID).count { (message: OpenMessage<GroupMessageRecord>) in !message.record.isOutgoing })
+            group.unread = min(group.unread, try receivedCount(of: GroupMessageRecord.self, in: groupID))
             try save(group)
         }
     }
@@ -285,7 +285,7 @@ extension SessionStorage {
     }
 
     func save(_ message: StadiumMessageRecord) throws {
-        try put(.stadiumMessage, id: Self.join(message.stadiumID, message.id), parent: message.stadiumID, message)
+        try save(message, id: Self.join(message.stadiumID, message.id), parent: message.stadiumID)
     }
 
     func removeStadiumMessage(_ id: String, in stadiumID: String) throws {
@@ -332,7 +332,7 @@ extension SessionStorage {
                 try removeParcel(parcel.messageID, to: contact.id)
                 _ = try removeOutgoing(parcel.messageID, to: contact.id)
             }
-            for message in try messages(with: contact.id) { try removeMessage(message.id, with: contact.id) }
+            for message in try briefs(of: ChatMessage.self, in: contact.id) { try removeMessage(message.id, with: contact.id) }
             for session in try vanishSessions(with: contact.id) { try endVanishSession(session) }
             var hidden = contact
             hidden.kind = .hidden

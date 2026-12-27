@@ -122,6 +122,7 @@ extension StadeSession {
         guard !stadium.isOwner else { throw RoomFailure.ownerCannotLeave }
         try storage.records.transaction {
             try storage.removeStadium(id)
+            if id == officialRoom?.id { try storage.setNote(NoteKey.official, "0") }
             guard let creator = try storage.contact(stadium.creatorID) else { return }
             try resign(fromStadium: id, of: creator, in: storage)
         }
@@ -185,12 +186,12 @@ extension StadeSession {
     }
 
     private func summary(of stadium: StadiumRecord, in storage: SessionStorage) throws -> StadiumSummary {
-        let last = try storage.stadiumMessages(in: stadium.id, newest: 20).max { $0.timestamp < $1.timestamp }
+        let last = try storage.latestBrief(of: StadiumMessageRecord.self, in: stadium.id)
         return StadiumSummary(
             id: stadium.id, name: DisplayName.sanitize(stadium.name), creatorID: stadium.creatorID, isOwner: stadium.isOwner,
             isMuted: stadium.isMuted, isOfficial: officialRoom?.creatorID == stadium.creatorID,
             subscriberCount: stadium.isOwner ? Int64(try storage.subscribers(of: stadium.id).count) : stadium.count,
-            about: stadium.about, preview: last.map { roomPreview($0.body, isOutgoing: $0.isOutgoing) },
+            about: stadium.about, preview: last?.preview,
             lastActivity: last?.timestamp ?? stadium.createdAt, createdAt: stadium.createdAt
         )
     }

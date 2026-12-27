@@ -199,12 +199,6 @@ extension StadeSession: HandshakeDirectory {
         return name
     }
 
-    func roomPreview(_ body: String, isOutgoing: Bool) -> MessagePreview {
-        let content = MessageBody(body)
-        let text = content.kind == .text ? content.content : content.caption
-        return MessagePreview(kind: content.kind, text: String(text.prefix(200)), isOutgoing: isOutgoing)
-    }
-
     func pendingJoins(in storage: SessionStorage) throws -> [PendingJoin] {
         try storage.notes().compactMap { note in
             let isStadium = note.key.hasPrefix(NoteKey.stadiumJoins)

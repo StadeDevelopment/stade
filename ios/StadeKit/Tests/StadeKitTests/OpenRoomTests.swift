@@ -38,7 +38,7 @@ struct OpenRoomTests {
         #expect(posts.count == 12)
         try await session.deleteStadiumMessage("s1", inStadium: stadium)
         #expect(try await session.stadiumMessages(stadium) == posts.filter { $0.id != "s1" })
-        try await session.closeRoom()
+        try await session.closeRoom(group)
         #expect(try await session.groupMessages(group).count == 12)
         await session.lock()
         await #expect(throws: (any Error).self) { try await session.groupMessages(group) }

@@ -169,6 +169,11 @@ struct StadiumTests {
         let one = Task { try await session.serve(near, outbound: true, expecting: expected) }
         let two = Task { try await official.serve(far, outbound: false) }
         #expect(try await eventually { try await session.stadium(stadium)?.isOfficial == true })
+        try await session.leaveStadium(stadium)
+        #expect(try await session.officialStadiumChoice() == false)
+        try await session.joinOfficialStadiumIfNeeded()
+        #expect(try await session.snapshot().pendingJoins.isEmpty)
+        #expect(try await session.stadium(stadium) == nil)
         await session.disconnect()
         await official.disconnect()
         _ = await (one.result, two.result)
