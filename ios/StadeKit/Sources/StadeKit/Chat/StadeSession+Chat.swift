@@ -136,7 +136,7 @@ extension StadeSession {
         )
     }
 
-    public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil) throws {
+    public func schedule(_ text: String, to contactID: String, at time: Int64, replyingTo target: String? = nil, clearingDraft: Bool = false) throws {
         let body = KotlinText.trimmed(text)
         guard !body.isEmpty else { throw MessageFailure.empty }
         guard MessageBody.isPlainText(body) else { throw MessageFailure.reserved }
@@ -144,9 +144,11 @@ extension StadeSession {
         guard sent.utf8.count <= Self.waitingLimit else { throw MessageFailure.tooLong }
         let storage = try stored()
         _ = try knownContact(contactID, in: storage)
-        try storage.save(ScheduledMessage(
-            id: newID(), contactID: contactID, text: body, replyTo: target, scheduledAt: time, createdAt: now()
-        ))
+        let message = ScheduledMessage(id: try newID(), contactID: contactID, text: body, replyTo: target, scheduledAt: time, createdAt: now())
+        try storage.records.transaction {
+            try storage.save(message)
+            if clearingDraft { try storage.change(chat: contactID) { $0.draft = nil } }
+        }
         changeFeed.yield()
     }
 
@@ -178,6 +180,10 @@ extension StadeSession {
     }
 
     public func wallpaper(in chat: String) throws -> Data? { try stored().blob(.wallpaper, chat) }
+
+    public func wallpaperStamp() throws -> Data {
+        try stored().records.versions(.wallpaper, parent: "").reduce(into: Data()) { $0 += $1.nonce }
+    }
 
     public func setWallpaper(_ contents: Data?, in chat: String) throws {
         let prepared = try contents.map { try MessageImage(preparing: $0).data }

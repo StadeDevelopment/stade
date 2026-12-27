@@ -125,6 +125,8 @@ final class AppModel {
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var changes: Task<Void, Never>?
     @ObservationIgnored private var locking: Task<Void, Never>?
+    @ObservationIgnored private var commits = [UUID: Task<Void, Never>]()
+    @ObservationIgnored let composers = NSHashTable<ConversationTools>.weakObjects()
     @ObservationIgnored private var listening: Task<Void, Never>?
     @ObservationIgnored private var teardown: Task<Void, Never>?
     @ObservationIgnored private var linking: Task<Void, Never>?
@@ -541,6 +543,23 @@ final class AppModel {
         }
     }
 
+    func commit(
+        _ operation: @escaping @Sendable (StadeSession) async throws -> Void, then finish: @escaping @MainActor ((any Error)?) -> Void
+    ) async {
+        guard let session, appLock.phase == .unlocked else { return finish(MessageFailure.unknownContact) }
+        let id = UUID(), background = UIApplication.shared.beginBackgroundTask()
+        let work = Task {
+            var failure: (any Error)?
+            do { try await operation(session) } catch { failure = error }
+            finish(failure)
+            commits[id] = nil
+            UIApplication.shared.endBackgroundTask(background)
+        }
+        commits[id] = work
+        await work.value
+        await refresh()
+    }
+
     func remove(_ contactID: String) async {
         guard await perform({ try await $0.removeContact(contactID) }) != nil else { return }
         path.removeAll { $0.conversation == contactID }
@@ -752,7 +771,10 @@ final class AppModel {
             events.send(.locked)
             notifier?.locked()
         }
+        let unfinished = Array(commits.values), open = composers.allObjects
         locking = Task {
+            for commit in unfinished { await commit.value }
+            for draft in open.compactMap({ $0.takeUnsavedDraft() }) { try? await session.saveDraft(draft.text, in: draft.room) }
             await session.lock()
             UIApplication.shared.endBackgroundTask(task)
             if wasUnlocked { await showLockScreen(suggestingBiometrics: suggestingBiometrics) }

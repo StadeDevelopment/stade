@@ -614,6 +614,7 @@ public enum TextKey: String, CaseIterable, Sendable {
     case securitySettingsTitle
     case selectContactHint
     case selectMediaTitle
+    case selectMessage
     case selectMembersHint
     case selectedCount
     case selfInviteError

@@ -619,6 +619,7 @@
 "securitySettingsTitle":"보안 설정",
 "selectContactHint":"왼쪽 목록에서 연락처를 선택해 새 대화를 시작하세요.",
 "selectMediaTitle":"미디어 선택",
+"selectMessage":"메시지 선택",
 "selectMembersHint":"그룹에 추가할 멤버를 선택하세요:",
 "selectedCount":"{0}개 선택됨",
 "selfInviteError":"본인의 초대 코드입니다",

@@ -623,6 +623,7 @@
 "securitySettingsTitle":"إعدادات الأمان",
 "selectContactHint":"اختر جهة اتصال من اللوحة الجانبية لبدء محادثة جديدة.",
 "selectMediaTitle":"اختيار الوسائط",
+"selectMessage":"تحديد الرسالة",
 "selectMembersHint":"اختر الأعضاء لإضافتهم إلى المجموعة:",
 "selectedCount":"{0} محددة",
 "selfInviteError":"هذه دعوتك أنت",

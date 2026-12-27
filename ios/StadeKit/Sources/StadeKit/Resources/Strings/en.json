@@ -624,6 +624,7 @@
 "securitySettingsTitle":"Security settings",
 "selectContactHint":"Select a contact from the left panel to start a new conversation.",
 "selectMediaTitle":"Select Media",
+"selectMessage":"Select message",
 "selectMembersHint":"Select members to add to the group:",
 "selectedCount":"{0} selected",
 "selfInviteError":"This is your own invite",

@@ -30,9 +30,9 @@ enum ChatPart: Sendable {
     case voice(VoiceNote)
     case sticker(Sticker)
 
-    func content() throws -> OutgoingContent? {
+    func content() throws -> OutgoingContent {
         switch self {
-        case .text: nil
+        case .text(let text): try .text(text)
         case .picture(let picture, let caption): .image(picture, caption: caption)
         case .video(let video, let caption): try .video(video.data, caption: caption)
         case .voice(let note): try .voice(opus: note.stream, milliseconds: note.duration)
@@ -42,22 +42,12 @@ enum ChatPart: Sendable {
 }
 
 extension StadeSession {
-    func send(_ part: ChatPart, to room: ChatRoom, replyingTo reply: String? = nil) async throws {
+    func send(_ parts: [ChatPart], to room: ChatRoom, replyingTo reply: String? = nil, clearingDraft: Bool = false) throws {
+        let contents = try parts.map { try $0.content() }
         switch room {
-        case .contact(let id):
-            switch part {
-            case .text(let text): try await send(text, to: id, replyingTo: reply)
-            case .picture(let picture, let caption): try await send(picture, caption: caption, to: id, replyingTo: reply)
-            case .video(let video, let caption): try await send(video, caption: caption, to: id, replyingTo: reply)
-            case .voice(let note): try await send(note, to: id, replyingTo: reply)
-            case .sticker(let sticker): try await send(sticker, to: id, replyingTo: reply)
-            }
-        case .group(let id):
-            if case .text(let text) = part { return try await send(text, toGroup: id, replyingTo: reply) }
-            if let content = try part.content() { try await send(content, toGroup: id, replyingTo: reply) }
-        case .stadium(let id):
-            if case .text(let text) = part { return try await post(text, toStadium: id) }
-            if let content = try part.content() { try await post(content, toStadium: id) }
+        case .contact(let id): try send(contents, to: id, replyingTo: reply, clearingDraft: clearingDraft)
+        case .group(let id): try send(contents, toGroup: id, replyingTo: reply, clearingDraft: clearingDraft)
+        case .stadium(let id): try post(contents, toStadium: id, clearingDraft: clearingDraft)
         }
     }
 

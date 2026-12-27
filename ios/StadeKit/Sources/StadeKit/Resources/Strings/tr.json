@@ -619,6 +619,7 @@
 "securitySettingsTitle":"Güvenlik ayarları",
 "selectContactHint":"Yeni bir sohbete başlamak için sol panelden bir kişi seç.",
 "selectMediaTitle":"Medya Seç",
+"selectMessage":"Mesajı seç",
 "selectMembersHint":"Gruba eklenecek üyeleri seç:",
 "selectedCount":"{0} seçili",
 "selfInviteError":"Bu senin kendi davetin",

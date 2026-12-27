@@ -623,6 +623,7 @@
 "securitySettingsTitle":"تنظیمات امنیتی",
 "selectContactHint":"برای شروع گفت‌وگوی تازه، مخاطبی را از پنل کناری انتخاب کنید.",
 "selectMediaTitle":"انتخاب رسانه",
+"selectMessage":"انتخاب پیام",
 "selectMembersHint":"اعضایی را که می‌خواهید به گروه اضافه شوند انتخاب کنید:",
 "selectedCount":"{0} مورد انتخاب شد",
 "selfInviteError":"این دعوت خودتان است",
