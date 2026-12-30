@@ -27,16 +27,18 @@ struct ContactsScreen: View {
                 HomeSelectionBar(chats: picked) { choose([]) }.transition(.move(edge: .top).combined(with: .opacity))
             }
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    if !isArchive { TorCard() }
-                    VersionBanner()
-                    if isArchive {
-                        ArchiveNotice()
-                        if chats.isEmpty { note(.noArchivedChats).multilineTextAlignment(.center).padding(32) }
-                    } else if query.allSatisfy(\.isWhitespace) {
-                        StadeyRow()
+                VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
+                        if !isArchive { TorCard() }
+                        VersionBanner()
+                        if isArchive {
+                            ArchiveNotice()
+                            if chats.isEmpty { note(.noArchivedChats).multilineTextAlignment(.center).padding(32) }
+                        } else if query.allSatisfy(\.isWhitespace) {
+                            StadeyRow()
+                        }
+                        ForEach(chats) { row($0, chooses: !picked.isEmpty) }
                     }
-                    ForEach(chats) { row($0, chooses: !picked.isEmpty) }
                     MessageMatches(query: query, hasChats: !chats.isEmpty)
                 }
                 .homeBarClearance(!isArchive)

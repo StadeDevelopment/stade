@@ -111,20 +111,22 @@ private struct ContactPanel: View {
             if !isEmpty { searchField }
             TorCard().padding(.horizontal, -8)
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    VersionBanner()
-                    if !showsArchive, !isSearching { PanelStadeyRow() }
-                    if showsArchive, !isSearching {
-                        ArchiveNotice()
-                        if chats.isEmpty {
-                            Text(strings(.noArchivedChats))
-                                .typography(.bodyMedium)
-                                .foregroundStyle(palette.onSurfaceVariant.color)
-                                .multilineTextAlignment(.center)
-                                .padding(24)
+                VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
+                        VersionBanner()
+                        if !showsArchive, !isSearching { PanelStadeyRow() }
+                        if showsArchive, !isSearching {
+                            ArchiveNotice()
+                            if chats.isEmpty {
+                                Text(strings(.noArchivedChats))
+                                    .typography(.bodyMedium)
+                                    .foregroundStyle(palette.onSurfaceVariant.color)
+                                    .multilineTextAlignment(.center)
+                                    .padding(24)
+                            }
                         }
+                        ForEach(chats) { row($0) }
                     }
-                    ForEach(chats) { row($0) }
                     MessageMatches(query: query, hasChats: !chats.isEmpty, isPanel: true)
                 }
                 .padding(.bottom, 78)

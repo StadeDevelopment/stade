@@ -37,6 +37,32 @@ struct HomeListTests {
         try await picture.record("home-" + name)
     }
 
+    @Test func aSearchThatMatchesNoChatStillShowsItsMessages() async throws {
+        let (model, contacts, group, stadium) = try await filled()
+        _ = await model.send("Yarın sabah erkenden çıkıyoruz", to: try #require(contacts["Mira"]))
+        await model.perform { try await $0.send("Bu sabah kim geliyor?", toGroup: group) }
+        await model.perform { try await $0.post("Yeni sayı bu sabah çıktı", toStadium: stadium) }
+        let shown = try Snapshotter(TwoPanelLayout().typography(.bodyMedium).appLocale(.turkish).environment(model))
+        defer { shown.close() }
+        try await Task.sleep(for: .milliseconds(500))
+        func views(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(views) }
+        let field = try #require(views(shown.window).compactMap { $0 as? UITextField }.first)
+        let list = try #require(views(shown.window).compactMap { $0 as? UIScrollView }.first { $0.frame.width == 320 })
+        field.text = "sabah"
+        field.sendActions(for: .editingChanged)
+        try await Task.sleep(for: .seconds(2))
+        try await shown.record("search-messages-only")
+        #expect(model.listed(archived: false, matching: "sabah").isEmpty)
+        #expect(Set(await model.searchMessages("sabah").map(\.scope)) == [.direct, .group, .stadium])
+        #expect(list.contentSize.height > 200)
+        field.text = "yok böyle bir şey"
+        field.sendActions(for: .editingChanged)
+        try await Task.sleep(for: .seconds(2))
+        try await shown.record("search-nothing")
+        #expect(list.contentSize.height > 120 && list.contentSize.height < 200)
+        await model.wipe()
+    }
+
     @Test func pinsMutesAndTheArchiveOrderTheList() async throws {
         let (model, contacts, group, stadium) = try await filled()
         let mira = try #require(contacts["Mira"]), arda = try #require(contacts["Arda"])
