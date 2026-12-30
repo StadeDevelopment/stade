@@ -41,6 +41,7 @@ struct StarredMessagesList: View {
             }
         }
         .background(palette.background.color, ignoresSafeAreaEdges: .all)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("starredMessages")
     }
 

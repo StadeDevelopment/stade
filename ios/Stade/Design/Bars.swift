@@ -108,6 +108,7 @@ struct IdentityHeader: View {
                         }
                     }
                     .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 }
                 .padding(.trailing, 8)
                 .contentShape(Capsule())
