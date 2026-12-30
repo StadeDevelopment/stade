@@ -46,6 +46,8 @@ extension AppModel {
         }
     }
 
+    var panelRoute: Route? { path.last ?? (tab == .radar ? .radar : nil) }
+
     func openCard(_ creation: HomeCreation?) { if isUnlocked { card = creation } }
 
     func showPendingInvitation() {

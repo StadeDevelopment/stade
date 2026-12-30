@@ -39,7 +39,7 @@ final class TwoPanelTests: XCTestCase {
             app.buttons[confirmation].tap()
             XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 10))
             XCTAssertFalse(app.buttons["closeModal"].exists)
-            XCTAssertFalse(app.buttons["back"].exists)
+            XCTAssertTrue(app.buttons["back"].exists)
             driver.type("Sentetik duyuru", into: driver.element("composer"))
             app.buttons["send"].tap()
             XCTAssertTrue(driver.message("Sentetik duyuru").waitForExistence(timeout: 5))
@@ -83,6 +83,26 @@ final class TwoPanelTests: XCTestCase {
             XCTAssertTrue(app.buttons["contactInfo"].waitForExistence(timeout: 5))
             XCTAssertTrue(driver.message("Olur").exists)
         }
+    }
+
+    func testAnInvitationReplacesRadarAndAnOpenCard() throws {
+        driver.startFresh("tr")
+        driver.createIdentity("Deniz")
+        app.buttons["create"].tap()
+        XCTAssertTrue(app.buttons["openRadar"].waitForExistence(timeout: 5))
+        app.buttons["openRadar"].tap()
+        XCTAssertTrue(app.buttons["radarStart"].waitForExistence(timeout: 5))
+        app.buttons["radarStart"].tap()
+        XCTAssertTrue(app.buttons["radarSettings"].waitForExistence(timeout: 5))
+        capture("ipad-radar")
+        try driver.openInvitation(from: "Arda")
+        XCTAssertFalse(app.buttons["radarSettings"].exists)
+        app.buttons["create"].tap()
+        XCTAssertTrue(app.buttons["createGroup"].waitForExistence(timeout: 5))
+        app.buttons["createGroup"].tap()
+        XCTAssertTrue(app.buttons["closeModal"].waitForExistence(timeout: 5))
+        try driver.openInvitation(from: "Mira")
+        XCTAssertFalse(app.buttons["closeModal"].exists)
     }
 
     private func room(_ name: String) -> XCUIElement {
