@@ -12,6 +12,16 @@ struct BackupFiles: Sendable {
         return folder.appendingPathComponent(name).appendingPathExtension(BackupFile.fileExtension)
     }
 
+    func newInvitation(_ code: String) throws -> URL {
+        clear()
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete]
+        )
+        let file = folder.appendingPathComponent("invite").appendingPathExtension(InvitationFile.fileExtension)
+        try Data(code.utf8).write(to: file, options: [.atomic, .completeFileProtection])
+        return file
+    }
+
     func copy(_ source: URL) throws -> URL {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }

@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "StadeKit", targets: ["StadeKit"])
     ],
     dependencies: [
-        .package(path: "../../../apple-shared")
+        .package(name: "apple-shared", path: "../../../apple-shared-tor")
     ],
     targets: [
         .target(
@@ -18,11 +18,11 @@ let package = Package(
                 .product(name: "StadeCrypto", package: "apple-shared"),
                 .product(name: "StadeStorage", package: "apple-shared"),
                 .product(name: "StadeSecurity", package: "apple-shared"),
-                .product(name: "StadeUI", package: "apple-shared")
+                .product(name: "StadeUI", package: "apple-shared"),
+                .product(name: "StadeTor", package: "apple-shared")
             ],
             resources: [
-                .process("Resources/en.lproj"),
-                .process("Resources/tr.lproj"),
+                .copy("Resources/Strings"),
                 .copy("Resources/Licenses")
             ]
         ),

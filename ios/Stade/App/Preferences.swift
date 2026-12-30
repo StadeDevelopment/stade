@@ -1,5 +1,5 @@
 import Foundation
-import StadeUI
+import StadeKit
 import UIKit
 
 enum AppTheme: String, CaseIterable {
@@ -22,8 +22,8 @@ struct Preferences {
 
     let defaults: UserDefaults
 
-    var language: StadeLanguage {
-        get { defaults.string(forKey: Self.languageKey).flatMap(StadeLanguage.init) ?? .preferred() }
+    var language: AppLocale {
+        get { defaults.string(forKey: Self.languageKey).flatMap(AppLocale.init) ?? .preferred() }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.languageKey) }
     }
 

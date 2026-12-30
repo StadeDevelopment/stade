@@ -4,8 +4,11 @@ import StadeCrypto
 final class SessionStorage {
     let records: RecordStore
     let owner: LocalIdentity
+    let openRoom = OpenRoom()
 
     static let identityID = "owner"
+    static let onionID = "onion"
+    static let onionSeedLength = 32
     private static let settingsID = "settings"
     private static let processedRetention: Int64 = 30 * 24 * 60 * 60 * 1000
 
@@ -38,6 +41,7 @@ final class SessionStorage {
     }
 
     func erase() {
+        openRoom.close()
         owner.erase()
         records.erase()
     }
@@ -71,12 +75,13 @@ final class SessionStorage {
     }
 
     func save(_ message: ChatMessage) throws {
-        try put(.message, id: Self.join(message.contactID, message.id), parent: message.contactID, message)
+        try save(message, id: Self.join(message.contactID, message.id), parent: message.contactID)
     }
 
     func removeMessage(_ id: String, with contactID: String) throws {
         try records.delete(.message, id: Self.join(contactID, id))
         try records.delete(.outgoing, id: Self.join(contactID, id))
+        try removeMarks(of: id, in: contactID)
     }
 
     func vanishSessions(with contactID: String) throws -> [VanishSession] {
@@ -88,8 +93,8 @@ final class SessionStorage {
     }
 
     func endVanishSession(_ session: VanishSession) throws {
-        let messages = try messages(with: session.contactID)
-        let ended = messages.filter { $0.vanishing?.sessionID == session.id }
+        let messages = try briefs(of: ChatMessage.self, in: session.contactID)
+        let ended = messages.filter { $0.vanishID == session.id }
         for message in ended { try removeMessage(message.id, with: session.contactID) }
         try records.delete(.vanishing, id: Self.join(session.contactID, session.id))
         let received = messages.count { !$0.isOutgoing } - ended.count { !$0.isOutgoing }
@@ -108,6 +113,11 @@ final class SessionStorage {
     private func vanishSessions() throws -> [VanishSession] { try values(.vanishing) }
 
     func outgoing(to contactID: String) throws -> [OutgoingRecord] { try values(.outgoing, parent: contactID) }
+
+    func nextOutgoing(to contactID: String, after sequence: Int64) throws -> (sequence: Int64, record: OutgoingRecord)? {
+        try records.next(.outgoing, parent: contactID, after: sequence)
+            .map { ($0.sequence, try JSONDecoder().decode(OutgoingRecord.self, from: $0.contents)) }
+    }
 
     func save(_ outgoing: OutgoingRecord, to contactID: String) throws {
         try put(.outgoing, id: Self.join(contactID, outgoing.messageID), parent: contactID, outgoing)
@@ -140,6 +150,7 @@ final class SessionStorage {
 
     func pruneProcessed(now: Int64) throws {
         try records.transaction {
+            try pruneAppliedFrames(before: now - Self.processedRetention)
             for contact in try contacts() {
                 let known: [ProcessedRecord] = try values(.processed, parent: contact.id)
                 for record in known where record.time < now - Self.processedRetention {
@@ -149,27 +160,30 @@ final class SessionStorage {
         }
     }
 
-    func removeContact(_ id: String) throws {
+    func removeContact(_ id: String, forgetting: Bool = false) throws {
         try records.transaction {
-            for kind in [RecordKind.message, .outgoing, .processed] { try records.deleteAll(kind, parent: id) }
+            if forgetting { try setForgotten(id, true) }
+            for kind in [RecordKind.message, .outgoing, .processed, .parcel] { try records.deleteAll(kind, parent: id) }
             for session in try vanishSessions(with: id) { try records.delete(.vanishing, id: Self.join(id, session.id)) }
             try records.delete(.session, id: id)
             try records.delete(.contact, id: id)
+            try setNote(NoteKey.farewell(id), nil)
+            try clearChatData(of: id)
         }
     }
 
-    private static func join(_ contactID: String, _ messageID: String) -> String { contactID + "|" + messageID }
+    static func join(_ contactID: String, _ messageID: String) -> String { contactID + "|" + messageID }
 
-    private func value<Value: Decodable>(_ kind: RecordKind, id: String) throws -> Value? {
+    func value<Value: Decodable>(_ kind: RecordKind, id: String) throws -> Value? {
         try records.get(kind, id: id).map { try JSONDecoder().decode(Value.self, from: $0) }
     }
 
-    private func values<Value: Decodable>(_ kind: RecordKind, parent: String = "", newest limit: Int? = nil) throws -> [Value] {
+    func values<Value: Decodable>(_ kind: RecordKind, parent: String = "", newest limit: Int? = nil) throws -> [Value] {
         let decoder = JSONDecoder()
         return try records.list(kind, parent: parent, newest: limit).map { try decoder.decode(Value.self, from: $0) }
     }
 
-    private func put(_ kind: RecordKind, id: String, parent: String = "", _ value: some Encodable) throws {
+    func put(_ kind: RecordKind, id: String, parent: String = "", _ value: some Encodable) throws {
         try records.put(kind, id: id, parent: parent, JSONEncoder().encode(value))
     }
 }

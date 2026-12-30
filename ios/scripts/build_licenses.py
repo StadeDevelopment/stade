@@ -7,11 +7,15 @@ import sys
 from pathlib import Path
 
 ios = Path(__file__).resolve().parent.parent
-sdk = ios.parent.parent / "apple-shared" / "Vendor" / "StadeCoreSDK"
+shared = ios.parent.parent / "apple-shared-tor"
+sdk = shared / "Vendor" / "StadeCoreSDK"
 android = ios.parent / "composeApp/src/androidMain/composeResources/files/licenses"
 registry = sorted((Path.home() / ".cargo/registry/src").glob("*/"))
 target = ios / "StadeKit/Sources/StadeKit/Resources/Licenses"
 library = "lib/*/libstade_core_ffi.so"
+artwork = {
+    f"androidx.compose.material:material-icons-{part}:1.7.5": f"Material Icons ({part})" for part in ("core", "extended")
+}
 local = {"stade-core", "stade-core-ffi", "stade-keychain-add"}
 
 tree = (sdk / "CARGO_DEPENDENCIES.txt").read_text()
@@ -27,13 +31,17 @@ for entry in known:
     is_crate = re.fullmatch(r"\S+@\S+", entry["coordinate"])
     if is_crate and entry["coordinate"] not in crates:
         continue
-    if library not in entry["distributed_in"] and entry["name"] != "Stade":
+    drawn = artwork.get(entry["coordinate"])
+    if library not in entry["distributed_in"] and entry["name"] != "Stade" and not drawn:
         continue
     kept = {key: entry[key] for key in ("name", "coordinate", "license", "texts", "attribution", "source") if key in entry}
     for digest in kept["texts"]:
         texts[digest] = (android / "texts" / f"{digest}.txt").read_bytes()
     if entry["name"] == "Stade":
         kept["coordinate"] = "stade-ios"
+    if drawn:
+        kept["name"] = drawn
+        kept["source"] = "https://github.com/google/material-design-icons"
     entries.append(kept)
 
 for coordinate in sorted(crates - {entry["coordinate"] for entry in entries}):
@@ -55,6 +63,21 @@ for coordinate in sorted(crates - {entry["coordinate"] for entry in entries}):
         "license": expression,
         "texts": digests,
         "source": f"https://crates.io/crates/{name}/{version}",
+    })
+
+linked = {"tor": ("Tor", "BSD-3-Clause"), "openssl": ("OpenSSL", "Apache-2.0"), "libevent": ("libevent", "BSD-3-Clause")}
+for line in (shared / "Tor" / "SOURCES").read_text().splitlines():
+    name, version, source = line.split("|")[:3]
+    title, expression = linked[name]
+    contents = (shared / "Vendor" / "CTor" / "licenses" / f"{name}.txt").read_bytes()
+    digest = hashlib.sha256(contents).hexdigest()
+    texts[digest] = contents
+    entries.append({
+        "name": title,
+        "coordinate": f"{name}@{version}",
+        "license": expression,
+        "texts": [digest],
+        "source": source,
     })
 
 entries.sort(key=lambda entry: (entry["name"] not in ("Stade", "Stade Core"), entry["name"].lower(), entry["coordinate"]))

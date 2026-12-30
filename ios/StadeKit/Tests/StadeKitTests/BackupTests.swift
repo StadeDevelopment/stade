@@ -72,6 +72,20 @@ struct BackupTests {
         }
     }
 
+    @Test func aCheckReadsTheWholeFile() async throws {
+        let device = try await TestDevice("Ayşe"), backup = file()
+        defer { device.remove(); try? FileManager.default.removeItem(at: backup) }
+        _ = try await device.session.onionAddress()
+        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, pin: SyntheticPin.current) == .success)
+        let contents = try BackupFile.verify(backup, passphrase: Self.passphrase)
+        #expect(contents.bytes > 0 && contents.hasOnionAddress)
+        #expect(throws: BackupFailure.wrongPassphrase) { try BackupFile.verify(backup, passphrase: UUID().uuidString) }
+        let bytes = try Data(contentsOf: backup)
+        try bytes.dropLast().write(to: backup)
+        #expect(throws: BackupFailure.self) { try BackupFile.verify(backup, passphrase: Self.passphrase) }
+        #expect([500, 2048, 5 << 20, 3 << 30].map { BackupContents(bytes: $0, hasOnionAddress: true).size } == ["500 B", "2 KB", "5 MB", "3 GB"])
+    }
+
     @Test func sessionKeysAndVanishingMessagesStayBehind() async throws {
         let (left, right, peer, _) = try await pair()
         let fresh = try await TestDevice()
@@ -109,6 +123,25 @@ struct BackupTests {
         await left.session.lock()
         await #expect(throws: VaultFailure.locked) {
             try await left.session.exportBackup(to: backup, passphrase: Self.passphrase, pin: SyntheticPin.current)
+        }
+    }
+
+    @Test func theDataKeyOfThisVaultExportsTheSameBackup() async throws {
+        let device = try await TestDevice("Ada")
+        let backup = file()
+        defer { device.remove(); try? FileManager.default.removeItem(at: backup) }
+        let key = try #require(try await device.session.confirm(pin: SyntheticPin.current).dataKey)
+        let foreign = SecretBytes(copying: Data(repeating: 9, count: 32))
+        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, dataKey: foreign) == false)
+        #expect(!FileManager.default.fileExists(atPath: backup.path))
+        await #expect(throws: BackupFailure.weakPassphrase) {
+            try await device.session.exportBackup(to: backup, passphrase: "1234567", dataKey: key)
+        }
+        #expect(try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, dataKey: key))
+        #expect(try BackupFile.verify(backup, passphrase: Self.passphrase).hasOnionAddress == false)
+        await device.session.lock()
+        await #expect(throws: VaultFailure.locked) {
+            try await device.session.exportBackup(to: backup, passphrase: Self.passphrase, dataKey: key)
         }
     }
 

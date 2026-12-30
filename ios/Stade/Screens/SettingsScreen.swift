@@ -1,322 +1,176 @@
 import StadeKit
-import StadeSecurity
 import StadeUI
 import SwiftUI
 
 struct SettingsScreen: View {
-    private enum Dialog: String, Identifiable {
-        case changePin
-        case biometrics
-        case duress
-        case backup
-        var id: String { rawValue }
-    }
-
     @Environment(AppModel.self) private var model
-    @State private var dialog: Dialog?
-    @State private var confirmsWipe = false
-    @State private var managesDuress = false
+    @Environment(\.stadePalette) private var palette
+    @State private var exports = false
+    @State private var confirmsLogout = false
+    @State private var checksBackup = false
+    @State private var activatesStadey = false
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack {
-            Screen {
-                StadeSectionLabel(model.strings(.settingsSecurity))
-                choice(.settingsAutoLock, "timer", .top, selection: Binding {
-                    model.snapshot.settings.autoLockSeconds
-                } set: { seconds in
-                    Task { await model.perform { try await $0.update { $0.autoLockSeconds = seconds } } }
-                }, SessionSettings.autoLockOptions, label: autoLockLabel)
-                biometricRow
-                RowButton(
-                    title: model.strings(.changePin), subtitle: model.strings(.changePinBody),
-                    systemImage: "key.fill", position: .middle, identifier: "changePin"
-                ) { dialog = .changePin } trailing: { Chevron() }
-                RowButton(
-                    title: model.strings(.backupTitle), subtitle: model.strings(.backupSubtitle),
-                    systemImage: "externaldrive.fill", position: .middle, identifier: "backup"
-                ) { dialog = .backup } trailing: { Chevron() }
-                RowButton(
-                    title: model.strings(.duressPinTitle),
-                    subtitle: model.strings(model.snapshot.hasDuressPin ? .duressPinSet : .duressPinNotSet),
-                    systemImage: "exclamationmark.shield.fill", position: .bottom, identifier: "duressPin"
-                ) { if model.snapshot.hasDuressPin { managesDuress = true } else { dialog = .duress } } trailing: { Chevron() }
-                Text(model.strings(.duressPinInfo)).font(StadeFont.bodySmall).quiet().padding(12)
-                Text(model.strings(.settingsAutoLockHint)).font(StadeFont.bodySmall).quiet().padding(12)
-
-                StadeSectionLabel(model.strings(.settingsConnection))
-                ToggleRow(
-                    title: model.strings(.localToggle), subtitle: localState, systemImage: "wifi",
-                    isOn: Binding { model.snapshot.settings.allowsLocalConnections } set: { allowed in
-                        Task { await model.allowLocalConnections(allowed) }
-                    },
-                    identifier: "localConnection"
-                )
-                Text(model.strings(.localHint)).font(StadeFont.bodySmall).quiet().padding(12)
-
-                StadeSectionLabel(model.strings(.settingsAppearance))
-                choice(.settingsTheme, "circle.lefthalf.filled", .top, selection: $model.theme, AppTheme.allCases) {
-                    switch $0 {
-                    case .system: model.strings(.themeSystem)
-                    case .light: model.strings(.themeLight)
-                    case .dark: model.strings(.themeDark)
-                    }
+        VStack(spacing: 0) {
+            TopBar(model.strings(.settingsTitle), tone: palette.primaryContainer) { model.back() }
+            ScrollView {
+                VStack(spacing: 0) {
+                    if let identity = model.snapshot.identity { ProfileHeader(identity: identity) }
+                    VStack(alignment: .leading, spacing: 0) { sections }.padding(.horizontal, 16)
                 }
-                choice(.settingsLanguage, "globe", .bottom, selection: $model.language, StadeLanguage.allCases) { $0.displayName }
-
-                StadeSectionLabel(model.strings(.settingsAbout))
-                ConnectionNotice().padding(.bottom, 8)
-                StadeRow(
-                    title: model.strings(.aboutPrivacy), subtitle: model.strings(.aboutPrivacyBody),
-                    systemImage: "hand.raised.fill", position: .top
-                )
-                StadeRow(
-                    title: model.strings(.aboutStorage), subtitle: model.strings(.aboutStorageBody),
-                    systemImage: "iphone", position: .middle
-                )
-                NavigationLink { LicensesScreen() } label: {
-                    StadeRow(title: model.strings(.openSourceLicenses), systemImage: "doc.text.fill", position: .middle) { Chevron() }
-                }
-                .buttonStyle(StadePressStyle())
-                .accessibilityIdentifier("licenses")
-                RowButton(
-                    title: model.strings(.settingsWipe), subtitle: model.strings(.settingsWipeBody),
-                    systemImage: "trash.fill", position: .bottom, destructive: true, identifier: "wipe"
-                ) { confirmsWipe = true } trailing: { EmptyView() }
-
-                VStack(spacing: 6) {
-                    VectorMark.stade.fill(.secondary).frame(width: 24, height: 24).accessibilityHidden(true)
-                    Text("Stade \(version)")
-                    Text(model.strings(.byStade))
-                }
-                .font(StadeFont.bodySmall)
-                .quiet()
-                .frame(maxWidth: .infinity)
-                .padding(.top, 28)
-            }
-            .navigationTitle(model.strings(.tabSettings))
-            .alert(model.strings(.duressPinTitle), isPresented: $managesDuress) {
-                Button(model.strings(.duressPinReplace)) { dialog = .duress }
-                Button(model.strings(.duressPinRemove), role: .destructive) { Task { await model.clearDuressPin() } }
-                Button(model.strings(.cancel), role: .cancel) {}
-            } message: {
-                Text(model.strings(.duressPinSet))
-            }
-            .alert(model.strings(.settingsWipe), isPresented: $confirmsWipe) {
-                Button(model.strings(.settingsWipe), role: .destructive) { Task { await model.wipe() } }
-                Button(model.strings(.cancel), role: .cancel) {}
-            } message: {
-                Text(model.strings(.settingsWipeBody))
+                .padding(.bottom, 32)
             }
         }
-        .sheet(item: $dialog) { dialog in
-            switch dialog {
-            case .changePin: NewPinSheet(purpose: .unlock)
-            case .duress: NewPinSheet(purpose: .duress)
-            case .biometrics: BiometricSheet()
-            case .backup: BackupSheet()
-            }
-        }
+        .background(palette.background.color, ignoresSafeAreaEdges: .all)
+        .navigationTitle(model.strings(.settingsTitle))
+        .dialog(isPresented: $exports, dismissable: false) { BackupDialog { exports = false } }
+        .dialog(isPresented: $checksBackup, dismissable: false) { BackupCheckDialog { checksBackup = false } }
+        .stadeyVisibility($activatesStadey, purpose: .activate)
+        .confirmation(
+            model.strings(.logout), message: model.strings(.logoutBody), icon: .logout,
+            isPresented: $confirmsLogout, confirm: model.strings(.logoutConfirm), cancel: model.strings(.cancel)
+        ) { Task { await model.wipe() } }
     }
 
-    private var localState: String {
-        switch model.localNetwork {
-        case .off: model.strings(.localToggleOff)
-        case .starting: model.strings(.localToggleStarting)
-        case .failed: model.strings(.localToggleFailed)
-        case .ready(let addresses):
-            addresses.isEmpty
-                ? model.strings(.localToggleNoAddress)
-                : model.strings(.localToggleOn, addresses.map(\.shortText).joined(separator: ", "))
-        }
-    }
-
-    @ViewBuilder private var biometricRow: some View {
-        let availability = model.biometricAvailability
-        switch availability {
-        case .unavailable: EmptyView()
-        case .notEnrolled:
-            StadeRow(
-                title: availability.name, subtitle: model.strings(.biometricNotEnrolled, availability.name),
-                systemImage: availability.symbol, position: .middle
+    @ViewBuilder private var sections: some View {
+        SectionLabel(model.strings(.settingsAppearance))
+        let showsStadey = model.snapshot.settings.platform.stadeyVisible
+        VStack(spacing: 2) {
+            link(
+                .settingsTheme, model.strings(model.theme.title), .palette, .theme, "settingsTheme", tint: palette.tertiary.color,
+                position: showsStadey ? .single : .top
             )
-        case .ready:
-            ToggleRow(
-                title: availability.name, subtitle: model.strings(.biometricBody, availability.name),
-                systemImage: availability.symbol,
-                isOn: Binding { model.biometricsEnabled } set: { enabled in
-                    if enabled { dialog = .biometrics } else { model.disableBiometrics() }
-                },
-                position: .middle, identifier: "biometrics"
-            )
+            if !showsStadey {
+                RowButton(
+                    title: model.strings(.activateStadeyTitle), subtitle: model.strings(.activateStadeySubtitle), icon: .smartToy,
+                    tint: palette.primary.color, position: .bottom, identifier: "activateStadey"
+                ) { activatesStadey = true } trailing: { EmptyView() }
+            }
         }
+        SectionLabel(model.strings(.languageSection))
+        link(.settingsLanguage, model.language.displayName, .translate, .language, "settingsLanguage")
+        NotificationSettingsSection(
+            isEnabled: model.setting(\.notificationsEnabled), hidesContent: model.setting(\.notificationsHideContent)
+        )
+        SectionLabel(model.strings(.networkSection))
+        link(.transportsTitle, model.strings(.transportsSubtitle), .settingsEthernet, .transports, "transportsTitle")
+        SectionLabel(model.strings(.settingsSecurity))
+        link(.securityTitle, model.strings(.securitySubtitle), .lock, .security, "securityTitle")
+        SectionLabel(model.strings(.settingsAbout))
+        link(.settingsAbout, model.strings(.aboutSubtitle), .info, .about, "settingsAbout")
+        SectionLabel(model.strings(.starredMessagesTitle))
+        link(.starredMessagesTitle, model.strings(.starredMessagesSubtitle), .star, .starred, "starredMessagesTitle")
+        SectionLabel(model.strings(.archiveSettingsTitle))
+        link(.archiveSettingsTitle, model.strings(.keepChatsArchivedTitle), .archive, .archiveSettings, "archiveSettingsTitle")
+        SectionLabel(model.strings(.backupSection))
+        VStack(spacing: 2) {
+            RowButton(
+                title: model.strings(.backupTitle), subtitle: model.strings(.backupSubtitle),
+                icon: .save, tint: palette.primary.color, position: .top, identifier: "backup"
+            ) { exports = true } trailing: { EmptyView() }
+            RowButton(
+                title: model.strings(.backupVerifyTitle), subtitle: model.strings(.backupVerifySubtitle),
+                icon: .factCheck, tint: palette.primary.color, position: .bottom, identifier: "checkBackup"
+            ) { checksBackup = true } trailing: { EmptyView() }
+        }
+        SectionLabel(model.strings(.accountSection))
+        RowButton(
+            title: model.strings(.logout), subtitle: model.strings(.logoutSubtitle),
+            icon: .logout, destructive: true, identifier: "wipe"
+        ) { confirmsLogout = true } trailing: { EmptyView() }
     }
 
-    private func choice<Value: Hashable>(
-        _ title: TextKey, _ symbol: String, _ position: GroupPosition, selection: Binding<Value>,
-        _ values: [Value], label: @escaping (Value) -> String
+    private func link(
+        _ title: TextKey, _ subtitle: String, _ icon: StadeIcon, _ route: Route, _ identifier: String, tint: Color? = nil,
+        position: GroupPosition = .single
     ) -> some View {
-        Menu {
-            Picker(model.strings(title), selection: selection) {
-                ForEach(values, id: \.self) { Text(label($0)).tag($0) }
-            }
-        } label: {
-            StadeRow(title: model.strings(title), subtitle: label(selection.wrappedValue), systemImage: symbol, position: position) {
-                Image(systemName: "chevron.up.chevron.down").font(.footnote).quiet().accessibilityHidden(true)
-            }
-        }
-        .buttonStyle(StadePressStyle())
-        .accessibilityIdentifier(title.rawValue)
-    }
-
-    private func autoLockLabel(_ seconds: Int) -> String {
-        switch seconds {
-        case ..<0: model.strings(.autoLockNever)
-        case 0: model.strings(.autoLockImmediate)
-        case ..<60: model.strings(.autoLockSeconds, seconds)
-        case ..<3600: model.strings.plural(.autoLockMinutes, seconds / 60)
-        default: model.strings.plural(.autoLockHours, seconds / 3600)
-        }
-    }
-
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        RowButton(
+            title: model.strings(title), subtitle: subtitle, icon: icon,
+            tint: tint ?? palette.primary.color, position: position, identifier: identifier
+        ) { model.open(route) } trailing: { Chevron() }
     }
 }
 
-struct PinSheet<Content: View>: View {
+private struct ProfileHeader: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let title: String
-    let message: String
-    let error: TextKey?
-    @ViewBuilder let content: Content
+    @Environment(\.stadePalette) private var palette
+    @Environment(\.showsMyProfile) private var showsMyProfile
+    @State private var copied = false
+    let identity: IdentitySummary
 
     var body: some View {
-        NavigationStack {
-            Screen {
-                VStack(spacing: 12) {
-                    Text(message).quiet().multilineTextAlignment(.center)
-                    if let error { ErrorText(text: model.strings(error)) }
-                    content
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 12)
-            }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(model.strings(.cancel)) { dismiss() }.accessibilityIdentifier("cancel")
-                }
-            }
-        }
-    }
-}
-
-private struct NewPinSheet: View {
-    enum Purpose {
-        case unlock
-        case duress
-    }
-
-    private enum Step {
-        case current
-        case new(current: String)
-        case confirmation(current: String, new: String)
-    }
-
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var step = Step.current
-    @State private var pin = ""
-    @State private var error: TextKey?
-    @State private var working = false
-    let purpose: Purpose
-
-    var body: some View {
-        switch step {
-        case .current:
-            PinSheet(title: model.strings(.currentPinTitle), message: model.strings(.currentPinSubtitle), error: error) {
-                PinPad(pin: $pin, isInvalid: error != nil, submitTitle: .next) { advance(to: .new(current: $0)) }
-            }
-        case .new(let current):
-            PinSheet(
-                title: model.strings(purpose == .duress ? .duressPinTitle : .newPinTitle),
-                message: model.strings(
-                    purpose == .duress ? .duressPinNewSubtitle : .newPinSubtitle, PinPolicy.minimumLength, PinPolicy.maximumLength
-                ),
-                error: error
-            ) {
-                PinPad(pin: $pin, isInvalid: error != nil, submitTitle: .next) { advance(to: .confirmation(current: current, new: $0)) }
-            }
-        case .confirmation(let current, let new):
-            PinSheet(title: model.strings(purpose == .duress ? .duressPinConfirmTitle : .confirmPinTitle), message: model.strings(.confirmPinSubtitle), error: error) {
-                PinPad(pin: $pin, isDisabled: working, submitTitle: .save) { repeated in
-                    guard repeated == new else {
-                        advance(to: .new(current: current))
-                        error = .pinMismatch
-                        return
+        let tone = palette.onPrimaryContainer.color
+        VStack(spacing: 0) {
+            Button { showsMyProfile?.wrappedValue = true } label: {
+                Avatar(name: identity.nickname, key: identity.signingKey, size: 84, picture: model.profile.avatar)
+                    .overlay(alignment: .bottomTrailing) {
+                        if showsMyProfile != nil {
+                            Icon(.edit, size: 16)
+                                .foregroundStyle(palette.onPrimary.color)
+                                .frame(width: 28, height: 28)
+                                .background(palette.primary.color, in: Circle())
+                        }
                     }
-                    save(current: current, new: new)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(StadePressStyle())
+            .disabled(showsMyProfile == nil)
+            .accessibilityLabel(model.strings(.profileOpenAction))
+            .accessibilityIdentifier("settingsProfile")
+            .padding(.bottom, 14)
+            Text(identity.nickname).typography(.headlineSmall).multilineTextAlignment(.center)
+            Group {
+                if let status = ProfileStatus(rawValue: model.profile.status), status != .none { ProfileStatusPill(status: status) } else {
+                    Text(model.strings(.localIdentity)).typography(.bodySmall).foregroundStyle(tone.opacity(0.65))
                 }
             }
-            .interactiveDismissDisabled(working)
+            .padding(.top, 6)
+            if !model.profile.bio.allSatisfy(\.isWhitespace) {
+                Text(model.profile.bio).typography(.bodyMedium).foregroundStyle(tone.opacity(0.85)).multilineTextAlignment(.center).padding(.top, 8)
+            }
+            Button(action: copy) {
+                HStack(spacing: 10) {
+                    Icon(copied ? .check : .fingerprint, size: 18).opacity(copied ? 1 : 0.7)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.strings(copied ? .fingerprintCopied : .fingerprint)).typography(.labelSmall).opacity(0.65)
+                        Text(identity.fingerprint).typography(.bodySmall, design: .monospaced).multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Icon(.contentCopy, size: 16).opacity(0.5)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(palette.primary.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(StadePressStyle())
+            .padding(.top, 16)
+            .accessibilityIdentifier("copyFingerprint")
+        }
+        .foregroundStyle(tone)
+        .padding(.top, 20)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 28)
+        .frame(maxWidth: .infinity)
+        .background(palette.primaryContainer.color)
+        .task(id: copied) {
+            guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            withAnimation { copied = false }
         }
     }
 
-    private func advance(to next: Step) {
-        pin = ""
-        error = nil
-        step = next
-    }
-
-    private func save(current: String, new: String) {
-        working = true
-        Task {
-            let result = switch purpose {
-            case .unlock: await model.changePin(current: current, new: new)
-            case .duress: await model.setDuressPin(new, current: current)
-            }
-            working = false
-            switch result {
-            case .done: dismiss()
-            case .pinsMustDiffer:
-                advance(to: .new(current: current))
-                error = .pinsMustDiffer
-            case .wrongPin, .cancelled, .failed:
-                advance(to: .current)
-                error = result == .wrongPin ? .wrongPin : .operationFailed
-            }
-        }
+    private func copy() {
+        model.copy(identity.fingerprint)
+        withAnimation { copied = true }
     }
 }
 
-private struct BiometricSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var pin = ""
-    @State private var error: TextKey?
-    @State private var working = false
-
-    var body: some View {
-        let name = model.biometricAvailability.name
-        PinSheet(title: name, message: model.strings(.biometricNeedsPin, name), error: error) {
-            PinPad(pin: $pin, isInvalid: error != nil, isDisabled: working, submitTitle: .next, onSubmit: enable)
-        }
-    }
-
-    private func enable(_ entered: String) {
-        working = true
-        error = nil
-        Task {
-            switch await model.enableBiometrics(pin: entered) {
-            case .done: dismiss()
-            case .cancelled: break
-            case .wrongPin: error = .wrongPin
-            case .pinsMustDiffer, .failed: error = .operationFailed
-            }
-            working = false
+extension AppTheme {
+    var title: TextKey {
+        switch self {
+        case .system: .themeSystem
+        case .light: .themeLight
+        case .dark: .themeDark
         }
     }
 }

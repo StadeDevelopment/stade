@@ -42,4 +42,13 @@ enum Base32 {
         }
         return output
     }
+
+    static func decodeStrictly(_ text: String) -> Data? {
+        var units = [UInt8]()
+        for unit in text.uppercased().utf16 where unit != 0x3d && !KotlinText.isWhitespace(unit) {
+            guard let byte = UInt8(exactly: unit), alphabet.contains(byte) else { return nil }
+            units.append(byte)
+        }
+        return decodeIgnoringForeignCharacters(units)
+    }
 }
