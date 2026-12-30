@@ -582,7 +582,7 @@ final class AppModel {
                 return .connected
             }
             if Task.isCancelled { await connection.close() }
-            return .refused
+            return await outcomeWithoutLink(contactID)
         } catch let failure as TransportFailure {
             return switch failure {
             case .invalidAddress: .invalidAddress
@@ -593,12 +593,14 @@ final class AppModel {
             return .differentPerson
         } catch ProtocolFailure.versionMismatch {
             return .versionMismatch
-        } catch ProtocolFailure.sessionUnavailable {
-            await refresh()
-            return snapshot.chats.contains { $0.id == contactID && $0.isConnected } ? .connected : .refused
         } catch {
-            return .refused
+            return await outcomeWithoutLink(contactID)
         }
+    }
+
+    private func outcomeWithoutLink(_ contactID: String) async -> ConnectionOutcome {
+        await refresh()
+        return snapshot.chats.contains { $0.id == contactID && $0.isConnected } ? .connected : .refused
     }
 
     func send(
