@@ -40,7 +40,7 @@ final class StadeDriver {
         XCTAssertTrue(app.buttons["openSettings"].waitForExistence(timeout: 30))
     }
 
-    private func answerNotificationQuestion() {
+    func answerNotificationQuestion() {
         let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         if question.waitForExistence(timeout: 8) { question.buttons.element(boundBy: 1).tap() }
     }

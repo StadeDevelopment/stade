@@ -61,6 +61,10 @@ final class ChatJourneyTests: XCTestCase {
         XCTAssertTrue(match.waitForExistence(timeout: 5))
         match.tap()
         XCTAssertTrue(driver.message("Synthetic one").waitForExistence(timeout: 5))
+        driver.back()
+        XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["searchField"].value as? String, "synthetic")
+        tap("closeSearch")
         driver.openSettings("starredMessagesTitle")
         let starred = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Synthetic one'")).firstMatch
         XCTAssertTrue(starred.waitForExistence(timeout: 5))
