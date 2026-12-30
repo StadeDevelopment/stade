@@ -246,7 +246,7 @@ public actor StadeSession {
         for connection in closing.values.map(\.connection) + confirming.values.filter({ matches($0.remoteAddress) }) { await connection.close() }
     }
 
-    func isConnected(to contactID: String) -> Bool { links[contactID] != nil }
+    public func isConnected(to contactID: String) -> Bool { links[contactID] != nil }
 
     public func wipe() async -> Bool {
         let destroyed = vault.destroy()

@@ -138,6 +138,11 @@ final class AppModel {
     @ObservationIgnored private var commits = [UUID: Task<Void, Never>]()
     @ObservationIgnored let composers = NSHashTable<ConversationTools>.weakObjects()
     @ObservationIgnored private var listening: Task<Void, Never>?
+    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private let pause: LocalDialer.Pause
+    @ObservationIgnored private(set) lazy var localDialer = LocalDialer(pause: pause) { [weak self] in
+        await self?.dialLocally($0) ?? .nothingToDial
+    }
     @ObservationIgnored private var teardown: Task<Void, Never>?
     @ObservationIgnored private var linking: Task<Void, Never>?
     @ObservationIgnored private var onionChange: Task<Void, Never>?
@@ -151,8 +156,10 @@ final class AppModel {
         defaults: UserDefaults = .standard,
         notifier: MessageNotifier? = nil,
         clipboard: Clipboard = .shared,
-        clock: LockClock = .system
+        clock: LockClock = .system,
+        pause: @escaping LocalDialer.Pause = { try await Task.sleep(for: $0) }
     ) {
+        self.pause = pause
         self.defaults = defaults
         self.notifier = notifier
         self.clipboard = clipboard
@@ -510,6 +517,7 @@ final class AppModel {
         do {
             let acceptance = try await session.accept(code, alias: alias)
             await refresh()
+            if !acceptance.isNew { localDialer.restart(acceptance.contactID) }
             let name = snapshot.chats.first { $0.id == acceptance.contactID }?.nickname ?? ""
             return acceptance.isNew ? .added(name) : .updated(name)
         } catch let failure as AcceptFailure {
@@ -573,6 +581,7 @@ final class AppModel {
                 await refresh()
                 return .connected
             }
+            if Task.isCancelled { await connection.close() }
             return .refused
         } catch let failure as TransportFailure {
             return switch failure {
@@ -696,6 +705,9 @@ final class AppModel {
         shownRefresh = number
         self.snapshot = snapshot
         if let details { apply(details) }
+        localDialer.follow(
+            waiting: Set(snapshot.chats.filter { !$0.isConnected }.map(\.id)), connected: Set(snapshot.chats.filter(\.isConnected).map(\.id))
+        )
         appLock.timeout = snapshot.settings.timeout
         await notify()
     }
@@ -781,7 +793,7 @@ final class AppModel {
                 let addresses = await network.addresses()
                 guard !Task.isCancelled else { return }
                 self?.localNetwork = .ready(addresses.compactMap(LocalAddress.init))
-                self?.reachLocalContacts()
+                self?.followLocalNetwork()
                 for await connection in incoming {
                     let own = self?.ownAddresses ?? []
                     Task { try? await session.serve(connection, outbound: false, addresses: own) }
@@ -793,7 +805,21 @@ final class AppModel {
         }
     }
 
+    private func followLocalNetwork() {
+        following = Task { [weak self, network] in
+            var last = [String]()
+            for await hosts in await network.hosts() where hosts != last {
+                guard !Task.isCancelled else { return }
+                last = hosts
+                if hosts.isEmpty { self?.localDialer.stop() } else { self?.localDialer.start() }
+            }
+        }
+    }
+
     private func stopLocalNetwork() {
+        following?.cancel()
+        following = nil
+        localDialer.stop()
         guard let running = listening else { return }
         listening = nil
         localNetwork = .off
@@ -854,6 +880,7 @@ final class AppModel {
         creation = .contact
         tab = .chats
         dials.clear()
+        localDialer.follow(waiting: [], connected: [])
         showsFailure = false
         backups.clear()
         MediaFiles.clear()

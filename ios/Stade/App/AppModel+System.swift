@@ -142,19 +142,19 @@ extension AppModel {
     func retryConnection(_ contactID: String) async {
         dials.clear(contactID)
         await link?.retry(contactID)
-        guard let addresses = try? await session?.addresses(of: contactID) else { return }
-        dialLocally(addresses, contactID: contactID)
+        localDialer.restart(contactID)
     }
 
-    func reachLocalContacts() {
-        for chat in snapshot.chats where !chat.isConnected {
-            Task { if let addresses = try? await session?.addresses(of: chat.id) { dialLocally(addresses, contactID: chat.id) } }
+    func dialLocally(_ contactID: String) async -> LocalDialer.Outcome {
+        guard let session, case .ready = localNetwork, let known = try? await session.addresses(of: contactID) else { return .failed }
+        let addresses = known.filter { $0.hasPrefix("lan://") && !ownAddresses.contains($0) }
+        guard !addresses.isEmpty else { return .nothingToDial }
+        for address in addresses {
+            if await session.isConnected(to: contactID) { return .connected }
+            guard !Task.isCancelled else { return .failed }
+            if await connect(to: address, contactID: contactID) == .connected { return .connected }
         }
-    }
-
-    func dialLocally(_ addresses: [String], contactID: String) {
-        guard case .ready = localNetwork else { return }
-        for address in addresses where address.hasPrefix("lan://") { Task { _ = await connect(to: address, contactID: contactID) } }
+        return .failed
     }
 
     func verifyBackup(_ file: URL, passphrase: String) async -> Result<BackupContents, BackupFailure> {
@@ -174,7 +174,6 @@ extension AppModel {
         switch await accept(entered, alias: alias) {
         case .added(let name):
             guard let invitation, !invitation.addresses.isEmpty else { return .waiting(strings(.inviteAcceptedNoAddr)) }
-            dialLocally(invitation.addresses, contactID: invitation.stadeID)
             return .joining(InviteProgress(contactID: invitation.stadeID, name: name, addresses: invitation.addresses))
         case .updated(let name): return .known(isKnown ? strings(.alreadyAdded, invitation?.stadeID ?? "") : strings(.contactAdded, name))
         case .refused(let failure): return .refused(text(for: failure, entered))
