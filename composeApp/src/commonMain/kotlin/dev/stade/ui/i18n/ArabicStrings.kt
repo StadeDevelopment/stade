@@ -721,6 +721,9 @@ object ArabicStrings : AppStrings() {
     override val copyAddressAction = "نسخ العنوان"
     override val addressCopied = "نُسخ العنوان"
     override val noMoneroWalletFound = "لم يُعثر على تطبيق محفظة مونيرو. امسح رمز QR أو انسخ العنوان بدلًا من ذلك."
+    override val nanoPaymentLabel = "دفع بنانو"
+    override fun nanoAmountLabel(amount: String) = "مطلوب $amount XNO"
+    override val noNanoWalletFound = "لم يُعثر على تطبيق محفظة نانو. امسح رمز QR أو انسخ العنوان بدلًا من ذلك."
 
     override val typingIndicator = "يكتب…"
     override val voiceTooShort = "الرسالة الصوتية قصيرة جدًا"

@@ -721,6 +721,9 @@ object KoreanStrings : AppStrings() {
     override val copyAddressAction = "주소 복사"
     override val addressCopied = "주소를 복사했습니다"
     override val noMoneroWalletFound = "Monero 지갑 앱을 찾지 못했습니다. QR 코드를 스캔하거나 주소를 복사해 사용하세요."
+    override val nanoPaymentLabel = "Nano 결제"
+    override fun nanoAmountLabel(amount: String) = "$amount XNO 요청됨"
+    override val noNanoWalletFound = "Nano 지갑 앱을 찾지 못했습니다. QR 코드를 스캔하거나 주소를 복사해 사용하세요."
 
     override val typingIndicator = "입력 중…"
     override val voiceTooShort = "음성 메시지가 너무 짧습니다"

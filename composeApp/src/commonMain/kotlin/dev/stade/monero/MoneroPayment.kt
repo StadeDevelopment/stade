@@ -41,7 +41,7 @@ fun extractMoneroPayment(text: String): MoneroPaymentRequest? {
     return MoneroPaymentRequest(address = addrMatch.value)
 }
 
-private fun encodeUriComponent(s: String): String = buildString {
+internal fun encodeUriComponent(s: String): String = buildString {
     for (b in s.encodeToByteArray()) {
         val c = (b.toInt() and 0xff).toChar()
         if (c.isLetterOrDigit() || c in "-_.~") append(c)
@@ -49,7 +49,7 @@ private fun encodeUriComponent(s: String): String = buildString {
     }
 }
 
-private fun decodeUriComponent(s: String): String {
+internal fun decodeUriComponent(s: String): String {
     val bytes = mutableListOf<Byte>()
     var i = 0
     while (i < s.length) {

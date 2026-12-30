@@ -672,6 +672,9 @@ abstract class AppStrings {
     abstract val copyAddressAction: String
     abstract val addressCopied: String
     abstract val noMoneroWalletFound: String
+    abstract val nanoPaymentLabel: String
+    abstract fun nanoAmountLabel(amount: String): String
+    abstract val noNanoWalletFound: String
 
     abstract val typingIndicator: String
     abstract val voiceTooShort: String
