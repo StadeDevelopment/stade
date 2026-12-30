@@ -192,6 +192,7 @@ class StadeService : Service() {
         scope.launch {
             app.containerFlow.collectLatest { container ->
                 if (container == null) return@collectLatest
+                getSystemService(NotificationManager::class.java).cancel(NotificationIds.BOOT_REMINDER)
                 pruneStaleShortcuts(container)
                 launch {
                     container.sync.events.collect { event ->
