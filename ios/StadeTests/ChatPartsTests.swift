@@ -225,6 +225,12 @@ final class ChatPartsTests: XCTestCase {
         XCTAssertFalse(VoiceRecorder.takesMicrophone(Notification(name: .AVAudioEngineConfigurationChange)))
     }
 
+    func testLeavingAChatWithoutRecordingLeavesTheMicrophoneAlone() {
+        let recorder = VoiceRecorder()
+        recorder.cancel()
+        XCTAssertFalse(Mirror(reflecting: recorder).children.contains { $0.value is AVAudioEngine })
+    }
+
     func testSearchStepsWrapAround() {
         let state = ChatSearchState()
         state.show(["a", "b", "c"])

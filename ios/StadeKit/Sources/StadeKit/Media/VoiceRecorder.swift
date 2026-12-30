@@ -13,7 +13,7 @@ public final class VoiceRecorder {
     public private(set) var isRecording = false
     public private(set) var elapsed = 0
 
-    private let engine = AVAudioEngine()
+    @ObservationIgnored private var engine: AVAudioEngine?
     private var capture: Capture?
     private var ticker: Task<Void, Never>?
     private var onEnd: ((End) -> Void)?
@@ -26,6 +26,8 @@ public final class VoiceRecorder {
     public func start(onEnd: @escaping (End) -> Void) throws {
         guard !isRecording else { return }
         let session = AVAudioSession.sharedInstance()
+        let engine = AVAudioEngine()
+        self.engine = engine
         do {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
@@ -53,7 +55,7 @@ public final class VoiceRecorder {
                     self.end(.limit)
                     return
                 }
-                if !self.engine.isRunning {
+                if self.engine?.isRunning != true {
                     self.end(.interruption)
                     return
                 }
@@ -87,7 +89,7 @@ public final class VoiceRecorder {
             watchers.append(NotificationCenter.default.addObserver(forName: name, object: source, queue: .main) { [weak self] notice in
                 let isTaken = Self.takesMicrophone(notice)
                 MainActor.assumeIsolated {
-                    guard let self, self.isRecording, isTaken || !self.engine.isRunning else { return }
+                    guard let self, self.isRecording, isTaken || self.engine?.isRunning != true else { return }
                     self.end(.interruption)
                 }
             })
@@ -106,10 +108,12 @@ public final class VoiceRecorder {
         onEnd = nil
         for watcher in watchers { NotificationCenter.default.removeObserver(watcher) }
         watchers = []
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
         capture = nil
         isRecording = false
+        guard let engine else { return }
+        self.engine = nil
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
