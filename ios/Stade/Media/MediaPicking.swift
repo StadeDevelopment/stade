@@ -108,6 +108,5 @@ struct PendingPicturesStrip: View {
         .scrollIndicators(.hidden)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("photoDraft")
-        .accessibilityIdentifier("pendingPictures")
     }
 }

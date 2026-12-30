@@ -117,6 +117,8 @@ final class StadeDriver {
         let picture = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 30))
         picture.tap()
+        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
+        app.buttons["Add"].tap()
         XCTAssertTrue(element("photoDraft").waitForExistence(timeout: 20))
     }
 
