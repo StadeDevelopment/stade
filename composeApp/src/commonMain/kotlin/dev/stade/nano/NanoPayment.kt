@@ -9,6 +9,7 @@ private const val RAW_DECIMALS = 30
 private val NANO_URI_REGEX = Regex("""nano:((?:nano|xrb)_$NANO_BODY)(\?\S*)?""", RegexOption.IGNORE_CASE)
 private val NANO_ADDRESS_REGEX = Regex("""(?<![A-Za-z0-9_])(?:nano|xrb)_$NANO_BODY(?![A-Za-z0-9_])""")
 private val RAW_AMOUNT_REGEX = Regex("""[0-9]{1,39}""")
+private val TRAILING_PUNCTUATION = charArrayOf('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'', '"')
 
 internal expect fun nanoChecksum(publicKey: ByteArray): ByteArray
 
@@ -36,7 +37,8 @@ fun extractNanoPayment(text: String): NanoPaymentRequest? {
     for (uriMatch in NANO_URI_REGEX.findAll(text)) {
         val address = uriMatch.groupValues[1].lowercase()
         if (!isValidNanoAddress(address)) continue
-        val query = uriMatch.groupValues.getOrNull(2).orEmpty().removePrefix("?")
+        // A URI at the end of a sentence carries its punctuation ("...?amount=1000."), which is not part of it
+        val query = uriMatch.groupValues.getOrNull(2).orEmpty().removePrefix("?").trimEnd(*TRAILING_PUNCTUATION)
         val params = query.split("&").filter { it.isNotBlank() }.associate { pair ->
             val idx = pair.indexOf('=')
             if (idx < 0) pair to "" else pair.substring(0, idx) to decodeUriComponent(pair.substring(idx + 1))

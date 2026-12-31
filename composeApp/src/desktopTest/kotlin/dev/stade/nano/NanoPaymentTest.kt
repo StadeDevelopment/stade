@@ -34,6 +34,19 @@ class NanoPaymentTest {
     }
 
     @Test
+    fun punctuationAfterAUriKeepsTheAmount() {
+        val amount = "1000000000000000000000000000000"
+        for (end in listOf(".", ",", "!", "?", ")", "...", "\".")) {
+            val payment = extractNanoPayment("Please send nano:$address?amount=$amount$end")
+            assertEquals(amount, payment?.amountRaw, "amount after a URI ending in $end")
+            assertEquals("1", payment?.amountXno)
+        }
+        val labelled = extractNanoPayment("(pay nano:$address?amount=$amount&label=Lunch).")
+        assertEquals(amount, labelled?.amountRaw)
+        assertEquals("Lunch", labelled?.label)
+    }
+
+    @Test
     fun aBareAddressIsFound() {
         val payment = extractNanoPayment("my address is $address.")
         assertEquals(address, payment?.address)
