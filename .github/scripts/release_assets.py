@@ -12,6 +12,8 @@ from pathlib import Path
 MACHO_MAGICS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca")
 THIN_MAGIC = b"\xcf\xfa\xed\xfe"
 LC_SEGMENT_64 = 0x19
+LC_SYMTAB = 0x2
+CODE_SIGNATURE_ALIGNMENT = 16
 SIGNATURE_DIRECTORY = "_CodeSignature"
 SIGNATURE_SUFFIX = ".sig"
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -78,11 +80,34 @@ def linkedit_vmsizes(data):
     return found
 
 
+def without_signature_padding(data):
+    if data[:4] != THIN_MAGIC:
+        return data
+    cursor, strings_end, linkedit = 32, None, None
+    for _ in range(int.from_bytes(data[16:20], "little")):
+        command = int.from_bytes(data[cursor:cursor + 4], "little")
+        if command == LC_SYMTAB:
+            strings_end = int.from_bytes(data[cursor + 16:cursor + 20], "little") + int.from_bytes(data[cursor + 20:cursor + 24], "little")
+        if command == LC_SEGMENT_64 and data[cursor + 8:cursor + 24].rstrip(b"\0") == b"__LINKEDIT":
+            linkedit = cursor
+        cursor += int.from_bytes(data[cursor + 4:cursor + 8], "little")
+    if strings_end is None or linkedit is None:
+        return data
+    start = int.from_bytes(data[linkedit + 40:linkedit + 48], "little")
+    length = int.from_bytes(data[linkedit + 48:linkedit + 56], "little")
+    padding = data[strings_end:]
+    if start + length != len(data) or not 0 < len(padding) < CODE_SIGNATURE_ALIGNMENT or any(padding):
+        return data
+    trimmed = bytearray(data[:strings_end])
+    trimmed[linkedit + 48:linkedit + 56] = (strings_end - start).to_bytes(8, "little")
+    return bytes(trimmed)
+
+
 def normalised_unsigned(data, folder):
     path = Path(tempfile.mkstemp(dir=folder)[1])
     path.write_bytes(data)
     subprocess.run(["/usr/bin/codesign", "--remove-signature", str(path)], capture_output=True)
-    stripped = bytearray(path.read_bytes())
+    stripped = bytearray(without_signature_padding(path.read_bytes()))
     path.unlink()
     sizes = linkedit_vmsizes(stripped)
     for position, _, _ in sizes:

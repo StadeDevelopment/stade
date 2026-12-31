@@ -44,6 +44,8 @@ OLE_SIGNATURE = bytes.fromhex("d0cf11e0a1b11ae1")
 MACH_O_64_MAGIC = 0xFEEDFACF
 LC_SEGMENT_64 = 0x19
 LC_CODE_SIGNATURE = 0x1D
+LC_SYMTAB = 0x2
+CODE_SIGNATURE_ALIGNMENT = 16
 SMOKE_SOURCE = Path(__file__).resolve().parent / "CoreSmoke.java"
 
 
@@ -130,8 +132,28 @@ def mach_o_code_identity(data):
         return unsigned_code_identity(copy.read_bytes())
 
 
+def without_signature_padding(data):
+    position, strings_end, linkedit = 32, None, None
+    for _ in range(struct.unpack_from("<I", data, 16)[0]):
+        command, size = struct.unpack_from("<II", data, position)
+        if command == LC_SYMTAB:
+            strings_end = sum(struct.unpack_from("<II", data, position + 16))
+        if command == LC_SEGMENT_64 and data[position + 8:position + 24].rstrip(b"\0") == b"__LINKEDIT":
+            linkedit = position
+        position += size
+    if strings_end is None or linkedit is None:
+        return bytes(data)
+    start, length = struct.unpack_from("<QQ", data, linkedit + 40)
+    padding = data[strings_end:]
+    if start + length != len(data) or not 0 < len(padding) < CODE_SIGNATURE_ALIGNMENT or any(padding):
+        return bytes(data)
+    trimmed = bytearray(data[:strings_end])
+    struct.pack_into("<Q", trimmed, linkedit + 48, strings_end - start)
+    return bytes(trimmed)
+
+
 def unsigned_code_identity(data):
-    stripped = bytearray(data)
+    stripped = bytearray(without_signature_padding(data))
     magic, _, _, _, commands, _, _, _ = struct.unpack_from("<IiiIIIII", stripped, 0)
     require(magic == MACH_O_64_MAGIC, "Core library is not a 64-bit Mach-O file")
     position, linkedit = 32, 0
