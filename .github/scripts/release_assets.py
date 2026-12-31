@@ -465,9 +465,11 @@ def release_assets(repo, tag):
 
 
 def installed_mac_update(repo, tag):
-    shown = run(["gh", "api", f"repos/{repo}/releases/tags/{tag}"])
+    shown = run(["gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases?per_page=100"])
     require(shown.returncode == 0, "RELEASE_MISSING")
-    images = [asset["name"] for asset in json.loads(shown.stdout)["assets"] if asset["name"].lower().endswith(".dmg")]
+    matching = [release for page in json.loads(shown.stdout) for release in page if release["tag_name"] == tag]
+    require(len(matching) == 1, "RELEASE_MISSING")
+    images = [asset["name"] for asset in matching[0]["assets"] if asset["name"].lower().endswith(".dmg")]
     require(images and "-intel-" not in images[0].lower(), "INSTALLED_MACS_WOULD_GET_INTEL")
     return images[0]
 
