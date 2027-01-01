@@ -7,6 +7,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -136,5 +137,26 @@ class BackupArchiveTest {
             !haystack.contains("ED25519-V3"),
             "onion key material must not be readable in the archive"
         )
+    }
+
+    @Test
+    fun aSourceLargerThanTwoGibibytesIsReadInOrdinaryChunks() {
+        class Reached : RuntimeException()
+        val asked = mutableListOf<Int>()
+        val stream = object : java.io.InputStream() {
+            override fun read(): Int = throw Reached()
+            override fun read(target: ByteArray, offset: Int, length: Int): Int {
+                asked += length
+                if (asked.size == 2) throw Reached()
+                return length
+            }
+        }
+        for (length in listOf(3L shl 30, (2L shl 30) + 5)) {
+            asked.clear()
+            assertFailsWith<Reached> {
+                BackupArchive.write(ByteArrayOutputStream(), "pw".toCharArray(), listOf(BackupSource("db", length) { stream }))
+            }
+            assertTrue(asked.all { it in 1..BackupArchive.CHUNK_SIZE }, "asked for $asked")
+        }
     }
 }

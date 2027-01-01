@@ -7,6 +7,7 @@ import dev.stade.crypto.platformCrypto
 import dev.stade.crypto.platformPq
 import dev.stade.db.StadeDb
 import dev.stade.group.GroupManager
+import dev.stade.message.MessageManager
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -60,6 +61,17 @@ class FollowUpRetentionTest {
         contacts.removeFromView("peer")
         contacts.delete("gone")
         assertEquals(listOf("c"), remaining())
+    }
+
+    @Test
+    fun hidingAContactKeepsHeldGroupWork() {
+        val direct = MessageManager(db, platformCrypto()).saveOutgoing("peer", "synthetic", 1L)
+        record("a", "peer", "peer", null, envelope = "out-a")
+        record("b", "peer", "peer", null, envelope = direct.id)
+        driver.execute(null, "UPDATE PendingFollowUp SET messageId = '${direct.id}' WHERE id = 'b'", 0)
+        record("c", "other", "peer", "group")
+        contacts.removeFromView("peer")
+        assertEquals(listOf("a", "c"), remaining())
     }
 
     @Test

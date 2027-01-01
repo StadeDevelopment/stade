@@ -44,7 +44,7 @@ fun extractMoneroPayment(text: String): MoneroPaymentRequest? {
 internal fun encodeUriComponent(s: String): String = buildString {
     for (b in s.encodeToByteArray()) {
         val c = (b.toInt() and 0xff).toChar()
-        if (c.isLetterOrDigit() || c in "-_.~") append(c)
+        if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-_.~") append(c)
         else append('%').append((b.toInt() and 0xff).toString(16).padStart(2, '0').uppercase())
     }
 }
@@ -56,7 +56,7 @@ internal fun decodeUriComponent(s: String): String {
         val c = s[i]
         when {
             c == '%' && i + 2 < s.length -> {
-                val hex = s.substring(i + 1, i + 3).toIntOrNull(16)
+                val hex = s.substring(i + 1, i + 3).takeIf { it[0] !in "+-" }?.toIntOrNull(16)
                 if (hex != null) {
                     bytes.add(hex.toByte())
                     i += 3
@@ -70,8 +70,9 @@ internal fun decodeUriComponent(s: String): String {
                 i += 1
             }
             else -> {
-                bytes.addAll(c.toString().encodeToByteArray().toList())
-                i += 1
+                val length = if (c.isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) 2 else 1
+                bytes.addAll(s.substring(i, i + length).encodeToByteArray().toList())
+                i += length
             }
         }
     }

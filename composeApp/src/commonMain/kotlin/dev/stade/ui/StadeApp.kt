@@ -278,8 +278,8 @@ fun StadeApp(boot: BootContext) {
                             boot.markUnlocked()
                             unlocked = true
                         },
-                        onPrepareWipe = {
-                            (container ?: boot.activeContainer())?.let { runCatching { it.close() } }
+                        onEraseAccount = {
+                            boot.eraseAccount(container)
                             container = null
                         },
                         onForgotPin = {
@@ -288,13 +288,9 @@ fun StadeApp(boot: BootContext) {
                             pendingNickname = null
                         },
                         onDuressTriggered = {
-                            runCatching { vault.destroyKeys() }
-                            runCatching { dev.stade.security.clearBiometricUnlock() }
-                            (container ?: boot.activeContainer())?.let { runCatching { it.close() } }
+                            boot.eraseAccount(container)
                             container = null
-                            boot.markLocked()
                             unlocked = false
-                            runCatching { vault.wipe() }
                             initialized = vault.isInitialized()
                             autoUnlockTried = true
                             pendingNickname = null
@@ -355,7 +351,7 @@ fun StadeApp(boot: BootContext) {
                         onLockRequested = {
                             if (!locking) {
                                 lockTarget = container ?: boot.activeContainer()
-                                lockTarget?.stopUserAccess()
+                                lockTarget?.lockUserAccess()
                                 container = null
                                 boot.markLocked()
                                 unlocked = false
@@ -499,6 +495,7 @@ private fun UnlockedApp(
             container.stadiumChat.start(current, this)
             container.avatars.start(current, this)
             container.typing.start(container.sync, this)
+            container.appScope.launch { container.composer.resume(current) }
             container.scheduler.start(current, container.appScope)
             if (officialStadiumChoiceMade(container)) {
                 launch { runCatching { joinOfficialStadiumIfNeeded(container, current) } }

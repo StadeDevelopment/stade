@@ -38,6 +38,19 @@ fun decodeInboundAttachment(encoded: String): ByteArray? {
         ?.takeIf { it.size <= MAX_ATTACHMENT_BYTES }
 }
 
+private const val VOICE_HEADER_BYTES = 4
+
+private fun decodeInboundVoice(encoded: String): ByteArray? =
+    decodeInboundAttachment(encoded)?.takeIf { it.size >= VOICE_HEADER_BYTES }
+
+fun inboundVoiceStream(encoded: String): ByteArray? =
+    decodeInboundVoice(encoded)?.let { it.copyOfRange(VOICE_HEADER_BYTES, it.size) }
+
+fun inboundVoiceDurationMs(encoded: String): Int? = decodeInboundVoice(encoded)?.let { raw ->
+    ((raw[0].toInt() and 0xFF) shl 24) or ((raw[1].toInt() and 0xFF) shl 16) or
+        ((raw[2].toInt() and 0xFF) shl 8) or (raw[3].toInt() and 0xFF)
+}
+
 @Serializable
 data class Message(
     val id: String,
@@ -93,25 +106,11 @@ data class Message(
             else -> ""
         }
 
-    @OptIn(ExperimentalEncodingApi::class)
     fun voiceOpusBytes(): ByteArray? =
-        if (type == MessageType.VOICE)
-            runCatching {
-                val raw = Base64.Default.decode(effectiveBody.removePrefix(VOICE_BODY_PREFIX))
-                raw.copyOfRange(4, raw.size)
-            }.getOrNull()
-        else null
+        if (type == MessageType.VOICE) inboundVoiceStream(effectiveBody.removePrefix(VOICE_BODY_PREFIX)) else null
 
-    @OptIn(ExperimentalEncodingApi::class)
     fun voiceDurationMs(): Int? =
-        if (type == MessageType.VOICE)
-            runCatching {
-                val raw = Base64.Default.decode(effectiveBody.removePrefix(VOICE_BODY_PREFIX))
-                ((raw[0].toInt() and 0xFF) shl 24) or ((raw[1].toInt() and 0xFF) shl 16) or
-                    ((raw[2].toInt() and 0xFF) shl 8) or (raw[3].toInt() and 0xFF)
-            }.getOrNull()
-        else null
-
+        if (type == MessageType.VOICE) inboundVoiceDurationMs(effectiveBody.removePrefix(VOICE_BODY_PREFIX)) else null
 }
 
 @OptIn(ExperimentalEncodingApi::class)
@@ -203,7 +202,7 @@ fun parseReactionWrapper(body: String): ReactionWrapper? {
     if (sep < 0) return null
     val len = rest.substring(0, sep).toIntOrNull() ?: return null
     val afterSep = rest.substring(sep + 1)
-    if (len < 0 || len + 1 > afterSep.length) return null
+    if (len < 0 || len >= afterSep.length) return null
     val id = afterSep.substring(0, len)
     val action = afterSep[len]
     if (action != 'A' && action != 'R') return null

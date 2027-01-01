@@ -12,6 +12,7 @@ import dev.stade.identity.sanitizeMultiline
 import dev.stade.message.SearchFilter
 import dev.stade.message.SearchResult
 import dev.stade.message.previewBody
+import dev.stade.message.receivedTimestamp
 import dev.stade.notification.ShortcutEntityKind
 import dev.stade.notification.removeConversationShortcut
 import kotlinx.coroutines.Dispatchers
@@ -117,8 +118,11 @@ class StadiumManager(private val db: StadeDb, private val crypto: CryptoApi) {
         removeConversationShortcut(ShortcutEntityKind.STADIUM, stadiumId)
     }
 
-    fun leaveStadium(stadiumId: String) {
+    fun leaveStadium(stadiumId: String, byChoice: Boolean = false) {
         db.transaction {
+            if (byChoice && stadiumId == OfficialConfig.stadiumId) {
+                db.stadeDbQueries.putKv(OFFICIAL_STADIUM_CHOICE_KEY, "0".encodeToByteArray())
+            }
             db.stadeDbQueries.deleteStadiumMessages(stadiumId)
             db.stadeDbQueries.deleteStadium(stadiumId)
             db.stadeDbQueries.deleteKv(chatWallpaperKey(stadiumId))
@@ -191,7 +195,7 @@ class StadiumManager(private val db: StadeDb, private val crypto: CryptoApi) {
         if (stadium.isOwner == 1L) return false
         if (db.stadeDbQueries.stadiumMessageExists(messageId).executeAsOne() > 0L) return true
         db.transaction {
-            db.stadeDbQueries.insertStadiumMessage(messageId, stadiumId, body, timestamp, 0L)
+            db.stadeDbQueries.insertStadiumMessage(messageId, stadiumId, body, receivedTimestamp(timestamp), 0L)
             db.stadeDbQueries.setStadiumMemberCount(memberCount, stadiumId)
         }
         return true

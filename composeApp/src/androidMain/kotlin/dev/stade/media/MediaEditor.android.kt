@@ -66,7 +66,7 @@ actual fun rememberNavigationBarHeight(): Dp {
 }
 
 actual fun applyMediaEdits(original: ByteArray, crop: CropRect?, strokes: List<EditStroke>): ByteArray {
-    val src = BitmapFactory.decodeByteArray(original, 0, original.size) ?: return original
+    val src = BitmapFactory.decodeByteArray(original, 0, original.size) ?: error("the picture cannot be read")
     val mutable = src.copy(Bitmap.Config.ARGB_8888, true)
     val canvas = Canvas(mutable)
     val w = mutable.width.toFloat()
@@ -109,6 +109,6 @@ actual fun applyMediaEdits(original: ByteArray, crop: CropRect?, strokes: List<E
     }
 
     val out = ByteArrayOutputStream()
-    edited.compress(Bitmap.CompressFormat.JPEG, 90, out)
+    check(edited.compress(Bitmap.CompressFormat.JPEG, 90, out)) { "the picture cannot be written" }
     return out.toByteArray()
 }

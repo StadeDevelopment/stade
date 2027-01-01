@@ -25,7 +25,9 @@ import dev.stade.chat.STADIUM_CHAT_KEY_PREFIX
 import dev.stade.MainActivity
 import dev.stade.StadeApplication
 import dev.stade.notification.NotificationAvatar
+import dev.stade.notification.HiddenMessageNotice
 import dev.stade.notification.NotificationIds
+import dev.stade.notification.hiddenMessageNotice
 import dev.stade.notification.getConversationShortcutsEnabled
 import dev.stade.notification.getNotificationPrivacyEnabled
 import dev.stade.notification.getNotificationsEnabled
@@ -91,7 +93,7 @@ class StadeService : Service() {
                 if (!getLockOnShutdownEnabled().value) return
                 val app = application as? StadeApplication ?: return
                 if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                    app.boot.activeContainer()?.stopUserAccess()
+                    app.boot.activeContainer()?.lockUserAccess()
                     scope.launch {
                         withContext(Dispatchers.IO) { app.boot.lockDown() }
                     }
@@ -190,6 +192,7 @@ class StadeService : Service() {
         scope.launch {
             app.containerFlow.collectLatest { container ->
                 if (container == null) return@collectLatest
+                getSystemService(NotificationManager::class.java).cancel(NotificationIds.BOOT_REMINDER)
                 pruneStaleShortcuts(container)
                 launch {
                     container.sync.events.collect { event ->
@@ -266,10 +269,11 @@ class StadeService : Service() {
                 launch {
                     val mgr = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
                     container.messages.observeUnreadOutsideArchive().distinctUntilChanged().collect { count ->
-                        if (count == 0L) {
-                            mgr.cancel(hiddenNotifId)
-                        } else if (getNotificationPrivacyEnabled().value && getNotificationsEnabled().value) {
-                            showPrivacyNotification(count.toInt())
+                        val shownCount = mgr.activeNotifications.firstOrNull { it.id == hiddenNotifId }?.notification?.number
+                        when (hiddenMessageNotice(count, shownCount, getNotificationsEnabled().value, getNotificationPrivacyEnabled().value)) {
+                            HiddenMessageNotice.CANCEL -> mgr.cancel(hiddenNotifId)
+                            HiddenMessageNotice.REFRESH -> showPrivacyNotification(count.toInt(), alert = false)
+                            HiddenMessageNotice.KEEP -> Unit
                         }
                     }
                 }
@@ -278,7 +282,7 @@ class StadeService : Service() {
     }
 
 
-    private fun showPrivacyNotification(count: Int) {
+    private fun showPrivacyNotification(count: Int, alert: Boolean = true) {
         val mgr = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val openIntent = PendingIntent.getActivity(
             this, hiddenNotifId,
@@ -293,6 +297,7 @@ class StadeService : Service() {
             .setContentText(dev.stade.ui.i18n.I18n.current.notifNewMessages(count))
             .setNumber(count)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(!alert)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
             .build()

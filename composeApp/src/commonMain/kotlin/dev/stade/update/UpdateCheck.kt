@@ -64,7 +64,12 @@ fun installerKindFor(osName: String): InstallerKind? {
     }
 }
 
-fun selectAsset(assets: List<UpdateAsset>, kind: InstallerKind?): UpdateAsset? {
+const val INTEL_MAC_INSTALLER_MARKER = "-intel-"
+
+fun isIntelMac(osName: String, osArch: String): Boolean =
+    osName.lowercase().let { it.contains("mac") || it.contains("darwin") } && osArch.lowercase() in setOf("x86_64", "amd64")
+
+fun selectAsset(assets: List<UpdateAsset>, kind: InstallerKind?, intelMac: Boolean = false): UpdateAsset? {
     if (kind == null) return null
     val wanted = when (kind) {
         InstallerKind.Exe -> ".exe"
@@ -72,7 +77,11 @@ fun selectAsset(assets: List<UpdateAsset>, kind: InstallerKind?): UpdateAsset? {
         InstallerKind.Rpm -> ".rpm"
         InstallerKind.Dmg -> ".dmg"
     }
-    return assets.firstOrNull { it.name.lowercase().endsWith(wanted) && it.sizeBytes in 1..MAX_UPDATE_ASSET_BYTES }
+    return assets.firstOrNull {
+        val name = it.name.lowercase()
+        name.endsWith(wanted) && it.sizeBytes in 1..MAX_UPDATE_ASSET_BYTES &&
+            (kind != InstallerKind.Dmg || name.contains(INTEL_MAC_INSTALLER_MARKER) == intelMac)
+    }
 }
 
 fun expectedSha256(asset: UpdateAsset): String? =

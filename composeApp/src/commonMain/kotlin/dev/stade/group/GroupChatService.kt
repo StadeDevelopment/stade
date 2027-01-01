@@ -5,6 +5,7 @@ import dev.stade.contact.ContactManager
 import dev.stade.crypto.CryptoApi
 import dev.stade.crypto.Encoding
 import dev.stade.identity.LocalIdentity
+import dev.stade.message.asTypedText
 import dev.stade.message.encodeImageBody
 import dev.stade.message.encodeReactionBody
 import dev.stade.message.encodeReplyBody
@@ -12,10 +13,15 @@ import dev.stade.message.encodeStickerBody
 import dev.stade.message.encodeVideoBody
 import dev.stade.message.encodeVoiceBody
 import dev.stade.sync.SyncEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.datetime.Clock
+
+private const val QUEUE_ATTEMPTS = 4
+private const val QUEUE_RETRY_MS = 200L
 
 class GroupChatService(
     private val groups: GroupManager,
@@ -26,24 +32,18 @@ class GroupChatService(
     private val rosterSent = mutableMapOf<String, Int>()
 
     fun start(owner: LocalIdentity, scope: CoroutineScope) {
+        runCatching { groups.renewInvitesAfterRemovals(owner.id) }
         sync.events.onEach { event ->
             when (event) {
                 is SyncEngine.SyncEvent.ContactConnected -> {
                     val contact = contacts.get(event.contactId) ?: return@onEach
-                    groups.getPendingJoinForContact(contact.id)?.let { pending ->
+                    groups.pendingJoinsFrom(contact.id).forEach { pending ->
                         sendJoinRequest(owner, contact.id, pending)
                     }
                     syncRosterWith(owner, contact.id)
                 }
-                is SyncEngine.SyncEvent.GroupRosterUpdated -> {
-                    val group = groups.getGroup(event.groupId) ?: return@onEach
-                    val connected = sync.connectedContacts.value
-                    group.memberIds.forEach { memberId ->
-                        if (memberId != owner.stadeId && memberId in connected) {
-                            syncRosterForGroup(owner, memberId, group)
-                        }
-                    }
-                }
+                is SyncEngine.SyncEvent.GroupRosterUpdated -> syncRosterWithMembers(owner, event.groupId)
+                is SyncEngine.SyncEvent.GroupMemberRemoved -> syncRosterWithMembers(owner, event.groupId)
                 else -> {}
             }
         }.launchIn(scope)
@@ -57,12 +57,18 @@ class GroupChatService(
         }
     }
 
+    private suspend fun syncRosterWithMembers(owner: LocalIdentity, groupId: String) {
+        val group = groups.getGroup(groupId) ?: return
+        val connected = sync.connectedContacts.value
+        group.memberIds.forEach { memberId ->
+            if (memberId != owner.stadeId && memberId in connected) syncRosterForGroup(owner, memberId, group)
+        }
+    }
+
     private suspend fun syncRosterForGroup(owner: LocalIdentity, contactId: String, group: GroupInfo) {
         val contact = contacts.get(contactId) ?: return
         if (contact.groupProto < GROUP_PROTOCOL_VERSION) return
-        val entries = rosterSnapshot(owner, group)
-        if (entries.isEmpty()) return
-        val body = groups.encodeRoster(owner, group.id, group.name, entries) ?: return
+        val body = groups.currentRoster(owner, group.id, contactIdentityLookup) ?: return
         val key = "$contactId|${group.id}"
         val stamp = body.hashCode()
         val unchanged = synchronized(rosterSent) {
@@ -90,6 +96,19 @@ class GroupChatService(
         groups.adoptIdentities(owner, groupId, contactIdentityLookup)
     }
 
+    private suspend fun queueCopy(queue: suspend () -> Boolean) {
+        repeat(QUEUE_ATTEMPTS) { attempt ->
+            try {
+                queue()
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                if (attempt < QUEUE_ATTEMPTS - 1) delay(QUEUE_RETRY_MS shl attempt)
+            }
+        }
+    }
+
     private suspend fun fanOut(
         owner: LocalIdentity,
         group: GroupInfo,
@@ -105,15 +124,28 @@ class GroupChatService(
             if (memberId == owner.stadeId) return@forEach
             val contact = contacts.get(memberId) ?: return@forEach
             val body = if (contact.groupProto >= GROUP_PROTOCOL_VERSION) signed else legacyBody ?: return@forEach
-            runCatching { sync.queueOutgoing(owner, contact, messageId, body, timestamp) }
+            queueCopy { sync.queueOutgoing(owner, contact, messageId, body, timestamp) }
         }
     }
 
-    suspend fun sendMessage(owner: LocalIdentity, groupId: String, body: String, replyToId: String? = null): Boolean {
+    suspend fun sendMessage(
+        owner: LocalIdentity,
+        groupId: String,
+        text: String,
+        replyToId: String? = null,
+        messageId: String = Encoding.toHex(crypto.randomBytes(16))
+    ): Boolean = sendBody(owner, groupId, asTypedText(text), replyToId, messageId)
+
+    internal suspend fun sendBody(
+        owner: LocalIdentity,
+        groupId: String,
+        body: String,
+        replyToId: String? = null,
+        messageId: String = Encoding.toHex(crypto.randomBytes(16))
+    ): Boolean {
         val group = groups.getGroup(groupId) ?: return false
         if (group.memberIds.isEmpty()) return false
         val wireBody = if (replyToId != null) encodeReplyBody(replyToId, body) else body
-        val messageId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         groups.saveOutgoing(messageId, groupId, owner.stadeId, wireBody, timestamp)
         fanOut(
@@ -124,20 +156,20 @@ class GroupChatService(
     }
 
     suspend fun sendImage(owner: LocalIdentity, groupId: String, imageBytes: ByteArray, replyToId: String? = null, caption: String = ""): Boolean {
-        return sendMessage(owner, groupId, encodeImageBody(imageBytes, caption), replyToId)
+        return sendBody(owner, groupId, encodeImageBody(imageBytes, caption), replyToId)
     }
 
     suspend fun sendVoice(owner: LocalIdentity, groupId: String, opusBytes: ByteArray, durationMs: Int, replyToId: String? = null): Boolean {
         if (durationMs < MIN_VOICE_DURATION_MS || opusBytes.isEmpty()) return false
-        return sendMessage(owner, groupId, encodeVoiceBody(opusBytes, durationMs), replyToId)
+        return sendBody(owner, groupId, encodeVoiceBody(opusBytes, durationMs), replyToId)
     }
 
     suspend fun sendVideo(owner: LocalIdentity, groupId: String, videoBytes: ByteArray, replyToId: String? = null, caption: String = ""): Boolean {
-        return sendMessage(owner, groupId, encodeVideoBody(videoBytes, caption), replyToId)
+        return sendBody(owner, groupId, encodeVideoBody(videoBytes, caption), replyToId)
     }
 
     suspend fun sendSticker(owner: LocalIdentity, groupId: String, stickerBytes: ByteArray, replyToId: String? = null): Boolean {
-        return sendMessage(owner, groupId, encodeStickerBody(stickerBytes), replyToId)
+        return sendBody(owner, groupId, encodeStickerBody(stickerBytes), replyToId)
     }
 
     suspend fun kickMember(owner: LocalIdentity, group: GroupInfo, memberId: String): Boolean {
@@ -149,6 +181,7 @@ class GroupChatService(
             legacyBody = "$GRP_KICK_PREFIX${group.id}:$memberId"
         )
         groups.kickMemberAsCreator(group.id, memberId)
+        syncRosterWithMembers(owner, group.id)
         return true
     }
 
@@ -167,9 +200,7 @@ class GroupChatService(
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         val body = "$GRP_JOIN_PREFIX${pending.groupId}:${pending.inviteToken}"
-        runCatching {
-            sync.queueOutgoing(owner, creator, msgId, body, timestamp)
-        }
+        queueCopy { sync.queueOutgoing(owner, creator, msgId, body, timestamp) }
     }
 
     suspend fun sendReaction(owner: LocalIdentity, group: GroupInfo, targetMessageId: String, add: Boolean, emoji: String) {
@@ -187,13 +218,13 @@ class GroupChatService(
         contactId: String,
         inviteCode: String
     ) {
+        val invite = groups.parseInviteLink(inviteCode) ?: return
+        if (invite.creatorStadeId != owner.stadeId) return
         val contact = contacts.get(contactId) ?: return
         val msgId = Encoding.toHex(crypto.randomBytes(16))
         val timestamp = Clock.System.now().toEpochMilliseconds()
         val body = "$GRP_INV_PREFIX$inviteCode"
-        runCatching {
-            sync.queueOutgoing(owner, contact, msgId, body, timestamp)
-        }
+        queueCopy { sync.queueOutgoing(owner, contact, msgId, body, timestamp) }
     }
 
     fun importGroupInvite(owner: LocalIdentity, code: String, onCreatorAlreadyContact: (PendingJoinData, String) -> Unit): GroupInviteData? {

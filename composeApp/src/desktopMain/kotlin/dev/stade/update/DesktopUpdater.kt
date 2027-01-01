@@ -101,7 +101,8 @@ suspend fun checkForUpdate(container: AppContainer, currentVersion: String): Ava
                 val size = obj["size"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
                 UpdateAsset(name, url, size, obj["digest"]?.jsonPrimitive?.content)
             }
-            val installer = selectAsset(assets, installerKindFor(System.getProperty("os.name").orEmpty()))
+            val osName = System.getProperty("os.name").orEmpty()
+            val installer = selectAsset(assets, installerKindFor(osName), isIntelMac(osName, System.getProperty("os.arch").orEmpty()))
             AvailableUpdate(
                 version = version,
                 releaseUrl = root["html_url"]?.jsonPrimitive?.content ?: "",

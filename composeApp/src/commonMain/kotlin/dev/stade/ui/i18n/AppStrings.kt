@@ -439,6 +439,7 @@ abstract class AppStrings {
     abstract val photoMessage: String
     abstract val photoSendFailed: String
     abstract val photoTooBig: String
+    abstract val hiddenDetailsNotRemoved: String
     abstract val tapToViewPhoto: String
     abstract val closePhoto: String
     abstract val removeAttachment: String
@@ -448,6 +449,12 @@ abstract class AppStrings {
     abstract val editImageAction: String
     abstract val cropToolAction: String
     abstract val drawToolAction: String
+    abstract val colorRed: String
+    abstract val colorYellow: String
+    abstract val colorBlue: String
+    abstract val colorGreen: String
+    abstract val colorWhite: String
+    abstract val colorBlack: String
     abstract val undoAction: String
     abstract val resetCropAction: String
     abstract val saveEditsAction: String

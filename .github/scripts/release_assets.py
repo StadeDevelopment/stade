@@ -12,6 +12,8 @@ from pathlib import Path
 MACHO_MAGICS = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca")
 THIN_MAGIC = b"\xcf\xfa\xed\xfe"
 LC_SEGMENT_64 = 0x19
+LC_SYMTAB = 0x2
+CODE_SIGNATURE_ALIGNMENT = 16
 SIGNATURE_DIRECTORY = "_CodeSignature"
 SIGNATURE_SUFFIX = ".sig"
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -78,11 +80,34 @@ def linkedit_vmsizes(data):
     return found
 
 
+def without_signature_padding(data):
+    if data[:4] != THIN_MAGIC:
+        return data
+    cursor, strings_end, linkedit = 32, None, None
+    for _ in range(int.from_bytes(data[16:20], "little")):
+        command = int.from_bytes(data[cursor:cursor + 4], "little")
+        if command == LC_SYMTAB:
+            strings_end = int.from_bytes(data[cursor + 16:cursor + 20], "little") + int.from_bytes(data[cursor + 20:cursor + 24], "little")
+        if command == LC_SEGMENT_64 and data[cursor + 8:cursor + 24].rstrip(b"\0") == b"__LINKEDIT":
+            linkedit = cursor
+        cursor += int.from_bytes(data[cursor + 4:cursor + 8], "little")
+    if strings_end is None or linkedit is None:
+        return data
+    start = int.from_bytes(data[linkedit + 40:linkedit + 48], "little")
+    length = int.from_bytes(data[linkedit + 48:linkedit + 56], "little")
+    padding = data[strings_end:]
+    if start + length != len(data) or not 0 < len(padding) < CODE_SIGNATURE_ALIGNMENT or any(padding):
+        return data
+    trimmed = bytearray(data[:strings_end])
+    trimmed[linkedit + 48:linkedit + 56] = (strings_end - start).to_bytes(8, "little")
+    return bytes(trimmed)
+
+
 def normalised_unsigned(data, folder):
     path = Path(tempfile.mkstemp(dir=folder)[1])
     path.write_bytes(data)
     subprocess.run(["/usr/bin/codesign", "--remove-signature", str(path)], capture_output=True)
-    stripped = bytearray(path.read_bytes())
+    stripped = bytearray(without_signature_padding(path.read_bytes()))
     path.unlink()
     sizes = linkedit_vmsizes(stripped)
     for position, _, _ in sizes:
@@ -376,6 +401,7 @@ def approved_local_build(record_path, tag, dmg, approved):
     require(isinstance(row, dict), "APPROVAL_RECORD_MISSING")
     library, code = row.get("core_library_sha256", ""), row.get("core_library_code_sha256", "")
     require(row.get("dmg") == dmg.name and row.get("dmg_sha256") == approved, "APPROVAL_RECORD_MISMATCH")
+    require(tag.endswith("-x86_64") == ("-Intel-" in dmg.name), "APPROVAL_RECORD_ARCHITECTURE")
     require(HEX64.fullmatch(library or "") is not None and HEX64.fullmatch(code or "") is not None, "APPROVAL_RECORD_MISMATCH")
     return {"library_sha256": library, "code_sha256": code}
 
@@ -438,6 +464,16 @@ def release_assets(repo, tag):
     return [asset["name"] for asset in json.loads(shown.stdout)["assets"]]
 
 
+def installed_mac_update(repo, tag):
+    shown = run(["gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases?per_page=100"])
+    require(shown.returncode == 0, "RELEASE_MISSING")
+    matching = [release for page in json.loads(shown.stdout) for release in page if release["tag_name"] == tag]
+    require(len(matching) == 1, "RELEASE_MISSING")
+    images = [asset["name"] for asset in matching[0]["assets"] if asset["name"].lower().endswith(".dmg")]
+    require(images and "-intel-" not in images[0].lower(), "INSTALLED_MACS_WOULD_GET_INTEL")
+    return images[0]
+
+
 def downloaded_sha(repo, tag, name):
     with tempfile.TemporaryDirectory() as folder:
         fetched = run(["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", folder])
@@ -490,6 +526,8 @@ def main(arguments):
             print(json.dumps(guarded_upload(arguments[1], arguments[2], arguments[3:split], arguments[split + 1:])))
         elif command == ["verify-release"] and len(arguments) == 4:
             verify_release(*arguments[1:])
+        elif command == ["installed-mac-update"] and len(arguments) == 3:
+            print(installed_mac_update(*arguments[1:]))
         else:
             raise Rejected("USAGE")
     except (Rejected, OSError, ValueError, KeyError) as error:

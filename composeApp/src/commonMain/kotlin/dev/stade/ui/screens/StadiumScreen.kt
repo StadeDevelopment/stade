@@ -1,5 +1,6 @@
 package dev.stade.ui.screens
 
+import dev.stade.ui.copyText
 import dev.stade.ui.rememberSessionRead
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -93,10 +94,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.stade.ui.components.KeepDraft
 import dev.stade.ui.components.rememberAttachmentBytes
 import dev.stade.AppContainer
 import dev.stade.audio.MIN_VOICE_DURATION_MS
@@ -107,6 +108,8 @@ import dev.stade.audio.rememberAudioPlayer
 import dev.stade.audio.rememberAudioRecorder
 import dev.stade.identity.LocalIdentity
 import dev.stade.media.MediaEditorDialog
+import dev.stade.media.MediaRejection
+import dev.stade.media.stickerWithoutMetadata
 import dev.stade.message.MAX_ATTACHMENT_BYTES
 import dev.stade.message.MessageType
 import dev.stade.message.previewBody
@@ -125,12 +128,9 @@ import dev.stade.ui.components.rememberChatSearchState
 import dev.stade.ui.components.centerOnChatMessage
 import dev.stade.ui.components.animateToChatBottom
 import dev.stade.ui.components.jumpToChatBottom
+import dev.stade.message.ComposerParts
 import dev.stade.message.DraftScope
-import dev.stade.message.loadDraft
-import dev.stade.message.saveDraft
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextRange
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.datetime.Clock
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.CompositionLocalProvider
@@ -152,6 +152,7 @@ import dev.stade.sticker.StickerImporter
 import dev.stade.ui.rememberStickerImportLauncher
 import dev.stade.ui.components.StickerImportResultDialog
 import dev.stade.ui.i18n.LocalStrings
+import dev.stade.ui.components.partSendFailed
 import dev.stade.ui.PlatformBackHandler
 import dev.stade.ui.components.Avatar
 import org.jetbrains.compose.resources.painterResource
@@ -166,6 +167,7 @@ import dev.stade.ui.components.formatChatTime
 import dev.stade.ui.components.formatVoiceDuration
 import dev.stade.ui.rememberMediaPickerLauncher
 import dev.stade.ui.saveImageToGallery
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -207,21 +209,8 @@ fun StadiumScreen(
     }
 
     var draft by remember(stadiumId) { mutableStateOf(TextFieldValue("")) }
-    val draftRef = rememberUpdatedState(draft.text)
-    LaunchedEffect(stadiumId) {
-        val saved = withContext(Dispatchers.Default) { loadDraft(container.db, DraftScope.STADIUM, stadiumId) }
-        if (saved.isNotEmpty() && draft.text.isEmpty()) {
-            draft = TextFieldValue(saved, selection = TextRange(saved.length))
-        }
-    }
-    LaunchedEffect(stadiumId) {
-        snapshotFlow { draft.text }.collectLatest { text ->
-            delay(500)
-            withContext(Dispatchers.Default) { saveDraft(container.db, DraftScope.STADIUM, stadiumId, text) }
-        }
-    }
-    DisposableEffect(stadiumId) {
-        onDispose { saveDraft(container.db, DraftScope.STADIUM, stadiumId, draftRef.value) }
+    KeepDraft(container, DraftScope.STADIUM, stadiumId, { draft.text }) {
+        draft = TextFieldValue(it, selection = TextRange(it.length))
     }
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }
@@ -304,6 +293,12 @@ fun StadiumScreen(
             } else {
                 notify(strings.videoTooBig, StadiumBannerKind.Error)
             }
+        },
+        onRejected = { rejection ->
+            notify(
+                if (rejection == MediaRejection.VideoTooLarge) strings.videoTooBig else strings.hiddenDetailsNotRemoved,
+                StadiumBannerKind.Error
+            )
         }
     )
 
@@ -485,6 +480,10 @@ fun StadiumScreen(
             onTooLarge = {
                 notify(strings.stickerGifTooLarge, StadiumBannerKind.Error)
                 showStickerMaker = false
+            },
+            onHiddenDetails = {
+                notify(strings.hiddenDetailsNotRemoved, StadiumBannerKind.Error)
+                showStickerMaker = false
             }
         )
     }
@@ -569,7 +568,7 @@ fun StadiumScreen(
                         }
                         if (singleSelectedTextMsg != null) {
                             IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(singleSelectedTextMsg.displayBody))
+                                clipboard.copyText(singleSelectedTextMsg.displayBody)
                                 clearSelection()
                                 notify(strings.messageCopied, StadiumBannerKind.Success)
                             }) {
@@ -897,24 +896,17 @@ fun StadiumScreen(
                                 pendingImages = emptyList()
                                 pendingVideo = null
                                 pendingVoiceClip = null
-                                val hasMedia = images.isNotEmpty() || video != null
-                                scope.launch {
-                                    if (!hasMedia && text.isNotEmpty()) {
-                                        runCatching { container.stadiumChat.post(owner, current, text) }
-                                            .onFailure { notify(strings.sendFailed(it.message ?: ""), StadiumBannerKind.Error) }
+                                val parts = ComposerParts(text, null, images, video, voiceClip?.opusBytes, voiceClip?.durationMs ?: 0)
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    val outcome = container.composer.send(owner, DraftScope.STADIUM, stadiumId, parts)
+                                    if (!outcome.stored) {
+                                        if (draft.text.isEmpty()) draft = TextFieldValue(text, selection = TextRange(text.length))
+                                        if (pendingImages.isEmpty()) pendingImages = images
+                                        if (pendingVideo == null) pendingVideo = video
+                                        if (pendingVoiceClip == null) pendingVoiceClip = voiceClip
+                                        notify(strings.sendFailed(outcome.reason), StadiumBannerKind.Error)
                                     }
-                                    images.forEachIndexed { idx, imageBytes ->
-                                        runCatching { container.stadiumChat.postImage(owner, current, imageBytes, if (idx == 0) text else "") }
-                                            .onFailure { notify(strings.photoSendFailed, StadiumBannerKind.Error) }
-                                    }
-                                    if (video != null) {
-                                        runCatching { container.stadiumChat.postVideo(owner, current, video, if (images.isEmpty()) text else "") }
-                                            .onFailure { notify(strings.videoSendFailed, StadiumBannerKind.Error) }
-                                    }
-                                    if (voiceClip != null) {
-                                        runCatching { container.stadiumChat.postVoice(owner, current, voiceClip.opusBytes, voiceClip.durationMs) }
-                                            .onFailure { notify(strings.voiceSendFailed, StadiumBannerKind.Error) }
-                                    }
+                                    outcome.failed.forEach { notify(strings.partSendFailed(it), StadiumBannerKind.Error) }
                                 }
                             },
                             onPickMedia = { mediaPicker.launch() },
@@ -938,7 +930,9 @@ fun StadiumScreen(
                                     packs = stickerPacks,
                                     onDismiss = { showEmojiDrawer = false },
                                     onSend = { bytes ->
-                                        scope.launch { container.stadiumChat.postSticker(owner, emojiStadium, bytes) }
+                                        val clean = stickerWithoutMetadata(bytes)
+                                        if (clean == null) notify(strings.hiddenDetailsNotRemoved, StadiumBannerKind.Error)
+                                        else scope.launch { container.stadiumChat.postSticker(owner, emojiStadium, clean) }
                                     },
                                     onCreateSticker = {
                                         showEmojiDrawer = false

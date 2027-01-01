@@ -3,6 +3,8 @@ package dev.stade.sync
 import dev.stade.contact.PROMOTE_TO_CONTACT_PREFIX
 import dev.stade.stadium.PendingStadiumJoin
 import dev.stade.stadium.STD_JOIN_PREFIX
+import dev.stade.stadium.STD_LEAVE_PREFIX
+import dev.stade.stadium.StadiumChatService
 import dev.stade.stadium.StadiumInfo
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -68,6 +70,29 @@ class StadiumAdmissionTest {
         assertTrue(lab.pair(guest, host), "a public stadium link must keep working without the personal invite")
         assertEquals(1, host.contacts.findByStadeId(guest.identity.id)?.kind, "the creator must not list a subscriber as a direct contact")
         assertEquals(1, guest.contacts.findByStadeId(host.identity.id)?.kind)
+    }
+
+    @Test
+    fun `a subscriber who left can join again while the host keeps running`() {
+        val host = lab.node("host")
+        val guest = lab.node("guest")
+        for (node in listOf(host, guest)) {
+            StadiumChatService(node.stadiums, node.engine, node.contacts, helloCrypto).start(node.identity, lab.scope)
+        }
+        val stadium = subscribed(host, guest)
+        fun joined() = guest.identity.id in host.stadiums.getMemberContactIds(stadium.id)
+        assertTrue(eventually(8_000) { joined() })
+        send(guest, host, "$STD_LEAVE_PREFIX${stadium.id}")
+        assertTrue(eventually(8_000) { host.contacts.findByStadeId(guest.identity.id) == null }, "the host must release the subscriber")
+        assertFalse(joined())
+        disconnectBoth(host, guest)
+        runBlocking { guest.engine.forgetContact(host.identity.id) }
+        guest.stadiums.leaveStadium(stadium.id)
+        guest.contacts.purge(host.identity.id)
+        guest.engine.markReAdd(host.identity.id)
+        guest.stadiums.storePendingJoin(host.identity.id, PendingStadiumJoin(stadium.id, stadium.name, stadium.inviteToken))
+        assertTrue(lab.pair(guest, host))
+        assertTrue(eventually(8_000) { joined() }, "the second join must be opened with the new keys")
     }
 
     @Test

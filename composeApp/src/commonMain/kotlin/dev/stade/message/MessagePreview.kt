@@ -16,7 +16,7 @@ fun previewBody(
     if (voiceLabel != null && effective.startsWith(VOICE_BODY_PREFIX)) return voiceLabel
     if (videoLabel != null && effective.startsWith(VIDEO_BODY_PREFIX)) return videoLabel
     if (stickerLabel != null && effective.startsWith(STICKER_BODY_PREFIX)) return stickerLabel
-    val firstLine = effective.lineSequence().firstOrNull() ?: return ""
+    val firstLine = withoutTypedTextMark(effective).lineSequence().firstOrNull() ?: return ""
     return if (firstLine.length > PREVIEW_MAX) firstLine.substring(0, PREVIEW_MAX) else firstLine
 }
 

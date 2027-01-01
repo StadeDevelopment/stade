@@ -3,6 +3,7 @@ package dev.stade.contact
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
+import dev.stade.chat.forgetChat
 import dev.stade.crypto.CryptoApi
 import dev.stade.db.StadeDb
 import dev.stade.identity.LocalIdentity
@@ -19,6 +20,7 @@ import kotlin.coroutines.CoroutineContext
 const val PROMOTE_TO_CONTACT_PREFIX = "CTUP:"
 
 private const val FORGOTTEN_KV_KEY = "sync.forgotten"
+private const val UNPROVEN_KV_PREFIX = "sync.unproven."
 
 class ContactManager(
     private val db: StadeDb,
@@ -64,7 +66,9 @@ class ContactManager(
         isAlice: Boolean,
         addresses: List<String> = emptyList(),
         kind: Int = 0,
-        replacing: Contact? = null
+        replacing: Contact? = null,
+        ratchetState: ByteArray? = null,
+        unproven: Boolean = false
     ): Contact = withContext(handshakeWork) {
         val id = StadeId.derive(peerSigningKey, peerMlDsaKey, crypto::hash)
         val now = Clock.System.now().toEpochMilliseconds()
@@ -76,7 +80,7 @@ class ContactManager(
                 db.stadeDbQueries.insertContact(
                     id, owner.id, nickname, peerSigningKey, peerHandshakeKey,
                     peerMlKemKey, peerMlDsaKey,
-                    rootKey, null, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
+                    rootKey, ratchetState, if (isAlice) 1 else 0, 0, 0L, now, addrJoined, kind.toLong(), null
                 )
             } else {
                 check(current != null && current.id == replacing.id && current.ownerId == owner.id &&
@@ -93,7 +97,10 @@ class ContactManager(
                     id = id,
                     ownerId = owner.id
                 )
+                if (ratchetState != null) db.stadeDbQueries.setContactRatchet(ratchetState, id)
             }
+            if (unproven) db.stadeDbQueries.putKv(UNPROVEN_KV_PREFIX + id, byteArrayOf(1))
+            else markProven(id)
             checkNotNull(get(id))
         }
     }
@@ -110,7 +117,7 @@ class ContactManager(
     }
 
     fun markSeen(contactId: String, timestamp: Long) {
-        db.stadeDbQueries.setContactSeen(timestamp, contactId)
+        db.stadeDbQueries.setContactSeen(dev.stade.message.receivedTimestamp(timestamp), contactId)
     }
 
     fun rename(contactId: String, nickname: String) {
@@ -123,6 +130,13 @@ class ContactManager(
 
     fun verify(contactId: String) {
         db.stadeDbQueries.setContactVerified(contactId)
+    }
+
+    fun isUnproven(contactId: String): Boolean =
+        db.stadeDbQueries.getKv(UNPROVEN_KV_PREFIX + contactId).executeAsOneOrNull() != null
+
+    fun markProven(contactId: String) {
+        db.stadeDbQueries.deleteKv(UNPROVEN_KV_PREFIX + contactId)
     }
 
     fun forgottenIds(): Set<String> =
@@ -161,25 +175,29 @@ class ContactManager(
         db.transaction {
             db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteContact(contactId)
+            markProven(contactId)
         }
         removeConversationShortcut(ShortcutEntityKind.CONTACT, contactId)
     }
 
     fun purge(contactId: String) {
         db.transaction {
+            db.forgetChat(contactId)
             db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
             db.stadeDbQueries.deleteOutboxForContact(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)
             db.stadeDbQueries.deleteContact(contactId)
+            markProven(contactId)
         }
         removeConversationShortcut(ShortcutEntityKind.CONTACT, contactId)
     }
 
     fun removeFromView(contactId: String) {
         db.transaction {
-            db.stadeDbQueries.deletePendingFollowUpsForContact(contactId)
-            db.stadeDbQueries.deleteOutboxForContact(contactId)
+            db.forgetChat(contactId)
+            db.stadeDbQueries.deleteDirectFollowUpsForContact(contactId)
+            db.stadeDbQueries.deleteOutboxForDirectMessages(contactId)
             db.stadeDbQueries.deleteMessagesForContact(contactId)
             db.stadeDbQueries.deleteScheduledForContact(contactId)
             db.stadeDbQueries.setContactKind(2L, contactId)

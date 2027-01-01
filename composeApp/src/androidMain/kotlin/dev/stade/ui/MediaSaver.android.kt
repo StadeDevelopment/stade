@@ -10,6 +10,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import dev.stade.StadeApplication
+import dev.stade.media.pictureFormat
+import dev.stade.media.storeCopiedPicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -19,8 +21,9 @@ actual suspend fun saveImageToGallery(bytes: ByteArray, suggestedName: String): 
     withContext(Dispatchers.IO) {
         runCatching {
             val context = StadeApplication.instance.applicationContext
-            val displayName = "stade_" + System.currentTimeMillis() + ".jpg"
-            val mime = "image/jpeg"
+            val format = pictureFormat(bytes)
+            val displayName = "stade_" + System.currentTimeMillis() + "." + format.extension
+            val mime = format.mimeType
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val values = ContentValues().apply {
@@ -50,21 +53,10 @@ actual suspend fun copyImageToClipboard(bytes: ByteArray): Boolean =
     withContext(Dispatchers.IO) {
         runCatching {
             val context = StadeApplication.instance.applicationContext
-            val displayName = "stade_clipboard_" + System.currentTimeMillis() + ".jpg"
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Stade")
-                }
-            }
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return@withContext false
-            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return@withContext false
+            val file = storeCopiedPicture(context.cacheDir, bytes)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newUri(resolver, "image", uri)
-            clipboard.setPrimaryClip(clip)
+            clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "image", uri))
             true
         }.getOrDefault(false)
     }

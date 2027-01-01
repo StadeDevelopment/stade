@@ -15,7 +15,7 @@ import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
 actual fun applyMediaEdits(original: ByteArray, crop: CropRect?, strokes: List<EditStroke>): ByteArray {
-    val src = ImageIO.read(ByteArrayInputStream(original)) ?: return original
+    val src = ImageIO.read(ByteArrayInputStream(original)) ?: error("the picture cannot be read")
     val w = src.width
     val h = src.height
 
@@ -71,7 +71,7 @@ actual fun applyMediaEdits(original: ByteArray, crop: CropRect?, strokes: List<E
     g2.dispose()
 
     val out = ByteArrayOutputStream()
-    ImageIO.write(rgbImage, "jpg", out)
+    check(ImageIO.write(rgbImage, "jpg", out)) { "the picture cannot be written" }
     return out.toByteArray()
 }
 

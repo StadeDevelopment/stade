@@ -19,5 +19,19 @@
   "core_library_sha256": "f6cc22f011ec8b99c27cc8941eed779068b36b9a005aa6c21fd818291a23aae6",
   "core_library_code_sha256": "decc4dfa994b0a94907eabe2ace2e91b472b9f5b8231d6d4682a5d842d46e533",
   "basis": "Developer ID signed, notarized and stapled from the verified local v27.0.2 build with the Frozen Core library; the tag's macOS Package Build links a Core library built on the runner, which is not byte-identical to the Frozen Core"
+ },
+ "v27.1.0": {
+  "dmg": "Stade-27.1.0.dmg",
+  "dmg_sha256": "814d2f60ac8c8d2e57b00b2ec28f7f3a2558e2bd5ebd5bc82ce1ae98ae847ad5",
+  "core_library_sha256": "f6cc22f011ec8b99c27cc8941eed779068b36b9a005aa6c21fd818291a23aae6",
+  "core_library_code_sha256": "decc4dfa994b0a94907eabe2ace2e91b472b9f5b8231d6d4682a5d842d46e533",
+  "basis": "Developer ID signed, notarized and stapled from the verified local v27.1.0 build with the Frozen Core library; the tag's macOS Package Build links a Core library built on the runner, which is not byte-identical to the Frozen Core"
+ },
+ "v27.1.0-x86_64": {
+  "dmg": "Stade-Intel-27.1.0.dmg",
+  "dmg_sha256": "cc3f565ee878ab4638e33605f98e1c2ae0f81ec9903d045d31234b85a17bd31d",
+  "core_library_sha256": "a56015e7ef3585397f6f0a24fcd8b22aff1907d1f44ac094353c83b2cb3b2288",
+  "core_library_code_sha256": "b5072dd3d260ddd74f200f733f403fe433e8cb0d1d2517582ce2e622a50c0ec5",
+  "basis": "Developer ID signed, notarized and stapled from the verified local v27.1.0 Intel build with the Frozen Core library; the tag's macOS Package Build links a Core library built on the runner, which is not byte-identical to the Frozen Core"
  }
 }

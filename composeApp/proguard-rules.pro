@@ -66,8 +66,6 @@
 # --------------------------------------------------------------------------
 # 5. Jetpack Compose
 # --------------------------------------------------------------------------
--keep class androidx.compose.** { *; }
--keepclassmembers class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
 # Compose compiler metadata
 -keep @androidx.compose.runtime.Composable class *

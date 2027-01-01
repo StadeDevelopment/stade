@@ -90,7 +90,7 @@ fun LockScreen(
     vault: Vault,
     onUnlocked: () -> Unit,
     onForgotPin: () -> Unit = {},
-    onPrepareWipe: (suspend () -> Unit)? = null,
+    onEraseAccount: suspend () -> Unit,
     onDuressTriggered: (suspend () -> Unit)? = null
 ) {
     var pin by remember { mutableStateOf("") }
@@ -379,9 +379,7 @@ fun LockScreen(
                         wiping = true
                         scope.launch {
                             withContext(Dispatchers.Default) {
-                                runCatching { onPrepareWipe?.invoke() }
-                                runCatching { clearBiometricUnlock() }
-                                vault.wipe()
+                                onEraseAccount()
                             }
                             showForgotDialog = false
                             wiping = false

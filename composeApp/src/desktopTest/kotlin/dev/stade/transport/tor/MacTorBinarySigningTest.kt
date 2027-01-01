@@ -29,12 +29,13 @@ private class RecordingSigner(
 
 class MacTorBinarySigningTest {
     private lateinit var appRoot: File
-    private val resourceRoot = "/tor/macos-aarch64"
+    private val platform = TorBinaryLoader.detectPlatformKey()
+    private val resourceRoot = "/tor/$platform"
 
     @BeforeTest
     fun setUp() {
         assumeTrue(System.getProperty("os.name").lowercase().contains("mac"))
-        assumeTrue(TorBinaryLoader.detectPlatformKey() == "macos-aarch64")
+        assumeTrue(platform == "macos-aarch64" || platform == "macos-x86_64")
         assumeTrue(javaClass.getResource("$resourceRoot/tor/tor") != null)
         appRoot = Files.createTempDirectory("synthetic-tor-root").toFile()
     }
@@ -47,9 +48,9 @@ class MacTorBinarySigningTest {
     private fun resource(relativePath: String): ByteArray =
         javaClass.getResourceAsStream("$resourceRoot/$relativePath")!!.use { it.readBytes() }
 
-    private fun bin(relativePath: String) = File(appRoot, "tor/macos-aarch64/bin/$relativePath")
+    private fun bin(relativePath: String) = File(appRoot, "tor/$platform/bin/$relativePath")
 
-    private fun marker() = File(appRoot, "tor/macos-aarch64/.extracted")
+    private fun marker() = File(appRoot, "tor/$platform/.extracted")
 
     private fun flipByte(file: File, position: Long) {
         RandomAccessFile(file, "rw").use { handle ->
@@ -84,7 +85,7 @@ class MacTorBinarySigningTest {
             assertTrue(resource(path).contentEquals(bin(path).readBytes()), path)
         }
         assertEquals(bin("tor/tor").canonicalFile, layout.executable.canonicalFile)
-        assertTrue(marker().readText().startsWith("$TOR_MARKER_FORMAT-macos-aarch64-15.0.26-"))
+        assertTrue(marker().readText().startsWith("$TOR_MARKER_FORMAT-$platform-15.0.26-"))
     }
 
     @Test
@@ -139,7 +140,7 @@ class MacTorBinarySigningTest {
         assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, wrongPins) }
         assertTrue(signer.signed.isEmpty())
         assertFalse(bin("tor/tor").exists())
-        assertFalse(File(appRoot, "tor/macos-aarch64/bin.staging").exists())
+        assertFalse(File(appRoot, "tor/$platform/bin.staging").exists())
         assertFalse(marker().exists())
     }
 
@@ -157,7 +158,7 @@ class MacTorBinarySigningTest {
         assertFailsWith<MacTorSigningException> { TorBinaryLoader.prepare(appRoot, signer, MacTorPins::forBundle) }
         assertTrue(signer.signed.isEmpty())
         assertFalse(bin("tor/tor").exists())
-        assertFalse(File(appRoot, "tor/macos-aarch64/bin.staging").exists())
+        assertFalse(File(appRoot, "tor/$platform/bin.staging").exists())
         assertFalse(marker().exists())
     }
 

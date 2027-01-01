@@ -22,7 +22,9 @@ private fun png(size: Int, shade: Int): ByteArray {
     return out.toByteArray()
 }
 
-private fun gif(): ByteArray = "GIF89a".encodeToByteArray() + ByteArray(32)
+private fun gif(): ByteArray = "GIF89a".encodeToByteArray() +
+    byteArrayOf(1, 0, 1, 0, 0, 0, 0) +
+    byteArrayOf(0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b)
 
 private fun webpHeader(animated: Boolean): ByteArray {
     val out = ByteArray(32)
