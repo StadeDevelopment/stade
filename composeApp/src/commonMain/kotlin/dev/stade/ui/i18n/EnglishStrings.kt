@@ -747,6 +747,9 @@ object EnglishStrings : AppStrings() {
     override val copyAddressAction = "Copy Address"
     override val addressCopied = "Address copied"
     override val noMoneroWalletFound = "No Monero wallet app found. Scan the QR code or copy the address instead."
+    override val nanoPaymentLabel = "Nano payment"
+    override fun nanoAmountLabel(amount: String) = "$amount XNO requested"
+    override val noNanoWalletFound = "No Nano wallet app found. Scan the QR code or copy the address instead."
 
     override val typingIndicator = "typing…"
     override val voiceTooShort = "Voice message too short"

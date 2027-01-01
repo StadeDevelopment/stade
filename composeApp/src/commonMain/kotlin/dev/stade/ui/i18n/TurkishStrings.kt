@@ -745,6 +745,9 @@ object TurkishStrings : AppStrings() {
     override val copyAddressAction = "Adresi Kopyala"
     override val addressCopied = "Adres kopyalandı"
     override val noMoneroWalletFound = "Monero cüzdan uygulaması bulunamadı. QR kodu tarayabilir veya adresi kopyalayabilirsin."
+    override val nanoPaymentLabel = "Nano ödemesi"
+    override fun nanoAmountLabel(amount: String) = "$amount XNO istendi"
+    override val noNanoWalletFound = "Nano cüzdan uygulaması bulunamadı. QR kodu tarayabilir veya adresi kopyalayabilirsin."
 
     override val typingIndicator = "yazıyor…"
     override val voiceTooShort = "Sesli mesaj çok kısa"

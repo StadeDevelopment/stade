@@ -728,6 +728,9 @@ object PersianStrings : AppStrings() {
     override val copyAddressAction = "رونوشت نشانی"
     override val addressCopied = "نشانی رونوشت شد"
     override val noMoneroWalletFound = "برنامهٔ کیف پول مونرو پیدا نشد. به‌جای آن کد QR را اسکن کنید یا نشانی را رونوشت بگیرید."
+    override val nanoPaymentLabel = "پرداخت نانو"
+    override fun nanoAmountLabel(amount: String) = "$amount XNO درخواست شد"
+    override val noNanoWalletFound = "برنامهٔ کیف پول نانو پیدا نشد. به‌جای آن کد QR را اسکن کنید یا نشانی را رونوشت بگیرید."
 
     override val typingIndicator = "در حال نوشتن…"
     override val voiceTooShort = "پیام صوتی خیلی کوتاه است"

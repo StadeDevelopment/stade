@@ -169,6 +169,8 @@ import dev.stade.message.previewBody
 import dev.stade.monero.MoneroPaymentRequest
 import dev.stade.monero.extractMoneroPayment
 import dev.stade.monero.moneroQrMatrix
+import dev.stade.nano.NanoPaymentRequest
+import dev.stade.nano.extractNanoPayment
 import dev.stade.notification.cancelMessagesNotification
 import dev.stade.notification.clearAllMessageNotifications
 import dev.stade.share.openExternalUri
@@ -2099,6 +2101,10 @@ private fun Bubble(
                 if (moneroPayment != null) {
                     MoneroPaymentCard(moneroPayment, outgoing, Modifier.padding(top = 6.dp))
                 }
+                val nanoPayment = remember(msg.id, msg.displayBody) { extractNanoPayment(msg.displayBody) }
+                if (nanoPayment != null) {
+                    NanoPaymentCard(nanoPayment, outgoing, Modifier.padding(top = 6.dp))
+                }
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (msg.vanishSessionId != null) {
@@ -2276,11 +2282,47 @@ private fun LinkPreviewCard(preview: LinkPreview, outgoing: Boolean, modifier: M
 @Composable
 private fun MoneroPaymentCard(payment: MoneroPaymentRequest, outgoing: Boolean, modifier: Modifier = Modifier) {
     val strings = LocalStrings.current
+    PaymentRequestCard(
+        title = strings.moneroPaymentLabel,
+        amountText = payment.amount?.let { strings.moneroAmountLabel(it) },
+        address = payment.address,
+        paymentUri = payment.paymentUri,
+        noWalletMessage = strings.noMoneroWalletFound,
+        outgoing = outgoing,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun NanoPaymentCard(payment: NanoPaymentRequest, outgoing: Boolean, modifier: Modifier = Modifier) {
+    val strings = LocalStrings.current
+    PaymentRequestCard(
+        title = strings.nanoPaymentLabel,
+        amountText = payment.amountXno?.let { strings.nanoAmountLabel(it) },
+        address = payment.address,
+        paymentUri = payment.paymentUri,
+        noWalletMessage = strings.noNanoWalletFound,
+        outgoing = outgoing,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun PaymentRequestCard(
+    title: String,
+    amountText: String?,
+    address: String,
+    paymentUri: String,
+    noWalletMessage: String,
+    outgoing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalStrings.current
     val clipboard = LocalClipboardManager.current
     val bg = if (outgoing) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh
     val fg = if (outgoing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val qrMatrix = remember(payment.paymentUri) { moneroQrMatrix(payment.paymentUri) }
-    var status by remember(payment.address) { mutableStateOf<String?>(null) }
+    val qrMatrix = remember(paymentUri) { moneroQrMatrix(paymentUri) }
+    var status by remember(address) { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
@@ -2293,19 +2335,19 @@ private fun MoneroPaymentCard(payment: MoneroPaymentRequest, outgoing: Boolean, 
             Icon(Icons.Default.Payments, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                strings.moneroPaymentLabel,
+                title,
                 color = fg,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
         }
-        payment.amount?.let {
+        amountText?.let {
             Spacer(Modifier.height(2.dp))
-            Text(strings.moneroAmountLabel(it), color = fg, style = MaterialTheme.typography.bodySmall)
+            Text(it, color = fg, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            payment.address.take(18) + "…" + payment.address.takeLast(6),
+            address.take(18) + "…" + address.takeLast(6),
             color = fg.copy(alpha = 0.7f),
             style = MaterialTheme.typography.labelSmall
         )
@@ -2324,14 +2366,14 @@ private fun MoneroPaymentCard(payment: MoneroPaymentRequest, outgoing: Boolean, 
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
-                onClick = { status = if (openExternalUri(payment.paymentUri)) null else strings.noMoneroWalletFound },
+                onClick = { status = if (openExternalUri(paymentUri)) null else noWalletMessage },
                 modifier = Modifier.weight(1f)
             ) {
                 Text(strings.openInWalletAction, style = MaterialTheme.typography.labelSmall)
             }
             FilledTonalButton(
                 onClick = {
-                    clipboard.copyText(payment.address)
+                    clipboard.copyText(address)
                     status = strings.addressCopied
                 },
                 modifier = Modifier.weight(1f)
